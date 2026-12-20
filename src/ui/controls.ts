@@ -251,7 +251,10 @@ export function syncChrome(
     renderManualStep(root, manualStep);
     const next = root.querySelector<HTMLButtonElement>('#manual-next');
     const prev = root.querySelector<HTMLButtonElement>('#manual-prev');
-    if (prev) prev.textContent = manualStep <= 0 ? '← Step 1' : `← Step ${manualStep}`;
+    if (prev) {
+      prev.hidden = manualStep <= 0;
+      prev.textContent = `← Step ${manualStep}`;
+    }
     if (next) {
       const last = manualStep >= 5;
       next.disabled = last && !ready;

@@ -738,6 +738,16 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
   const y = chassisCenterY(params);
   const hx = length / 2;
   const hz = width / 2;
+  const fill = new THREE.Mesh(
+    new THREE.BoxGeometry(length, 1.2, width),
+    new THREE.MeshBasicMaterial({
+      color: PALETTE.brass,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    }),
+  );
+  fill.position.y = y;
   const outline = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-hx, y, -hz),
@@ -746,17 +756,17 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
       new THREE.Vector3(-hx, y, hz),
     ]),
     new THREE.LineBasicMaterial({
-      color: PALETTE.brass,
+      color: PALETTE.russet,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.6,
     }),
   );
   const dashMat = new THREE.LineDashedMaterial({
-    color: PALETTE.brass,
+    color: PALETTE.russet,
     dashSize: 2.2,
     gapSize: 1.4,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.6,
   });
   const axisX = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-hx - 8, y, 0), new THREE.Vector3(hx + 8, y, 0)]),
@@ -773,7 +783,7 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
   );
   hit.position.y = y;
-  group.add(outline, axisX, axisZ, hit);
+  group.add(fill, outline, axisX, axisZ, hit);
   return group;
 }
 
