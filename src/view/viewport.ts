@@ -47,6 +47,8 @@ export class Viewport {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly floor: THREE.Mesh;
+  private readonly driveMarks: THREE.Group;
+  private readonly windowWash: THREE.Mesh;
   private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -10);
   private settle = new Map<string, number>();
   private hoverLift = new Map<string, number>();
@@ -74,12 +76,12 @@ export class Viewport {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(PALETTE.matEdge, 1);
+    this.renderer.setClearColor(PALETTE.tableMid, 1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 1.02;
     host.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1800);
@@ -94,41 +96,55 @@ export class Viewport {
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.cursorStyle = 'grab';
 
-    this.scene.background = new THREE.Color(PALETTE.matEdge);
-    this.scene.fog = new THREE.Fog(PALETTE.matEdge, 420, 920);
+    this.scene.background = new THREE.Color(PALETTE.tableMid);
+    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 460, 980);
 
-    const hemi = new THREE.HemisphereLight(PALETTE.paperWarm, PALETTE.matEdge, 1.42);
+    const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 0.95);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.68);
-    key.position.set(110, 160, 70);
+    const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.85);
+    key.position.set(-120, 180, 100);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.near = 10;
-    key.shadow.camera.far = 480;
-    key.shadow.camera.left = -200;
-    key.shadow.camera.right = 200;
-    key.shadow.camera.top = 200;
-    key.shadow.camera.bottom = -200;
-    key.shadow.radius = 4;
-    key.shadow.intensity = 0.22;
-    key.shadow.bias = -0.0008;
+    key.shadow.camera.far = 520;
+    key.shadow.camera.left = -220;
+    key.shadow.camera.right = 220;
+    key.shadow.camera.top = 220;
+    key.shadow.camera.bottom = -220;
+    key.shadow.radius = 4.5;
+    key.shadow.bias = -0.0004;
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight(PALETTE.rimLight, 0.28);
-    rim.position.set(-90, 70, -110);
-    this.scene.add(rim);
 
     this.floor = new THREE.Mesh(
-      new THREE.CircleGeometry(520, 96),
+      new THREE.PlaneGeometry(4200, 4200),
       new THREE.MeshStandardMaterial({
-        map: makeMatTexture(),
+        map: makeTableTexture(),
         color: 0xffffff,
-        roughness: 0.9,
+        roughness: 0.94,
         metalness: 0,
       }),
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
     this.scene.add(this.floor);
+
+    this.windowWash = new THREE.Mesh(
+      new THREE.PlaneGeometry(420, 280),
+      new THREE.MeshBasicMaterial({
+        map: makeWindowWash(),
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    );
+    this.windowWash.rotation.x = -Math.PI / 2;
+    this.windowWash.position.set(-90, 0.45, -30);
+    this.windowWash.scale.set(1.35, 1.35, 1);
+    this.scene.add(this.windowWash);
+
+    this.driveMarks = makeDriveMarks();
+    this.driveMarks.visible = false;
+    this.scene.add(this.driveMarks);
 
     this.carRoot.name = 'car-root';
     this.scene.add(this.carRoot);
@@ -161,6 +177,7 @@ export class Viewport {
     this.mode = mode;
     this.follow = mode === 'drive';
     this.controls.enabled = mode !== 'drive';
+    this.driveMarks.visible = mode === 'drive';
     this.applyModeCamera(mode, true);
   }
 
@@ -277,7 +294,7 @@ export class Viewport {
             if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
             const ghosted = preview || (this.ghost && inst.id === 'chassis');
             mat.transparent = ghosted;
-            mat.opacity = ghosted ? 0.38 : 1;
+            mat.opacity = ghosted ? 0.32 : 1;
             mat.emissive = new THREE.Color('#000000');
             mat.emissiveIntensity = 0;
             mat.depthWrite = !ghosted;
@@ -301,7 +318,7 @@ export class Viewport {
     if (this.follow) {
       const chase = chaseCameraOffset(yaw, 210);
       this.controls.target.set(x, 10, z);
-      this.camera.position.set(x + chase.x * 0.08, 292, z + chase.z * 0.08 + 10);
+      this.camera.position.set(x + chase.x * 0.08, 430, z + chase.z * 0.08 + 18);
       this.camera.lookAt(x, 8, z);
     }
   }
@@ -543,19 +560,20 @@ export class Viewport {
 
   private applyModeCamera(mode: LabMode, animate: boolean): void {
     if (mode === 'drive') {
-      this.camera.position.set(0, 292, 10);
+      this.camera.position.set(0, 430, 18);
       this.controls.target.set(0, 8, 0);
       this.camera.lookAt(0, 8, 0);
       this.controls.maxDistance = 560;
       this.animatingCam = false;
       return;
     }
+    const mobile = (this.host.clientWidth || 800) < 760;
     if (mode === 'tune') {
-      this.targetCam.set(0, 228, 0.1);
-      this.targetLook.set(0, 8, 0);
+      this.targetCam.set(mobile ? 150 : 168, mobile ? 108 : 96, mobile ? 210 : 188);
+      this.targetLook.set(0, mobile ? 16 : 12, 0);
     } else {
-      this.targetCam.set(168, 92, 188);
-      this.targetLook.set(0, 12, 0);
+      this.targetCam.set(mobile ? 198 : 168, mobile ? 112 : 92, mobile ? 222 : 188);
+      this.targetLook.set(0, mobile ? 16 : 12, 0);
     }
     this.applyManualOffset();
     if (animate) this.beginCameraAnim();
@@ -791,41 +809,89 @@ function makeSeatCue(): THREE.Group {
   return group;
 }
 
-function makeMatTexture(): THREE.CanvasTexture {
+function makeTableTexture(): THREE.CanvasTexture {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return new THREE.CanvasTexture(canvas);
-  const gradient = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.5);
-  gradient.addColorStop(0, PALETTE.matBase);
-  gradient.addColorStop(1, PALETTE.matEdge);
+  const gradient = ctx.createRadialGradient(size * 0.32, size * 0.28, size * 0.08, size * 0.55, size * 0.58, size * 0.72);
+  gradient.addColorStop(0, PALETTE.tableLight);
+  gradient.addColorStop(0.45, PALETTE.tableMid);
+  gradient.addColorStop(1, PALETTE.tableShade);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, size, size);
-
-  const worldSpan = 1040;
-  const pxPerMm = size / worldSpan;
-  ctx.lineWidth = 1;
-  for (let mm = -worldSpan / 2; mm <= worldSpan / 2; mm += 10) {
-    const major = mm % 50 === 0;
-    ctx.strokeStyle = major ? PALETTE.gridMajor : PALETTE.gridMinor;
-    const p = size / 2 + mm * pxPerMm;
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
+  const image = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const n = ((i * 17) % 13) - 6;
+    image.data[i] = Math.max(0, Math.min(255, (image.data[i] ?? 0) + n));
+    image.data[i + 1] = Math.max(0, Math.min(255, (image.data[i + 1] ?? 0) + n));
+    image.data[i + 2] = Math.max(0, Math.min(255, (image.data[i + 2] ?? 0) + n));
   }
-
+  ctx.putImageData(image, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = 0.1;
+  ctx.fillStyle = PALETTE.shadow;
+  for (let i = 0; i < 5; i += 1) {
+    ctx.save();
+    ctx.translate(40 + i * 78, -40);
+    ctx.rotate(-0.62);
+    ctx.fillRect(0, 0, 22, 1200);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.translate(-20, 180);
+  ctx.rotate(-0.62);
+  ctx.fillRect(0, 0, 900, 18);
+  ctx.restore();
+  ctx.restore();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
+}
+
+function makeWindowWash(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+  ctx.clearRect(0, 0, 512, 512);
+  ctx.fillStyle = 'rgba(140, 114, 88, 0.55)';
+  for (let i = 0; i < 4; i += 1) {
+    ctx.save();
+    ctx.translate(40 + i * 70, -20);
+    ctx.rotate(-0.55);
+    ctx.fillRect(0, 0, 18, 560);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.translate(20, 80);
+  ctx.rotate(-0.55);
+  ctx.fillRect(0, 0, 420, 16);
+  ctx.restore();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function makeDriveMarks(): THREE.Group {
+  const group = new THREE.Group();
+  const material = new THREE.LineBasicMaterial({
+    color: PALETTE.ink,
+    transparent: true,
+    opacity: 0.045,
+  });
+  for (let i = -4; i <= 4; i += 1) {
+    const points = [new THREE.Vector3(-400, 0.2, i * 80), new THREE.Vector3(400, 0.2, i * 80)];
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material));
+    const cross = [new THREE.Vector3(i * 80, 0.2, -400), new THREE.Vector3(i * 80, 0.2, 400)];
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cross), material));
+  }
+  return group;
 }
 
 function isPickableHit(object: THREE.Object3D): boolean {

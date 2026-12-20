@@ -37,45 +37,45 @@ export class ThreeSink implements GeometrySink {
     this.materials = {
       structure: new THREE.MeshStandardMaterial({
         color: PALETTE.birch,
-        roughness: 0.78,
+        roughness: 0.72,
         metalness: 0,
       }),
       wheel: new THREE.MeshStandardMaterial({
-        color: PALETTE.tire,
-        roughness: 0.88,
+        color: PALETTE.birch,
+        roughness: 0.72,
         metalness: 0,
       }),
       hub: new THREE.MeshStandardMaterial({
-        color: PALETTE.hub,
-        roughness: 0.46,
-        metalness: 0.18,
+        color: PALETTE.brassSatin,
+        roughness: 0.34,
+        metalness: 0.68,
       }),
       metal: new THREE.MeshStandardMaterial({
-        color: PALETTE.aluminum,
-        roughness: 0.38,
-        metalness: 0.72,
+        color: PALETTE.brassSatin,
+        roughness: 0.34,
+        metalness: 0.68,
       }),
       steering: new THREE.MeshStandardMaterial({
-        color: PALETTE.russet,
-        roughness: 0.36,
-        metalness: 0.55,
+        color: PALETTE.brassSatin,
+        roughness: 0.34,
+        metalness: 0.68,
       }),
       clip: new THREE.MeshStandardMaterial({
         color: PALETTE.brass,
         roughness: 0.34,
-        metalness: 0.75,
+        metalness: 0.68,
       }),
       axle: new THREE.MeshStandardMaterial({
-        color: PALETTE.aluminum,
-        roughness: 0.38,
-        metalness: 0.72,
+        color: PALETTE.brassSatin,
+        roughness: 0.34,
+        metalness: 0.68,
       }),
       ghost: new THREE.MeshStandardMaterial({
         color: PALETTE.brass,
         roughness: 0.7,
         metalness: 0.04,
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.32,
       }),
       bore: new THREE.MeshStandardMaterial({
         color: PALETTE.shadow,
@@ -84,7 +84,7 @@ export class ThreeSink implements GeometrySink {
         side: THREE.DoubleSide,
       }),
       recess: new THREE.MeshStandardMaterial({
-        color: PALETTE.russetDeep,
+        color: PALETTE.brassDeep,
         roughness: 0.42,
         metalness: 0.48,
       }),
@@ -251,7 +251,7 @@ function plateOutlineEdges(
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: PALETTE.ink, transparent: true, opacity: 0.18 }));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: PALETTE.brass, transparent: true, opacity: 0.55 }));
 }
 
 export function collectVertices(root: THREE.Object3D): number[] {

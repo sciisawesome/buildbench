@@ -7,6 +7,7 @@ export type ChromeMode = 'bench' | 'tune' | 'drive';
 export interface ControlHandlers {
   onParam: (key: string, value: number) => void;
   onResetBench: () => void;
+  onResetTune: () => void;
   onDrive: () => void;
   onBench: () => void;
   onTune: () => void;
@@ -18,35 +19,55 @@ export interface ControlHandlers {
   onUndo: () => void;
   onReadyDrive: () => void;
   onSteer: (value: number) => void;
+  onThrottle: (value: number) => void;
 }
 
 const ICONS: Record<string, string> = {
-  chassis: `<svg viewBox="0 0 36 28" aria-hidden="true"><path d="M4 8 H32 V20 H4 Z" fill="none" stroke="#171717"/></svg>`,
-  axle: `<svg viewBox="0 0 36 28" aria-hidden="true"><line x1="4" y1="14" x2="32" y2="14" stroke="#171717" stroke-width="2"/></svg>`,
-  wheels: `<svg viewBox="0 0 36 28" aria-hidden="true"><circle cx="18" cy="14" r="9" fill="none" stroke="#171717"/><circle cx="18" cy="14" r="3" fill="none" stroke="#171717"/></svg>`,
-  knuckles: `<svg viewBox="0 0 36 28" aria-hidden="true"><circle cx="12" cy="14" r="5" fill="none" stroke="#171717"/><path d="M17 14 H30" stroke="#171717"/></svg>`,
-  kingpins: `<svg viewBox="0 0 36 28" aria-hidden="true"><rect x="15" y="4" width="6" height="20" fill="none" stroke="#171717"/></svg>`,
-  rack: `<svg viewBox="0 0 36 28" aria-hidden="true"><path d="M4 12 H32 V18 H4 Z" fill="none" stroke="#171717"/><path d="M8 12 V9 H12 V12 M16 12 V9 H20 V12 M24 12 V9 H28 V12" fill="none" stroke="#171717"/></svg>`,
-  links: `<svg viewBox="0 0 36 28" aria-hidden="true"><circle cx="8" cy="14" r="4" fill="none" stroke="#171717"/><circle cx="28" cy="14" r="4" fill="none" stroke="#171717"/><path d="M12 14 H24" stroke="#171717"/></svg>`,
-  steer: `<svg viewBox="0 0 36 28" aria-hidden="true"><circle cx="18" cy="10" r="5" fill="none" stroke="#171717"/><line x1="18" y1="15" x2="18" y2="24" stroke="#171717"/></svg>`,
-  caps: `<svg viewBox="0 0 36 28" aria-hidden="true"><circle cx="18" cy="14" r="6" fill="none" stroke="#171717"/><circle cx="18" cy="14" r="2.4" fill="none" stroke="#171717"/></svg>`,
+  chassis: `<svg viewBox="0 0 52 42" aria-hidden="true"><path d="M8 16 L26 8 L44 16 L26 24 Z" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/><path d="M8 16 V22 L26 30 L44 22 V16" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/></svg>`,
+  axle: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="19" width="36" height="4" rx="2" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/></svg>`,
+  wheels: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="13" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/><circle cx="26" cy="21" r="4" fill="#D8A64A"/></svg>`,
+  knuckles: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="18" cy="21" r="7" fill="#E5CBA7" stroke="#6E4924"/><path d="M25 21 H42" stroke="#D8A64A" stroke-width="3"/></svg>`,
+  kingpins: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="23" y="8" width="6" height="26" rx="2" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/></svg>`,
+  rack: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="18" width="36" height="7" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/><path d="M12 18 V14 H16 V18 M22 18 V14 H26 V18 M32 18 V14 H36 V18" fill="none" stroke="#6E4924"/></svg>`,
+  links: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="12" cy="21" r="4" fill="none" stroke="#6E4924"/><circle cx="40" cy="21" r="4" fill="none" stroke="#6E4924"/><path d="M16 21 H36" stroke="#D8A64A" stroke-width="2.4"/></svg>`,
+  steer: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="14" r="7" fill="#D8A64A" stroke="#6E4924"/><rect x="24" y="20" width="4" height="14" fill="#D8A64A"/></svg>`,
+  caps: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="8" fill="#E4B248" stroke="#6E4924"/><circle cx="26" cy="21" r="3" fill="#FCF8F2"/></svg>`,
 };
 
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {
   root.innerHTML = `
+    <div class="edge-wash" aria-hidden="true"></div>
     <header class="top-bar">
-      <a class="brand-link" href="https://nightlab.dev">← nightlab.dev · BuildBench 01</a>
-      <div class="mode-pill" role="tablist" aria-label="Bench modes">
+      <div class="brand-lockup">
+        <a class="brand-link" href="https://nightlab.dev">← nightlab.dev</a>
+        <p class="brand-title"><em>No. 1</em>How to Build a Car</p>
+      </div>
+      <div class="mode-tabs" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-bench" aria-pressed="true">Bench</button>
         <button type="button" id="mode-tune" aria-pressed="false">Tune</button>
         <button type="button" id="mode-drive" aria-pressed="false">Drive</button>
       </div>
       <div class="top-actions">
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
-        <button type="button" class="manual-toggle" id="manual-toggle">Manual</button>
+        <button type="button" class="manual-toggle" id="manual-toggle" aria-pressed="false">Manual</button>
       </div>
     </header>
     ${manualMarkup()}
+    <aside class="tune-sheet" id="tune-sheet" hidden>
+      <button type="button" class="sheet-close" id="tune-close">Close</button>
+      <p class="sheet-kicker">Studio Tune</p>
+      <h2>Set the rolling fit</h2>
+      ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
+      ${hairline('trackWidth', 'Track', 55, 90, 1, 68)}
+      ${hairline('wheelRadius', 'Wheel radius', 12, 24, 0.5, 18)}
+      ${hairline('maxSteer', 'Steering lock', 15, 40, 1, 30)}
+      ${hairline('axleClearance', 'Bearing clearance', 0.2, 0.4, 0.05, 0.3)}
+      ${hairline('pushImpulse', 'Push impulse', 0.4, 1.6, 0.05, 1)}
+      <footer class="tune-foot">
+        <button type="button" id="tune-reset">Reset defaults</button>
+        <button type="button" id="tune-drive">Test in Drive →</button>
+      </footer>
+    </aside>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
     <div class="spec-chip" id="spec-chip" hidden>
@@ -57,31 +78,25 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="spec-undo">Undo</button>
       </div>
     </div>
-    <div class="dock-stack" id="dock-stack">
-      <button type="button" class="ready-pill" id="ready-drive" hidden>Ready to Drive →</button>
-      <div class="bottom-dock" id="bottom-dock">
+    <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
-      <div class="tune-sliders" id="tune-sliders" hidden>
-        ${hairline('maxSteer', 'Steering Lock', 15, 40, 1, 30)}
-        ${hairline('axleClearance', 'Bearing Clearance', 0.2, 0.4, 0.05, 0.3)}
-        ${hairline('pushImpulse', 'Push Impulse', 0.4, 1.6, 0.05, 1)}
+      <div class="edge-aside">
+        <p class="orbit-hint">Drag to orbit · Scroll to zoom</p>
+        <button type="button" class="ready-cta" id="ready-drive" hidden>Ready to drive <span>→</span></button>
       </div>
-      <div class="drive-hud" id="drive-hud" hidden>
-        <div class="drive-top">
-          <div class="drive-left">
-            <svg class="steer-dial" viewBox="0 0 72 72" aria-hidden="true">
-              <circle cx="36" cy="36" r="28" fill="none" stroke="#DFD7C8"/>
-              <line id="steer-needle" x1="36" y1="36" x2="36" y2="12" stroke="#171717" stroke-width="1.5"/>
-            </svg>
-            <span id="drive-status">0° · 0 mm/s · ready</span>
-          </div>
-          <span class="drive-hints">W Push · A/D Steer · R Reset</span>
-        </div>
-        <div class="steer-track">
-          <i class="steer-center" aria-hidden="true"></i>
-          <input class="steer-bar" id="steer-bar" type="range" min="-1" max="1" step="0.01" value="0" />
-        </div>
+    </div>
+    <div class="drive-hud" id="drive-hud" hidden>
+      <div class="steer-track">
+        <i class="steer-center" aria-hidden="true"></i>
+        <input class="steer-bar" id="steer-bar" type="range" min="-1" max="1" step="0.01" value="0" />
       </div>
+      <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
+      <p class="drive-hints">W A S D or Arrow keys · Space to brake</p>
+      <div class="drive-touch">
+        <button type="button" id="drive-left">←</button>
+        <button type="button" id="drive-go">Drive</button>
+        <button type="button" id="drive-brake">Brake</button>
+        <button type="button" id="drive-right">→</button>
       </div>
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
@@ -93,9 +108,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     dock.innerHTML = TRAY_GROUPS.map(
       (group) => `
         <button type="button" class="part-slot" data-group="${group.id}" aria-pressed="false">
-          <i class="fit-badge" hidden>✓</i>
           ${ICONS[group.id] ?? ''}
-          <span>${group.label}</span>
+          <span>${group.label}<i class="fit-mark" hidden> ✓</i></span>
         </button>`,
     ).join('');
   }
@@ -108,6 +122,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     const sheet = root.querySelector<HTMLElement>('#manual-sheet');
     handlers.onManual(Boolean(sheet?.hidden));
   });
+  root.querySelector('#manual-close')?.addEventListener('click', () => handlers.onManual(false));
+  root.querySelector('#tune-close')?.addEventListener('click', () => handlers.onBench());
   root.querySelector('#manual-prev')?.addEventListener('click', () => handlers.onManualStep(-1));
   root.querySelector('#manual-next')?.addEventListener('click', () => {
     const next = root.querySelector<HTMLButtonElement>('#manual-next');
@@ -115,6 +131,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     else handlers.onManualStep(1);
   });
   root.querySelector('#ready-drive')?.addEventListener('click', () => handlers.onReadyDrive());
+  root.querySelector('#tune-drive')?.addEventListener('click', () => handlers.onDrive());
+  root.querySelector('#tune-reset')?.addEventListener('click', () => handlers.onResetTune());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
 
@@ -131,12 +149,32 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     if (btn?.dataset.dock) handlers.onPickGroup(btn.dataset.dock);
   });
 
-  for (const input of root.querySelectorAll<HTMLInputElement>('#tune-sliders input')) {
+  for (const input of root.querySelectorAll<HTMLInputElement>('#tune-sheet input')) {
     input.addEventListener('input', () => handlers.onParam(input.dataset.param ?? '', Number(input.value)));
   }
   const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
   steerBar?.addEventListener('input', () => handlers.onSteer(Number(steerBar.value)));
   steerBar?.addEventListener('pointerup', () => handlers.onSteer(0));
+
+  const hold = (id: string, steer: number, throttle: number) => {
+    const button = root.querySelector(id);
+    button?.addEventListener('pointerdown', () => {
+      if (steer) handlers.onSteer(steer);
+      if (throttle) handlers.onThrottle(throttle);
+    });
+    button?.addEventListener('pointerup', () => {
+      handlers.onSteer(0);
+      handlers.onThrottle(0);
+    });
+    button?.addEventListener('pointerleave', () => {
+      handlers.onSteer(0);
+      handlers.onThrottle(0);
+    });
+  };
+  hold('#drive-left', -1, 0);
+  hold('#drive-right', 1, 0);
+  hold('#drive-go', 0, 1);
+  hold('#drive-brake', 0, -1);
 }
 
 function hairline(key: string, label: string, min: number, max: number, step: number, value: number): string {
@@ -159,12 +197,12 @@ export function syncChrome(
   drive: { steer: number; speed: number },
   ready: boolean,
 ): void {
-  for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-pill button')) {
+  for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
     const id = button.id.replace('mode-', '');
     button.setAttribute('aria-pressed', String(id === mode));
   }
-  const parts = root.querySelector<HTMLElement>('#parts-dock');
-  const tune = root.querySelector<HTMLElement>('#tune-sliders');
+  const parts = root.querySelector<HTMLElement>('#parts-edge');
+  const tune = root.querySelector<HTMLElement>('#tune-sheet');
   const hud = root.querySelector<HTMLElement>('#drive-hud');
   const readyBtn = root.querySelector<HTMLElement>('#ready-drive');
   if (parts) parts.hidden = mode !== 'bench';
@@ -178,30 +216,47 @@ export function syncChrome(
     const remaining = remainingInGroup(group, state.a);
     slot.dataset.fitted = remaining.length ? 'false' : 'true';
     const label = slot.querySelector('span');
-    if (label) label.textContent = group.label;
-    const badge = slot.querySelector<HTMLElement>('.fit-badge');
-    if (badge) badge.hidden = remaining.length > 0;
+    const fitted = remaining.length === 0;
+    if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
   }
 
   for (const [key, value] of Object.entries(state.p)) {
     const input = root.querySelector<HTMLInputElement>(`input[data-param="${key}"]`);
     if (input && Number(input.value) !== value) input.value = String(value);
+    if (input) {
+      const min = Number(input.min);
+      const max = Number(input.max);
+      const pct = ((Number(input.value) - min) / Math.max(0.0001, max - min)) * 100;
+      input.style.background = `linear-gradient(90deg, #9C6234 0%, #9C6234 ${pct}%, rgba(28,26,23,0.18) ${pct}%, rgba(28,26,23,0.18) 100%)`;
+      input.style.backgroundSize = '100% 1px';
+      input.style.backgroundRepeat = 'no-repeat';
+      input.style.backgroundPosition = 'center';
+    }
     const label = root.querySelector(`[data-value-for="${key}"]`);
-    if (label) label.textContent = key === 'axleClearance' || key === 'pushImpulse' ? value.toFixed(2) : String(value);
+    if (label) {
+      label.textContent =
+        key === 'axleClearance' || key === 'pushImpulse' || key === 'wheelRadius' ? value.toFixed(2) : String(value);
+    }
   }
 
   const manual = root.querySelector<HTMLElement>('#manual-sheet');
-  if (manual) manual.hidden = !manualOpen;
-  const toggle = root.querySelector('#manual-toggle');
-  if (toggle) toggle.textContent = manualOpen ? `Manual · ${manualStep + 1}/6` : 'Manual';
-  if (manualOpen) {
+  const showManual = manualOpen && mode === 'bench';
+  if (manual) manual.hidden = !showManual;
+  const toggle = root.querySelector<HTMLButtonElement>('#manual-toggle');
+  if (toggle) {
+    toggle.textContent = 'Manual';
+    toggle.setAttribute('aria-pressed', String(showManual));
+  }
+  if (showManual) {
     renderManualStep(root, manualStep);
     const next = root.querySelector<HTMLButtonElement>('#manual-next');
+    const prev = root.querySelector<HTMLButtonElement>('#manual-prev');
+    if (prev) prev.textContent = manualStep <= 0 ? '← Step 1' : `← Step ${manualStep}`;
     if (next) {
       const last = manualStep >= 5;
       next.disabled = last && !ready;
       next.dataset.action = last && ready ? 'drive' : 'next';
-      next.textContent = last && ready ? 'Drive →' : 'Next →';
+      next.textContent = last ? 'Drive the car →' : 'Next step →';
     }
   }
 
@@ -214,17 +269,9 @@ export function syncChrome(
     if (note) note.textContent = inspected?.note ?? '';
   }
 
-  const needle = root.querySelector<SVGLineElement>('#steer-needle');
-  if (needle) {
-    const rad = ((drive.steer / 45) * 40 * Math.PI) / 180;
-    needle.setAttribute('x2', String(36 + Math.sin(rad) * 24));
-    needle.setAttribute('y2', String(36 - Math.cos(rad) * 24));
-  }
   const status = root.querySelector('#drive-status');
   if (status) {
-    const mag = Math.abs(drive.speed);
-    const motion = mag > 0.5 ? `${mag.toFixed(0)} mm/s coasting` : '0 mm/s · ready';
-    status.textContent = `${drive.steer.toFixed(0)}° · ${motion}`;
+    status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 1000).toFixed(1)} m/s`;
   }
   const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
   if (steerBar && document.activeElement !== steerBar) {

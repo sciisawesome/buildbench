@@ -68,6 +68,7 @@ const keys = new Set<string>();
 mountChrome(chromeHost, {
   onParam: (key, value) => updateParam(key, value),
   onResetBench: () => resetBench(),
+  onResetTune: () => resetTune(),
   onDrive: () => enterDrive(),
   onBench: () => enterBench(),
   onTune: () => enterTune(),
@@ -83,6 +84,9 @@ mountChrome(chromeHost, {
   onReadyDrive: () => enterDrive(),
   onSteer: (value) => {
     steerAxis = value;
+  },
+  onThrottle: (value) => {
+    throttle = value;
   },
 });
 
@@ -199,11 +203,24 @@ function resetBench(): void {
   paint();
 }
 
+function sheetPan(): number {
+  if (window.innerWidth < 760) return 0;
+  if (mode === 'tune' || (manualOpen && mode === 'bench')) return 180;
+  return 0;
+}
+
 function setManual(open: boolean): void {
   manualOpen = open;
   inspected = null;
-  viewport.setManualPan(open ? 200 : 0);
+  viewport.setManualPan(sheetPan());
   if (open) manualStep = manualStepFromInstalled(state.a);
+  paint();
+}
+
+function resetTune(): void {
+  const fresh = defaultState();
+  state = clampState({ ...state, p: { ...fresh.p } });
+  persist();
   paint();
 }
 
@@ -213,6 +230,8 @@ function enterDrive(): void {
   selected = null;
   inspected = null;
   dragging = null;
+  manualOpen = false;
+  viewport.setManualPan(0);
   viewport.setMode('drive');
   lastTick = performance.now();
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
@@ -230,7 +249,9 @@ function enterTune(): void {
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
   pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
+  manualOpen = false;
   viewport.setMode('tune');
+  viewport.setManualPan(sheetPan());
   viewport.setCarPose(0, 0, 0, 0);
   paint();
 }
@@ -246,6 +267,7 @@ function enterBench(): void {
   driveHandle = 0;
   pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
   viewport.setMode('bench');
+  viewport.setManualPan(sheetPan());
   viewport.setCarPose(0, 0, 0, 0);
   paint();
 }
@@ -254,10 +276,11 @@ function driveLoop(now: number): void {
   if (!driving) return;
   const dt = Math.min(0.05, (now - lastTick) / 1000);
   lastTick = now;
-  const keyPush = keys.has('w') || keys.has(' ') || keys.has('arrowup') ? 1 : 0;
+  const braking = keys.has(' ') || throttle < 0;
+  const keyPush = keys.has('w') || keys.has('arrowup') ? 1 : 0;
   const keyReverse = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
   const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-  const drivePush = (throttle || (keyPush - keyReverse)) * (state.p.pushImpulse ?? 1);
+  const drivePush = braking ? 0 : (Math.max(0, throttle) || (keyPush - keyReverse)) * (state.p.pushImpulse ?? 1);
   steerAngle = stepSteerAngle(steerAngle, steerAxis || keySteer, state.p.maxSteer, dt);
   state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
   const params = designParams(state);
@@ -270,6 +293,7 @@ function driveLoop(now: number): void {
   } else if (drivePush) {
     pose = { ...pose, travel: pose.travel + drivePush * 30, speed: drivePush * 30 };
   }
+  if (braking) pose = { ...pose, speed: pose.speed * 0.72 };
   viewport.recordTracks(params, state.a);
   persist();
   paint();

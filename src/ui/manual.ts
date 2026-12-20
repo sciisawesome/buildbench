@@ -1,9 +1,9 @@
-const SUMI = '#171717';
-const RUSSET = '#B0723C';
-const PAPER = '#FCFBF7';
-const BIRCH = '#EFE8D8';
-const METAL = '#D8DCE0';
-const TIRE = '#2C2B29';
+const SUMI = '#1C1A17';
+const RUSSET = '#9C6234';
+const PAPER = '#FCF8F2';
+const BIRCH = '#E5CBA7';
+const METAL = '#D8A64A';
+const TIRE = '#E5CBA7';
 
 export interface ManualStep {
   n: number;
@@ -74,15 +74,15 @@ export const MANUAL_STEPS: readonly ManualStep[] = [
 export function manualMarkup(): string {
   return `
     <aside class="manual-sheet" id="manual-sheet" hidden>
-      <p class="manual-step-num" id="manual-step-num">01 / 06</p>
+      <button type="button" class="sheet-close" id="manual-close">Close</button>
+      <p class="sheet-kicker">Studio Manual <em class="manual-step-num" id="manual-step-num">Step 1 of 6</em></p>
       <h2 id="manual-title">Lay the chassis plate</h2>
       <div class="parts-needed" id="manual-parts"></div>
-      <div id="manual-diagram"></div>
+      <div class="diagram-band" id="manual-diagram"></div>
       <p class="manual-cue" id="manual-cue"></p>
       <footer class="manual-foot">
-        <button type="button" id="manual-prev">← Prev</button>
-        <div class="progress-dots" id="manual-dots"></div>
-        <button type="button" id="manual-next">Next →</button>
+        <button type="button" id="manual-prev">← Step 1</button>
+        <button type="button" id="manual-next">Next step →</button>
       </footer>
     </aside>
   `;
@@ -96,8 +96,7 @@ export function renderManualStep(root: HTMLElement, stepIndex: number): void {
   const cue = root.querySelector('#manual-cue');
   const parts = root.querySelector('#manual-parts');
   const diagram = root.querySelector('#manual-diagram');
-  const dots = root.querySelector('#manual-dots');
-  if (num) num.textContent = `${String(step.n).padStart(2, '0')} / 06`;
+  if (num) num.textContent = `Step ${step.n} of 6`;
   if (title) title.textContent = step.title;
   if (cue) cue.textContent = step.cue;
   if (parts) {
@@ -106,9 +105,6 @@ export function renderManualStep(root: HTMLElement, stepIndex: number): void {
       .join('');
   }
   if (diagram) diagram.innerHTML = drawing(step.n);
-  if (dots) {
-    dots.innerHTML = MANUAL_STEPS.map((item) => `<i data-on="${item.n === step.n}"></i>`).join('');
-  }
 }
 
 export function manualStepFromInstalled(installed: readonly string[]): number {
@@ -164,7 +160,7 @@ function wheel(step: number, x: number, z: number, stroke: string, width: number
     const t = (i / 26) * Math.PI * 2;
     outer.push(iso(step, x, 16 + Math.sin(t) * 16, z + Math.cos(t) * 16));
   }
-  return `${poly(outer, stroke, width, fill)}${ring(step, x, 16, z, 4.4, stroke, 0.9, '#DFD9CE')}`;
+  return `${poly(outer, stroke, width, fill)}${ring(step, x, 16, z, 4.4, stroke, 0.9, '#FCF8F2')}`;
 }
 
 function arrow(step: number, from: [number, number, number], to: [number, number, number]): string {
@@ -188,7 +184,7 @@ function drawing(step: number): string {
     const deck = [iso(step, -52, 8, -20), iso(step, 52, 8, -20), iso(step, 52, 8, 20), iso(step, -52, 8, 20)];
     const top = [iso(step, -52, 12, -20), iso(step, 52, 12, -20), iso(step, 52, 12, 20), iso(step, -52, 12, 20)];
     parts.push(poly(deck, ink(1), outer(1), step === 1 ? RUSSET : BIRCH));
-    parts.push(poly(top, ink(1), 1.5, step === 1 ? '#C27D42' : BIRCH));
+    parts.push(poly(top, ink(1), 1.5, step === 1 ? '#9C6234' : BIRCH));
     parts.push(ring(step, -40, 16, -16, 5.2, ink(1), 0.9, METAL));
     parts.push(ring(step, -40, 16, 16, 5.2, ink(1), 0.9, METAL));
     if (step === 1) parts.push(arrow(step, [0, 28, 0], [0, 16, 0]));
