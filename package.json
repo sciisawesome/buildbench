@@ -1,0 +1,29 @@
+{
+  "name": "buildbench",
+  "private": true,
+  "version": "1.0.0",
+  "description": "BuildBench — a digital mechanical workbench for unboxing, assembling, and testing honest physical builds.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/engine/motion.test.ts src/engine/checks.test.ts src/engine/build-flow.test.ts src/engine/experiment.test.ts src/engine/drive.test.ts src/state/url.test.ts",
+    "verify:kits": "tsx scripts/verify-kits.ts",
+    "smoke": "node scripts/smoke.mjs",
+    "check:palette": "node scripts/check-palette.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "@types/three": "^0.187.0",
+    "puppeteer-core": "^24.15.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4"
+  }
+}

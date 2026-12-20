@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const DIST = join(ROOT, 'dist');
+const HEX = /#([0-9a-fA-F]{6})\b/g;
+
+function walk(dir, acc = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const st = statSync(path);
+    if (st.isDirectory()) walk(path, acc);
+    else acc.push(path);
+  }
+  return acc;
+}
+
+function hsl(hex) {
+  const n = Number.parseInt(hex, 16);
+  const r = ((n >> 16) & 255) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) / 2;
+  if (d === 0) return { h: 0, s: 0, l };
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return { h, s, l };
+}
+
+const files = [
+  ...walk(join(ROOT, 'src')),
+  ...walk(join(ROOT, 'registry')),
+  join(ROOT, 'index.html'),
+  ...(statSync(DIST, { throwIfNoEntry: false }) ? walk(DIST) : []),
+];
+
+const errors = [];
+for (const file of files) {
+  if (!/\.(css|ts|html|js|mjs)$/.test(file)) continue;
+  const text = readFileSync(file, 'utf8');
+  if (/Tokyo Craft Studio/i.test(text)) errors.push(`${file}: forbidden studio name`);
+  for (const match of text.matchAll(HEX)) {
+    const hex = match[1];
+    if (!hex) continue;
+    const { h, s } = hsl(hex);
+    if ((h >= 340 || h <= 20) && s > 0.35) {
+      errors.push(`${file}: forbidden red/vermilion #${hex} (h=${h.toFixed(1)}, s=${s.toFixed(2)})`);
+    }
+  }
+}
+
+if (errors.length) {
+  console.error(errors.join('\n'));
+  process.exit(1);
+}
+console.log('palette check passed');

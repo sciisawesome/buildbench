@@ -1,0 +1,519 @@
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --washi: #fbf7ee;
+  --washi-card: #fbf7ee;
+  --sumi: #1f1b18;
+  --sumi-muted: #5c5852;
+  --russet: #9c5b34;
+  --starch: #d4a13e;
+  --butter: #f4ecdc;
+  --hairline: #e4d7c4;
+  --charcoal: #3a342c;
+  --birch: #c4a574;
+  --sans: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--washi);
+  color: var(--sumi);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  transform: translateY(-160%);
+  background: var(--washi-card);
+  color: var(--sumi);
+  padding: 8px 12px;
+  border: 1px solid var(--sumi);
+  z-index: 40;
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--washi);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand img {
+  width: 28px;
+  height: 28px;
+}
+
+.wordmark {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.sub,
+.host,
+.viewport-hint,
+.copy-status,
+.manual-lead,
+.manual-note,
+.manual-callout,
+.slider small {
+  color: var(--sumi-muted);
+}
+
+.sub,
+.host,
+.manual-kicker,
+.manual-count {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.banner {
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--butter);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.viewport-pane,
+#viewport,
+#viewport canvas {
+  width: 100%;
+  height: 100%;
+}
+
+#viewport canvas {
+  display: block;
+}
+
+.viewport-hint,
+.mount-hint,
+.copy-status {
+  position: absolute;
+  left: 16px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.viewport-hint {
+  bottom: 12px;
+  pointer-events: none;
+}
+
+body[data-mode="drive"] .viewport-hint {
+  display: none;
+}
+
+.mount-hint {
+  left: 16px;
+  right: 16px;
+  bottom: 36px;
+  max-width: 520px;
+  padding: 8px 10px;
+  background: var(--butter);
+  border: 1px solid var(--russet);
+  border-radius: 10px;
+}
+
+.chrome {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: min(720px, calc(100% - 24px));
+  z-index: 12;
+}
+
+.chrome button,
+.manual-head button,
+.drive-hud button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sumi);
+  background: var(--washi-card);
+  color: var(--sumi);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#mode-drive,
+#copy-link {
+  background: var(--russet);
+  color: var(--washi-card);
+  border-color: var(--russet);
+}
+
+.manual-sheet[hidden],
+.tune-sheet[hidden],
+.drive-hud[hidden],
+.drive-keys[hidden],
+.part-readout[hidden],
+.run-note[hidden],
+.chrome button[hidden],
+.mount-hint[hidden],
+.copy-status[hidden],
+.banner[hidden] {
+  display: none !important;
+}
+
+.manual-sheet,
+.tune-sheet {
+  position: absolute;
+  inset: 12px;
+  overflow: auto;
+  background: var(--washi-card);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 12px 16px;
+  z-index: 20;
+}
+
+.manual-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.manual-head h2,
+.manual-card h3 {
+  margin: 0 0 8px;
+  font-weight: 500;
+}
+
+.manual-grid,
+.inventory-grid,
+.manual-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.manual-steps {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
+
+.manual-step {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 10px;
+  background: var(--washi);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.step-num {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 22px;
+}
+
+.inventory-item,
+.manual-callout-bubble {
+  margin: 0;
+  background: var(--washi);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 8px;
+}
+
+.manual-callout-bubble {
+  display: inline-block;
+  width: 112px;
+  height: 112px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.manual-callout-bubble svg {
+  width: 112px;
+  height: 112px;
+  display: block;
+}
+
+.iso-frame {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 185;
+  display: block;
+}
+
+.inventory-item svg {
+  width: 100%;
+  height: 48px;
+  display: block;
+}
+
+.manual-card {
+  background: var(--washi);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.manual-card svg {
+  width: 100%;
+  height: 90px;
+  display: block;
+}
+
+.tune-sheet {
+  inset: 64px 12px 12px auto;
+  width: min(360px, calc(100% - 24px));
+}
+
+.part-readout {
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  margin: 0;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 6px 10px;
+  background: var(--washi-card);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  color: var(--sumi);
+  font-size: 12px;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.drive-keys {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--sumi-muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.drive-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--hairline);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--washi-card);
+  color: var(--sumi);
+  font: inherit;
+}
+
+.drive-hud {
+  display: none;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  z-index: 12;
+}
+
+.steer-pad,
+.throttle-pad {
+  display: flex;
+  gap: 8px;
+}
+
+.steer-pad button,
+.throttle-pad button {
+  flex: 1;
+  min-height: 40px;
+}
+
+.run-note {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 6px 12px;
+  background: var(--butter);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 12;
+}
+
+.slider {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+
+.slider span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.slider input[type="range"] {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--russet);
+}
+
+.readout {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.readout p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--sumi-muted);
+}
+
+.copy-status {
+  top: 64px;
+  right: 16px;
+  left: auto;
+  max-width: 280px;
+  background: var(--washi-card);
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sumi);
+  outline-offset: 3px;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .drive-keys {
+    display: none !important;
+  }
+
+  .drive-hud:not([hidden]) {
+    display: grid;
+  }
+
+  .run-note {
+    bottom: 64px;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 760px) {
+  .app {
+    height: 100%;
+  }
+
+  .chrome {
+    top: auto;
+    bottom: 118px;
+    left: 8px;
+    right: 8px;
+    max-width: none;
+  }
+
+  .viewport-hint {
+    display: none;
+  }
+
+  .manual-sheet,
+  .tune-sheet {
+    inset: 8px;
+    width: auto;
+  }
+
+  .drive-hud {
+    bottom: 8px;
+  }
+
+  .chrome {
+    bottom: 118px;
+  }
+}
