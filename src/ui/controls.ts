@@ -311,7 +311,7 @@ export function syncChrome(
   inspected: { name: string; note: string } | null,
   drive: { steer: number; speed: number },
   ready: boolean,
-  extras: { placeLabel?: string | null; cameraMoved?: boolean } = {},
+  extras: { placeLabel?: string | null; cameraMoved?: boolean; placeable?: boolean } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
     const id = button.id.replace('mode-', '');
@@ -414,10 +414,14 @@ export function syncChrome(
   const place = root.querySelector<HTMLElement>('#place-fallback');
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
   const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
-  if (place) place.hidden = !(mobile && mode === 'bench' && extras.placeLabel);
+  const showPlace = Boolean(mobile && mode === 'bench' && extras.placeLabel && extras.placeable);
+  if (place) place.hidden = !showPlace;
   if (placeBtn && extras.placeLabel) placeBtn.textContent = `Place ${extras.placeLabel} →`;
   const hintEl = root.querySelector<HTMLElement>('#mount-hint');
-  if (hintEl && mobile && mode === 'bench' && extras.placeLabel) hintEl.hidden = true;
+  if (hintEl && showPlace) hintEl.hidden = true;
+  if (hintEl && mobile && mode === 'bench' && extras.placeLabel && extras.placeable === false) {
+    hintEl.hidden = !hintEl.textContent;
+  }
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');
   if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode !== 'drive');
 }

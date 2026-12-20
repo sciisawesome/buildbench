@@ -59,7 +59,7 @@ export const MANUAL_STEPS: readonly ManualStep[] = [
       { id: 'rack', label: 'Rack' },
       { id: 'links', label: 'Tie-rods' },
     ],
-    cue: 'The rack must slide straight before the links can swing the knuckles.',
+    cue: 'The rack must slide straight before the tie-rods can swing the knuckles.',
     add: ['rack', 'link-l', 'link-r'],
   },
   {
@@ -74,9 +74,14 @@ export const MANUAL_STEPS: readonly ManualStep[] = [
 export function manualMarkup(): string {
   return `
     <aside class="manual-sheet" id="manual-sheet" hidden>
-      <button type="button" class="sheet-close" id="manual-close">Close</button>
+      <header class="manual-head">
+        <p class="sheet-kicker">Studio Manual</p>
+        <div class="manual-head-meta">
+          <em class="manual-step-num" id="manual-step-num">Step 1 of 6</em>
+          <button type="button" class="sheet-close" id="manual-close">Close</button>
+        </div>
+      </header>
       <div class="manual-body">
-        <p class="sheet-kicker">Studio Manual <em class="manual-step-num" id="manual-step-num">Step 1 of 6</em></p>
         <h2 id="manual-title">Lay the chassis plate</h2>
         <div class="parts-needed" id="manual-parts"></div>
         <div class="diagram-band" id="manual-diagram"></div>

@@ -8,6 +8,7 @@ import {
   canPlace,
   isInstanceId,
   mountTargets,
+  nextInGroup,
   tryPlace,
   type InstanceId,
 } from './engine/build-flow';
@@ -111,6 +112,9 @@ mountChrome(chromeHost, {
     paint();
   },
 });
+viewport.setOnCameraIdle(() => {
+  if (mode !== 'drive') paint();
+});
 
 function bootState(): LabState {
   const loaded = loadFromHash(window.location.hash);
@@ -168,11 +172,22 @@ function pickPart(id: string, autoFrame = true): void {
   if (autoFrame) frameSelectedSeat();
 }
 
+function nextOpenSeatId(part: InstanceId): string | null {
+  return mountTargets(part)[0]?.id ?? null;
+}
+
 function frameSelectedSeat(): void {
-  if (!selected || mode !== 'bench') return;
-  const target = mountTargets(selected)[0];
-  const world = target ? viewport.seatWorld(target.id) : viewport.partScreenPoint(selected) ? null : null;
+  if (!selected || mode !== 'bench' || dragFromDock || dragging) return;
+  const seatId = nextOpenSeatId(selected);
+  const world = seatId ? viewport.seatWorld(seatId) : null;
   if (world) viewport.frameSeat(world);
+}
+
+function continueGroupSelection(part: InstanceId): void {
+  const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
+  if (!group) return;
+  const next = nextInGroup(group, state.a);
+  if (next && canPlace(next, state.a).ok) pickPart(next);
 }
 
 function placeSelected(): void {
@@ -205,16 +220,19 @@ function seatPart(part: string, targetId: string | null): void {
   if (!targetId) {
     const ready = canPlace(part, state.a);
     showHint(ready.ok ? 'Slide this piece onto its matching seat.' : (ready.hint ?? 'That part cannot seat yet.'));
+    paint();
     return;
   }
   const ready = canPlace(part, state.a);
   if (!ready.ok) {
     showHint(ready.hint ?? 'That part cannot seat yet.');
+    paint();
     return;
   }
   const result = tryPlace(part, targetId, state.a);
   if (!result.ok) {
     showHint(result.hint ?? 'That part cannot seat there yet.');
+    paint();
     return;
   }
   justPlaced = part;
@@ -223,6 +241,7 @@ function seatPart(part: string, targetId: string | null): void {
   showHint('');
   setInstalled(result.installed);
   if (manualOpen) manualStep = manualStepFromInstalled(result.installed);
+  continueGroupSelection(part);
 }
 
 function resetBench(): void {
@@ -426,6 +445,7 @@ function paint(): void {
     allInstalled(state.a),
     {
       placeLabel: selected ? placeGroupLabel(selected) : null,
+      placeable: selected ? canPlace(selected, state.a).ok : false,
       cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     },
   );
@@ -499,6 +519,7 @@ function paint(): void {
     getInspected: () => inspected,
     getSteerAngle: () => steerAngle,
     getLookTarget: () => viewport.getLookTarget(),
+    getCameraPosition: () => viewport.getCameraPosition(),
     isManualOpen: () => manualOpen,
   };
 }
@@ -519,16 +540,18 @@ canvasHost.addEventListener(
     viewport.cancelCameraEase();
     const hit = viewport.pick(event.clientX, event.clientY);
     pointerDown = { x: event.clientX, y: event.clientY, id: hit.instanceId, at: performance.now() };
-    if (hit.instanceId && isInstanceId(hit.instanceId) && !state.a.includes(hit.instanceId)) {
+    if (
+      !selected &&
+      hit.instanceId &&
+      isInstanceId(hit.instanceId) &&
+      !state.a.includes(hit.instanceId)
+    ) {
       dragging = hit.instanceId;
       dragFromDock = false;
       viewport.setOrbitEnabled(false);
       pickPart(hit.instanceId, false);
       event.stopImmediatePropagation();
       event.preventDefault();
-    } else if (selected || dragging) {
-      viewport.setOrbitEnabled(false);
-      event.stopImmediatePropagation();
     }
   },
   { capture: true },
@@ -559,8 +582,10 @@ canvasHost.addEventListener('pointerup', (event) => {
   const moved = Math.hypot(dx, dy);
   const tap = moved < 10 && elapsed < 300;
   if (!tap) {
-    if (dragged && moved >= 10) {
+    if (dragged && moved >= 10 && !selected) {
       seatDraggedPart(dragged, event.clientX, event.clientY);
+    } else {
+      paint();
     }
     return;
   }
@@ -718,6 +743,7 @@ declare global {
       getInspected: () => string | null;
       getSteerAngle: () => number;
       getLookTarget: () => { x: number; y: number; z: number };
+      getCameraPosition: () => { x: number; y: number; z: number };
       isManualOpen: () => boolean;
       previewSteer: (deg: number) => void;
     };
