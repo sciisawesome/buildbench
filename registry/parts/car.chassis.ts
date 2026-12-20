@@ -109,7 +109,7 @@ export const chassis: PartPrimitive = {
     const cradleR = uCradle(sink, rearX(b), halfKingpin(b), bore);
     const bossL = boredBoss(sink, frontX(b), -halfKingpin(b), pinBore);
     const bossR = boredBoss(sink, frontX(b), halfKingpin(b), pinBore);
-    const pinionBoss = boredBoss(sink, pinion[0], 0, 1.7);
+    const pinionBoss = pinionCollar(sink, pinion[0], 0);
     const rack = rackChannel(sink as ThreeSink, rackRestX(b));
     return {
       root: sink.union([plate, railL, railR, ...cradleL, ...cradleR, ...bossL, ...bossR, ...pinionBoss, ...rack]),
@@ -133,6 +133,15 @@ function boredBoss(sink: { tube: Function; setRole?: Function }, x: number, z: n
   const liner = sink.tube(inner + 0.08, Math.max(0.7, inner - 0.22), 6.4, 'y', [x, 3.2, z]);
   sink.setRole?.('structure');
   return [boss, liner];
+}
+
+function pinionCollar(sink: { tube: Function; setRole?: Function }, x: number, z: number) {
+  sink.setRole?.('axle');
+  const collar = sink.tube(5.7, 5.15, 2.8, 'y', [x, 1.7, z]);
+  sink.setRole?.('bore');
+  const liner = sink.tube(5.22, 5.08, 2.95, 'y', [x, 1.7, z]);
+  sink.setRole?.('structure');
+  return [collar, liner];
 }
 
 function rackChannel(sink: ThreeSink, rackX: number) {

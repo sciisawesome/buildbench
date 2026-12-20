@@ -47,12 +47,12 @@ export interface PlaceResult {
 export const TRAY_GROUPS: readonly TrayGroup[] = [
   { id: 'chassis', label: 'Chassis', instances: ['chassis'] },
   { id: 'axle', label: 'Rear axle', instances: ['rear-axle'] },
-  { id: 'wheels', label: 'Grooved wheels', instances: ['wheel-rl', 'wheel-rr', 'wheel-fl', 'wheel-fr'] },
-  { id: 'knuckles', label: 'Steering knuckles', instances: ['knuckle-l', 'knuckle-r'] },
+  { id: 'wheels', label: 'Wheels', instances: ['wheel-rl', 'wheel-rr', 'wheel-fl', 'wheel-fr'] },
+  { id: 'knuckles', label: 'Knuckles', instances: ['knuckle-l', 'knuckle-r'] },
   { id: 'kingpins', label: 'Kingpins', instances: ['kingpin-l', 'kingpin-r'] },
-  { id: 'rack', label: 'Steering rack', instances: ['rack'] },
-  { id: 'links', label: 'Tie-rod links', instances: ['link-l', 'link-r'] },
-  { id: 'steer', label: 'Steering pinion', instances: ['steer-pinion'] },
+  { id: 'rack', label: 'Rack', instances: ['rack'] },
+  { id: 'links', label: 'Tie-rods', instances: ['link-l', 'link-r'] },
+  { id: 'steer', label: 'Pinion', instances: ['steer-pinion'] },
   { id: 'caps', label: 'End caps', instances: ['clip-1', 'clip-2', 'clip-3', 'clip-4', 'clip-5', 'clip-6'] },
 ];
 
