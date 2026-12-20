@@ -6,6 +6,29 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const DIST = join(ROOT, 'dist');
 const HEX = /#([0-9a-fA-F]{6})\b/g;
 
+const ALLOWED = new Set([
+  'F5EDE4',
+  'EFE6DA',
+  'E6DACB',
+  'FCF8F2',
+  'F7EFE4',
+  '1C1A17',
+  '544D44',
+  '70675B',
+  '8C8274',
+  '9C6234',
+  'E4B248',
+  '6E4924',
+  'D8A64A',
+  'E5CBA7',
+  '8C7258',
+  'FFF4E2',
+  'FDF7EE',
+  'D8C7B2',
+  'FFFFFF',
+  '000000',
+]);
+
 function walk(dir, acc = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
@@ -49,9 +72,13 @@ for (const file of files) {
   for (const match of text.matchAll(HEX)) {
     const hex = match[1];
     if (!hex) continue;
+    const upper = hex.toUpperCase();
     const { h, s } = hsl(hex);
     if ((h >= 340 || h <= 20) && s > 0.35) {
       errors.push(`${file}: forbidden red/vermilion #${hex} (h=${h.toFixed(1)}, s=${s.toFixed(2)})`);
+    }
+    if (ALLOWED.size && !ALLOWED.has(upper) && !file.includes('/dist/')) {
+      errors.push(`${file}: color #${hex} is outside the locked tokens`);
     }
   }
 }

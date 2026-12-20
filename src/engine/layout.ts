@@ -219,5 +219,6 @@ export function defaultBuildParams(): Record<string, number> {
     axleClearance: 0.3,
     maxSteer: 30,
     ackermann: 1,
+    pushImpulse: 1,
   };
 }

@@ -1,148 +1,292 @@
-import { CAR_BUILD_PARAMS } from '../../registry/builds/car-01/build';
-import type { ParamSpec } from '../framework/types';
 import type { LabState } from '../state/url';
-import { manualMarkup } from './manual';
+import { TRAY_GROUPS, nextInGroup, partLabel, remainingInGroup } from '../engine/build-flow';
+import { manualMarkup, renderManualStep } from './manual';
+
+export type ChromeMode = 'bench' | 'tune' | 'drive';
 
 export interface ControlHandlers {
   onParam: (key: string, value: number) => void;
-  onAutoAssemble: () => void;
   onResetBench: () => void;
+  onResetTune: () => void;
   onDrive: () => void;
   onBench: () => void;
-  onCopy: () => void;
+  onTune: () => void;
   onManual: (open: boolean) => void;
-  onTune: (open: boolean) => void;
-  onThrottle: (value: number) => void;
+  onManualStep: (delta: number) => void;
+  onPickGroup: (groupId: string) => void;
+  onDockPointerDown: (groupId: string, event: PointerEvent) => void;
+  onRemove: () => void;
+  onUndo: () => void;
+  onReadyDrive: () => void;
   onSteer: (value: number) => void;
+  onThrottle: (value: number) => void;
 }
+
+const ICONS: Record<string, string> = {
+  chassis: `<svg viewBox="0 0 52 42" aria-hidden="true"><path d="M8 16 L26 8 L44 16 L26 24 Z" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/><path d="M8 16 V22 L26 30 L44 22 V16" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/></svg>`,
+  axle: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="19" width="36" height="4" rx="2" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/></svg>`,
+  wheels: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="13" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/><circle cx="26" cy="21" r="4" fill="#D8A64A"/></svg>`,
+  knuckles: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="18" cy="21" r="7" fill="#E5CBA7" stroke="#6E4924"/><path d="M25 21 H42" stroke="#D8A64A" stroke-width="3"/></svg>`,
+  kingpins: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="23" y="8" width="6" height="26" rx="2" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/></svg>`,
+  rack: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="18" width="36" height="7" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/><path d="M12 18 V14 H16 V18 M22 18 V14 H26 V18 M32 18 V14 H36 V18" fill="none" stroke="#6E4924"/></svg>`,
+  links: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="12" cy="21" r="4" fill="none" stroke="#6E4924"/><circle cx="40" cy="21" r="4" fill="none" stroke="#6E4924"/><path d="M16 21 H36" stroke="#D8A64A" stroke-width="2.4"/></svg>`,
+  steer: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="14" r="7" fill="#D8A64A" stroke="#6E4924"/><rect x="24" y="20" width="4" height="14" fill="#D8A64A"/></svg>`,
+  caps: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="8" fill="#E4B248" stroke="#6E4924"/><circle cx="26" cy="21" r="3" fill="#FCF8F2"/></svg>`,
+};
 
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {
   root.innerHTML = `
-    <div class="chrome">
-      <button type="button" id="manual-open">Build Manual</button>
-      <button type="button" id="tune-open">Tune</button>
-      <button type="button" id="mode-drive">Drive</button>
-      <button type="button" id="mode-bench" hidden>Bench</button>
-      <button type="button" id="auto-assemble">Auto-assemble</button>
-      <button type="button" id="reset-bench">Reset bench</button>
-      <button type="button" id="copy-link">Copy link</button>
-    </div>
+    <div class="edge-wash" aria-hidden="true"></div>
+    <header class="top-bar">
+      <div class="brand-lockup">
+        <a class="brand-link" href="https://nightlab.dev">← nightlab.dev</a>
+        <p class="brand-title"><em>No. 1</em>How to Build a Car</p>
+      </div>
+      <div class="mode-tabs" role="tablist" aria-label="Bench modes">
+        <button type="button" id="mode-bench" aria-pressed="true">Bench</button>
+        <button type="button" id="mode-tune" aria-pressed="false">Tune</button>
+        <button type="button" id="mode-drive" aria-pressed="false">Drive</button>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
+        <button type="button" class="manual-toggle" id="manual-toggle" aria-pressed="false">Manual</button>
+      </div>
+    </header>
     ${manualMarkup()}
-    <div class="tune-sheet" id="tune-sheet" hidden>
-      <header class="manual-head">
-        <h2>Tune</h2>
-        <button type="button" id="tune-close">Close</button>
-      </header>
-      <div id="design-sliders"></div>
-      <dl class="readouts" id="readouts"></dl>
+    <aside class="tune-sheet" id="tune-sheet" hidden>
+      <button type="button" class="sheet-close" id="tune-close">Close</button>
+      <p class="sheet-kicker">Studio Tune</p>
+      <h2>Set the rolling fit</h2>
+      ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
+      ${hairline('trackWidth', 'Track', 55, 90, 1, 68)}
+      ${hairline('wheelRadius', 'Wheel radius', 12, 24, 0.5, 18)}
+      ${hairline('maxSteer', 'Steering lock', 15, 40, 1, 30)}
+      ${hairline('axleClearance', 'Bearing clearance', 0.2, 0.4, 0.05, 0.3)}
+      ${hairline('pushImpulse', 'Push impulse', 0.4, 1.6, 0.05, 1)}
+      <footer class="tune-foot">
+        <button type="button" id="tune-reset">Reset defaults</button>
+        <button type="button" id="tune-drive">Test in Drive →</button>
+      </footer>
+    </aside>
+    <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
+    <p class="banner notice" id="notice" hidden></p>
+    <div class="spec-chip" id="spec-chip" hidden>
+      <p id="spec-name"></p>
+      <p id="spec-note"></p>
+      <div class="spec-actions">
+        <button type="button" id="spec-remove">Remove</button>
+        <button type="button" id="spec-undo">Undo</button>
+      </div>
     </div>
-    <p class="drive-keys" id="drive-keys" hidden>
-      <kbd>W</kbd><span>push</span>
-      <kbd>A</kbd><kbd>D</kbd><span>steer</span>
-      <kbd>S</kbd><span>reverse</span>
-    </p>
-    <p class="run-note" id="run-note" hidden></p>
+    <div class="parts-edge" id="parts-edge">
+      <div class="parts-row" id="parts-dock"></div>
+      <div class="edge-aside">
+        <p class="orbit-hint">Drag to orbit · Scroll to zoom</p>
+        <button type="button" class="ready-cta" id="ready-drive" hidden>Ready to drive <span>→</span></button>
+      </div>
+    </div>
     <div class="drive-hud" id="drive-hud" hidden>
-      <div class="steer-pad">
-        <button type="button" id="steer-left">Left</button>
-        <button type="button" id="steer-right">Right</button>
+      <div class="steer-track">
+        <i class="steer-center" aria-hidden="true"></i>
+        <input class="steer-bar" id="steer-bar" type="range" min="-1" max="1" step="0.01" value="0" />
       </div>
-      <div class="throttle-pad">
-        <button type="button" id="throttle-rev">Reverse</button>
-        <button type="button" id="throttle-fwd">Push</button>
+      <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
+      <p class="drive-hints">W A S D or Arrow keys · Space to brake</p>
+      <div class="drive-touch">
+        <button type="button" id="drive-left">←</button>
+        <button type="button" id="drive-go">Drive</button>
+        <button type="button" id="drive-brake">Brake</button>
+        <button type="button" id="drive-right">→</button>
       </div>
     </div>
-    <p class="part-readout" id="part-readout" hidden></p>
-    <p class="copy-status" id="copy-status" hidden></p>
     <p class="mount-hint" id="mount-hint" hidden></p>
+    <p class="copy-status" id="copy-status" hidden></p>
   `;
 
-  const design = root.querySelector('#design-sliders');
-  if (design) design.append(...CAR_BUILD_PARAMS.map((spec) => sliderEl(spec, handlers)));
+  const dock = root.querySelector('#parts-dock');
+  if (dock) {
+    dock.innerHTML = TRAY_GROUPS.map(
+      (group) => `
+        <button type="button" class="part-slot" data-group="${group.id}" aria-pressed="false">
+          ${ICONS[group.id] ?? ''}
+          <span>${group.label}<i class="fit-mark" hidden> ✓</i></span>
+        </button>`,
+    ).join('');
+  }
 
-  root.querySelector('#manual-open')?.addEventListener('click', () => handlers.onManual(true));
-  root.querySelector('#manual-close')?.addEventListener('click', () => handlers.onManual(false));
-  root.querySelector('#tune-open')?.addEventListener('click', () => handlers.onTune(true));
-  root.querySelector('#tune-close')?.addEventListener('click', () => handlers.onTune(false));
-  root.querySelector('#auto-assemble')?.addEventListener('click', () => handlers.onAutoAssemble());
-  root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
-  root.querySelector('#copy-link')?.addEventListener('click', () => handlers.onCopy());
-  root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#mode-bench')?.addEventListener('click', () => handlers.onBench());
-
-  hold(root, '#steer-left', () => handlers.onSteer(-1), () => handlers.onSteer(0));
-  hold(root, '#steer-right', () => handlers.onSteer(1), () => handlers.onSteer(0));
-  hold(root, '#throttle-fwd', () => handlers.onThrottle(1), () => handlers.onThrottle(0));
-  hold(root, '#throttle-rev', () => handlers.onThrottle(-1), () => handlers.onThrottle(0));
-}
-
-function hold(root: HTMLElement, selector: string, start: () => void, end: () => void): void {
-  const btn = root.querySelector(selector);
-  if (!btn) return;
-  btn.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    start();
+  root.querySelector('#mode-tune')?.addEventListener('click', () => handlers.onTune());
+  root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
+  root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
+  root.querySelector('#manual-toggle')?.addEventListener('click', () => {
+    const sheet = root.querySelector<HTMLElement>('#manual-sheet');
+    handlers.onManual(Boolean(sheet?.hidden));
   });
-  btn.addEventListener('pointerup', end);
-  btn.addEventListener('pointerleave', end);
-  btn.addEventListener('pointercancel', end);
+  root.querySelector('#manual-close')?.addEventListener('click', () => handlers.onManual(false));
+  root.querySelector('#tune-close')?.addEventListener('click', () => handlers.onBench());
+  root.querySelector('#manual-prev')?.addEventListener('click', () => handlers.onManualStep(-1));
+  root.querySelector('#manual-next')?.addEventListener('click', () => {
+    const next = root.querySelector<HTMLButtonElement>('#manual-next');
+    if (next?.dataset.action === 'drive') handlers.onReadyDrive();
+    else handlers.onManualStep(1);
+  });
+  root.querySelector('#ready-drive')?.addEventListener('click', () => handlers.onReadyDrive());
+  root.querySelector('#tune-drive')?.addEventListener('click', () => handlers.onDrive());
+  root.querySelector('#tune-reset')?.addEventListener('click', () => handlers.onResetTune());
+  root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
+  root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
+
+  root.querySelector('#parts-dock')?.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (btn?.dataset.group) handlers.onPickGroup(btn.dataset.group);
+  });
+  root.querySelector('#parts-dock')?.addEventListener('pointerdown', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (btn?.dataset.group) handlers.onDockPointerDown(btn.dataset.group, event as PointerEvent);
+  });
+  root.querySelector('#manual-parts')?.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-dock]');
+    if (btn?.dataset.dock) handlers.onPickGroup(btn.dataset.dock);
+  });
+
+  for (const input of root.querySelectorAll<HTMLInputElement>('#tune-sheet input')) {
+    input.addEventListener('input', () => handlers.onParam(input.dataset.param ?? '', Number(input.value)));
+  }
+  const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
+  steerBar?.addEventListener('input', () => handlers.onSteer(Number(steerBar.value)));
+  steerBar?.addEventListener('pointerup', () => handlers.onSteer(0));
+
+  const hold = (id: string, steer: number, throttle: number) => {
+    const button = root.querySelector(id);
+    button?.addEventListener('pointerdown', () => {
+      if (steer) handlers.onSteer(steer);
+      if (throttle) handlers.onThrottle(throttle);
+    });
+    button?.addEventListener('pointerup', () => {
+      handlers.onSteer(0);
+      handlers.onThrottle(0);
+    });
+    button?.addEventListener('pointerleave', () => {
+      handlers.onSteer(0);
+      handlers.onThrottle(0);
+    });
+  };
+  hold('#drive-left', -1, 0);
+  hold('#drive-right', 1, 0);
+  hold('#drive-go', 0, 1);
+  hold('#drive-brake', 0, -1);
 }
 
-function sliderEl(spec: ParamSpec, handlers: ControlHandlers): HTMLElement {
-  const wrap = document.createElement('label');
-  wrap.className = 'slider';
-  wrap.innerHTML = `
-    <span>${spec.label} <strong data-value-for="${spec.key}">${spec.default}</strong> <em>${spec.unit === 'deg' ? 'deg' : spec.unit === 'ratio' ? 'ratio' : 'mm'}</em></span>
-    <input type="range" data-param="${spec.key}" min="${spec.min}" max="${spec.max}" step="${spec.step}" value="${spec.default}" />
-    ${spec.learn ? `<small>${spec.learn}</small>` : ''}
+function hairline(key: string, label: string, min: number, max: number, step: number, value: number): string {
+  return `
+    <label class="hairline-slider">
+      <span>${label}</span>
+      <strong data-value-for="${key}">${value}</strong>
+      <input type="range" data-param="${key}" min="${min}" max="${max}" step="${step}" value="${value}" />
+    </label>
   `;
-  wrap.querySelector('input')?.addEventListener('input', (event) => {
-    handlers.onParam(spec.key, Number((event.target as HTMLInputElement).value));
-  });
-  return wrap;
 }
 
 export function syncChrome(
   root: HTMLElement,
   state: LabState,
-  mode: 'bench' | 'drive',
-  note: string,
+  mode: ChromeMode,
   manualOpen: boolean,
-  tuneOpen: boolean,
-  readout = '',
+  manualStep: number,
+  inspected: { name: string; note: string } | null,
+  drive: { steer: number; speed: number },
+  ready: boolean,
 ): void {
+  for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
+    const id = button.id.replace('mode-', '');
+    button.setAttribute('aria-pressed', String(id === mode));
+  }
+  const parts = root.querySelector<HTMLElement>('#parts-edge');
+  const tune = root.querySelector<HTMLElement>('#tune-sheet');
+  const hud = root.querySelector<HTMLElement>('#drive-hud');
+  const readyBtn = root.querySelector<HTMLElement>('#ready-drive');
+  if (parts) parts.hidden = mode !== 'bench';
+  if (tune) tune.hidden = mode !== 'tune';
+  if (hud) hud.hidden = mode !== 'drive';
+  if (readyBtn) readyBtn.hidden = !(mode === 'bench' && ready);
+
+  for (const group of TRAY_GROUPS) {
+    const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
+    if (!slot) continue;
+    const remaining = remainingInGroup(group, state.a);
+    slot.dataset.fitted = remaining.length ? 'false' : 'true';
+    const label = slot.querySelector('span');
+    const fitted = remaining.length === 0;
+    if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
+  }
+
   for (const [key, value] of Object.entries(state.p)) {
     const input = root.querySelector<HTMLInputElement>(`input[data-param="${key}"]`);
     if (input && Number(input.value) !== value) input.value = String(value);
+    if (input) {
+      const min = Number(input.min);
+      const max = Number(input.max);
+      const pct = ((Number(input.value) - min) / Math.max(0.0001, max - min)) * 100;
+      input.style.background = `linear-gradient(90deg, #9C6234 0%, #9C6234 ${pct}%, rgba(28,26,23,0.18) ${pct}%, rgba(28,26,23,0.18) 100%)`;
+      input.style.backgroundSize = '100% 1px';
+      input.style.backgroundRepeat = 'no-repeat';
+      input.style.backgroundPosition = 'center';
+    }
     const label = root.querySelector(`[data-value-for="${key}"]`);
-    if (label) label.textContent = key === 'axleClearance' || key === 'ackermann' || key === 'wheelRadius'
-      ? value.toFixed(2).replace(/\.00$/, '')
-      : String(value);
+    if (label) {
+      label.textContent =
+        key === 'axleClearance' || key === 'pushImpulse' || key === 'wheelRadius' ? value.toFixed(2) : String(value);
+    }
   }
-  const drive = root.querySelector<HTMLButtonElement>('#mode-drive');
-  const bench = root.querySelector<HTMLButtonElement>('#mode-bench');
-  const hud = root.querySelector<HTMLElement>('#drive-hud');
-  const keys = root.querySelector<HTMLElement>('#drive-keys');
-  if (drive) drive.hidden = mode === 'drive';
-  if (bench) bench.hidden = mode !== 'drive';
-  if (hud) hud.hidden = mode !== 'drive';
-  if (keys) keys.hidden = mode !== 'drive';
-  const noteEl = root.querySelector<HTMLElement>('#run-note');
-  if (noteEl) {
-    noteEl.textContent = note;
-    noteEl.hidden = mode !== 'drive' || !meaningfulNote(note);
-  }
+
   const manual = root.querySelector<HTMLElement>('#manual-sheet');
-  const tune = root.querySelector<HTMLElement>('#tune-sheet');
-  if (manual) manual.hidden = !manualOpen;
-  if (tune) tune.hidden = !tuneOpen;
-  const partEl = root.querySelector<HTMLElement>('#part-readout');
-  if (partEl) {
-    partEl.textContent = readout;
-    partEl.hidden = !readout;
+  const showManual = manualOpen && mode === 'bench';
+  if (manual) manual.hidden = !showManual;
+  const toggle = root.querySelector<HTMLButtonElement>('#manual-toggle');
+  if (toggle) {
+    toggle.textContent = 'Manual';
+    toggle.setAttribute('aria-pressed', String(showManual));
+  }
+  if (showManual) {
+    renderManualStep(root, manualStep);
+    const next = root.querySelector<HTMLButtonElement>('#manual-next');
+    const prev = root.querySelector<HTMLButtonElement>('#manual-prev');
+    if (prev) {
+      prev.hidden = manualStep <= 0;
+      prev.textContent = `← Step ${manualStep}`;
+    }
+    if (next) {
+      const last = manualStep >= 5;
+      next.disabled = last && !ready;
+      next.dataset.action = last && ready ? 'drive' : 'next';
+      next.textContent = last ? 'Drive the car →' : 'Next step →';
+    }
+  }
+
+  const chip = root.querySelector<HTMLElement>('#spec-chip');
+  if (chip) {
+    chip.hidden = !inspected;
+    const name = root.querySelector('#spec-name');
+    const note = root.querySelector('#spec-note');
+    if (name) name.textContent = inspected?.name ?? '';
+    if (note) note.textContent = inspected?.note ?? '';
+  }
+
+  const status = root.querySelector('#drive-status');
+  if (status) {
+    status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 1000).toFixed(1)} m/s`;
+  }
+  const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
+  if (steerBar && document.activeElement !== steerBar) {
+    const next = String(Math.max(-1, Math.min(1, drive.steer / 45)));
+    if (steerBar.value !== next) steerBar.value = next;
   }
 }
 
-function meaningfulNote(note: string): boolean {
-  return !/rolling cleanly|tracking cleanly|Pick a part/i.test(note);
+export function groupPickId(groupId: string, installed: readonly string[]): string | null {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  if (!group) return null;
+  return nextInGroup(group, installed);
 }
+
+export { partLabel };

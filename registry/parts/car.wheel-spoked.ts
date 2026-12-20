@@ -52,19 +52,25 @@ export const wheelSpoked: PartPrimitive = {
     const width = p.width ?? WHEEL_WIDTH;
     const tyre = sink.tube(r, Math.max(HUB_RADIUS + 1.5, r - 3.2), width, 'z');
     const groove = sink.tube(r + 0.15, r - 1.15, 1.7, 'z');
-    const hub = sink.tube(HUB_RADIUS, AXLE_RADIUS + ctx.clearance + 0.15, width, 'z');
     const wheelSink = sink as { setRole?: (role: string) => void };
+    wheelSink.setRole?.('hub');
+    const hub = sink.tube(HUB_RADIUS, AXLE_RADIUS + ctx.clearance + 0.15, width, 'z');
     wheelSink.setRole?.('bore');
     const bore = sink.tube(AXLE_RADIUS + ctx.clearance + 0.2, AXLE_RADIUS + ctx.clearance, width + 0.25, 'z');
-    wheelSink.setRole?.('wheel');
+    wheelSink.setRole?.('hub');
     const spokes = [];
-    const spokeLen = Math.max(4, r - 7);
+    const innerRim = Math.max(HUB_RADIUS + 1.5, r - 3.2);
+    const spokeOuter = innerRim + 0.5;
+    const spokeInner = Math.max(1.2, HUB_RADIUS - 0.4);
+    const spokeLen = spokeOuter - spokeInner;
+    const spokeMid = (spokeOuter + spokeInner) / 2;
     for (let i = 0; i < SPOKE_COUNT; i += 1) {
       const angle = (i / SPOKE_COUNT) * Math.PI * 2;
-      const cx = Math.cos(angle) * (spokeLen / 2 + 2);
-      const cy = Math.sin(angle) * (spokeLen / 2 + 2);
+      const cx = Math.cos(angle) * spokeMid;
+      const cy = Math.sin(angle) * spokeMid;
       spokes.push(sink.extrudePolygon(rotatedRect(cx, cy, spokeLen, 1.7, angle), 1.8, 'z'));
     }
+    wheelSink.setRole?.('wheel');
     return { root: sink.union([tyre, groove, hub, bore, ...spokes]) };
   },
 };
