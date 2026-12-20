@@ -93,7 +93,7 @@ try {
     const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
     let painted = 0;
     for (let i = 0; i < data.length; i += 16) {
-      if (data[i] !== 251 || data[i + 1] !== 247 || data[i + 2] !== 238) painted += 1;
+      if (data[i] !== 51 || data[i + 1] !== 75 || data[i + 2] !== 65) painted += 1;
     }
     return painted;
   });
@@ -106,16 +106,10 @@ try {
   await page.evaluate(() => window.__KIT__.openManual(true));
   const manualVisible = await page.evaluate(() => !document.querySelector('#manual-sheet')?.hidden);
   if (!manualVisible) throw new Error('IKEA manual did not open');
-  const inventory = await page.evaluate(() => document.querySelectorAll('#manual-inventory .inventory-item').length);
-  const steps = await page.evaluate(() => document.querySelectorAll('#manual-steps .manual-step').length);
-  const bubbles = await page.evaluate(() => document.querySelectorAll('#manual-sheet .manual-callout-bubble').length);
-  if (inventory < 8) throw new Error('manual inventory is incomplete');
-  if (steps < 7) throw new Error('manual is missing cumulative steps');
-  if (bubbles < 3) throw new Error('manual is missing magnifying callouts');
-  const isoBox = await page.evaluate(() => document.querySelector('#manual-steps .iso-frame')?.getAttribute('viewBox'));
-  if (isoBox !== '0 0 320 185') throw new Error(`manual isometric frame is ${isoBox}`);
-  const calloutArt = await page.evaluate(() => document.querySelectorAll('#manual-sheet .manual-callout-bubble svg circle, #manual-sheet .manual-callout-bubble svg path').length);
-  if (calloutArt < 6) throw new Error('manual callouts are missing mechanical drawings');
+  const stepNum = await page.evaluate(() => document.querySelector('#manual-step-num')?.textContent ?? '');
+  if (!/01\s*\/\s*06/.test(stepNum)) throw new Error(`manual step numeral missing: ${stepNum}`);
+  const isoBox = await page.evaluate(() => document.querySelector('#manual-sheet .iso-frame')?.getAttribute('viewBox'));
+  if (isoBox !== '0 0 336 220') throw new Error(`manual isometric frame is ${isoBox}`);
   const manualText = await page.evaluate(() => document.querySelector('#manual-sheet')?.textContent ?? '');
   if (/drive unit|drive tower|spur gear pair/i.test(manualText)) throw new Error('manual still mentions the drive tower');
   await page.evaluate(() => window.__KIT__.openManual(false));
@@ -170,35 +164,21 @@ try {
     throw new Error('assembled car is missing pinion, rack, or links');
   }
   if (kitBits.includes('drive-unit')) throw new Error('drive tower is still on the car');
-  const desktopPads = await page.evaluate(() => {
-    const hud = document.querySelector('#drive-hud');
-    const keys = document.querySelector('#drive-keys');
-    return {
-      hudHidden: hud ? getComputedStyle(hud).display === 'none' || hud.hidden : true,
-      keysText: keys?.textContent ?? '',
-    };
-  });
-  if (!/push/.test(desktopPads.keysText) || !/steer/.test(desktopPads.keysText) || !/reverse/.test(desktopPads.keysText)) {
+  const desktopPads = await page.evaluate(() => document.querySelector('#drive-hud')?.textContent ?? '');
+  if (!/Push/.test(desktopPads) || !/Steer/.test(desktopPads)) {
     throw new Error('desktop push hint missing');
   }
 
   await page.evaluate(() => window.__KIT__.enterDrive());
   const desktopDriveUi = await page.evaluate(() => {
     const hud = document.querySelector('#drive-hud');
-    const keys = document.querySelector('#drive-keys');
-    const giant = [...document.querySelectorAll('#drive-hud button')].some((btn) => {
-      const style = getComputedStyle(btn);
-      return style.display !== 'none' && btn.getBoundingClientRect().width > 180;
-    });
     return {
-      hudDisplay: hud ? getComputedStyle(hud).display : 'missing',
-      keysHidden: keys?.hidden ?? true,
-      giant,
+      hudHidden: hud?.hidden ?? true,
+      hudText: hud?.textContent ?? '',
     };
   });
-  if (desktopDriveUi.hudDisplay !== 'none') throw new Error('desktop drive still shows touch pads');
-  if (desktopDriveUi.keysHidden) throw new Error('desktop push hint is hidden');
-  if (desktopDriveUi.giant) throw new Error('desktop still shows giant drive buttons');
+  if (desktopDriveUi.hudHidden) throw new Error('drive instrument HUD is hidden');
+  if (!/Push/.test(desktopDriveUi.hudText)) throw new Error('desktop push hint is hidden');
   await page.keyboard.down('w');
   await page.keyboard.down('d');
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 1));

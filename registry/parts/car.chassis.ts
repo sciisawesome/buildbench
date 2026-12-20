@@ -118,6 +118,7 @@ export const chassis: PartPrimitive = {
 };
 
 function uCradle(sink: { tube: Function; setRole?: Function }, x: number, z: number, bore: number) {
+  sink.setRole?.('axle');
   const ring = sink.tube(bore + 1.55, bore, 3.4, 'z', [x, 4, z]);
   sink.setRole?.('bore');
   const liner = sink.tube(bore + 0.08, bore - 0.12, 3.55, 'z', [x, 4, z]);
@@ -126,6 +127,7 @@ function uCradle(sink: { tube: Function; setRole?: Function }, x: number, z: num
 }
 
 function boredBoss(sink: { tube: Function; setRole?: Function }, x: number, z: number, inner: number) {
+  sink.setRole?.('axle');
   const boss = sink.tube(4.5, inner, 6.2, 'y', [x, 3.2, z]);
   sink.setRole?.('bore');
   const liner = sink.tube(inner + 0.08, Math.max(0.7, inner - 0.22), 6.4, 'y', [x, 3.2, z]);

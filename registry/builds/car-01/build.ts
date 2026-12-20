@@ -63,6 +63,16 @@ export const CAR_BUILD_PARAMS: readonly ParamSpec[] = [
     default: 1,
     learn: '0 = parallel steering (tyres scrub), 1 = true Ackermann',
   },
+  {
+    key: 'pushImpulse',
+    label: 'Push Impulse',
+    unit: 'ratio',
+    min: 0.4,
+    max: 1.6,
+    step: 0.05,
+    default: 1,
+    learn: 'A stronger push stores more rolling speed',
+  },
 ];
 
 export const PREVIEW_PARAMS: readonly ParamSpec[] = [

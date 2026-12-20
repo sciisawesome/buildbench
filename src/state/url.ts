@@ -23,6 +23,7 @@ export interface LabState {
     axleClearance: number;
     maxSteer: number;
     ackermann: number;
+    pushImpulse: number;
   };
   s: {
     steerInput: number;
@@ -52,6 +53,7 @@ export function defaultState(): LabState {
       axleClearance: 0.3,
       maxSteer: 30,
       ackermann: 1,
+      pushImpulse: 1,
     },
     s: {
       steerInput: 0,
@@ -86,6 +88,7 @@ export function clampState(raw: LabState): LabState {
   next.p.axleClearance = clampToSpec('axleClearance', raw.p.axleClearance);
   next.p.maxSteer = clampToSpec('maxSteer', raw.p.maxSteer);
   next.p.ackermann = clampToSpec('ackermann', raw.p.ackermann);
+  next.p.pushImpulse = clampToSpec('pushImpulse', raw.p.pushImpulse ?? 1);
   next.s.steerInput = clampToSpec('steerInput', raw.s.steerInput);
   next.s.steerInput = clamp(next.s.steerInput, -next.p.maxSteer, next.p.maxSteer);
   next.s.rollScrub = clampToSpec('rollScrub', raw.s.rollScrub);
@@ -134,6 +137,7 @@ export function decodeState(encoded: string): LabState {
       axleClearance: Number(parsed.p.axleClearance),
       maxSteer: Number(parsed.p.maxSteer),
       ackermann: Number(parsed.p.ackermann),
+      pushImpulse: Number(parsed.p.pushImpulse ?? 1),
     },
     s: {
       steerInput: Number(parsed.s.steerInput),

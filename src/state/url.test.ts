@@ -41,6 +41,7 @@ describe('url state', () => {
         axleClearance: 0.25,
         maxSteer: 28,
         ackermann: 0.4,
+        pushImpulse: 1,
       },
       s: { steerInput: 12, rollScrub: 180 },
     });
