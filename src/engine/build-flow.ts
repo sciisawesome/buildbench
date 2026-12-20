@@ -97,8 +97,8 @@ const HINTS: Record<InstanceId, string> = {
   'clip-5': 'Stand the left kingpin first, then cap it so the pin cannot walk out.',
   'clip-6': 'Stand the right kingpin first, then cap it so the pin cannot walk out.',
   rack: 'Lay the chassis first so the rack can slide into the captive guide channel.',
-  'link-l': 'Seat the rack and left knuckle first so the left link has both pins.',
-  'link-r': 'Seat the rack and right knuckle first so the right link has both pins.',
+  'link-l': 'Seat the rack and left knuckle first so the left tie-rod has both pins.',
+  'link-r': 'Seat the rack and right knuckle first so the right tie-rod has both pins.',
   'steer-pinion': 'Slide the rack into its guide first so the vertical pinion has teeth to mesh with.',
 };
 

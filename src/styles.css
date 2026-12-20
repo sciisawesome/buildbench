@@ -379,6 +379,25 @@ a,
   pointer-events: none;
 }
 
+.manual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.manual-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.manual-head .sheet-close {
+  position: static;
+}
+
 .sheet-kicker {
   display: flex;
   justify-content: space-between;
@@ -686,8 +705,13 @@ a,
   box-sizing: border-box;
 }
 
-.mount-hint {
-  bottom: 118px;
+.mount-hint,
+.place-fallback {
+  bottom: 112px;
+}
+
+.place-fallback {
+  text-align: center;
 }
 
 body[data-mode="drive"] .mount-hint {
@@ -701,7 +725,7 @@ body[data-mode="drive"] .mount-hint {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 108px;
+  bottom: 112px;
   margin: 0;
   font-size: 13px;
   color: var(--ink-body);
@@ -843,11 +867,24 @@ body[data-mode="drive"] .mount-hint {
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  .sheet-close {
+  .tune-sheet .sheet-close {
     position: absolute;
     top: 12px;
     right: 14px;
     z-index: 2;
+  }
+
+  .manual-sheet {
+    padding-top: 16px;
+  }
+
+  .manual-head {
+    padding-top: 6px;
+  }
+
+  .manual-head .sheet-close {
+    position: static;
+    min-height: 44px;
   }
 
   .manual-sheet::before,
@@ -866,14 +903,15 @@ body[data-mode="drive"] .mount-hint {
   }
 
   .spec-chip,
-  .mount-hint {
+  .mount-hint,
+  .place-fallback {
     left: 0;
     right: 0;
-    bottom: 108px;
+    bottom: 112px;
   }
 
-  .place-fallback {
-    bottom: 112px;
+  .mount-hint {
+    text-align: center;
   }
 
   .drive-hud {

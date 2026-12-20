@@ -76,6 +76,7 @@ export class Viewport {
     state: MotionState;
     view: ViewportBuildView;
   } | null = null;
+  private onCameraIdle: (() => void) | null = null;
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -659,13 +660,22 @@ export class Viewport {
     if (this.mode === 'drive') return;
     this.follow = false;
     const portrait = (this.host.clientWidth || 800) < 760;
+    const side = world[2] < -4 ? -1 : 1;
+    const along = world[0] < -8 ? -1 : 1;
+    const dx = portrait ? 248 : 92;
+    const dy = portrait ? 156 : 72;
+    const dz = portrait ? 276 : 108;
     this.targetLook.set(world[0], world[1] - (portrait ? 22 : 10), world[2]);
-    this.targetCam.set(
-      world[0] + (portrait ? 248 : 92),
-      world[1] + (portrait ? 156 : 72),
-      world[2] + (portrait ? 276 : 108),
-    );
+    this.targetCam.set(world[0] + along * dx, world[1] + dy, world[2] + side * dz);
     this.beginCameraAnim(350);
+  }
+
+  setOnCameraIdle(handler: (() => void) | null): void {
+    this.onCameraIdle = handler;
+  }
+
+  getCameraPosition(): { x: number; y: number; z: number } {
+    return { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z };
   }
 
   reframe(): void {
@@ -677,6 +687,10 @@ export class Viewport {
   }
 
   cameraMovedFromDefault(): boolean {
+    if (this.animatingCam) {
+      return this.targetCam.distanceTo(this.defaultCam) > 8
+        || this.targetLook.distanceTo(this.defaultLook) > 4;
+    }
     return this.camera.position.distanceTo(this.defaultCam) > 8
       || this.controls.target.distanceTo(this.defaultLook) > 4;
   }
@@ -817,7 +831,12 @@ export class Viewport {
       const eased = cubicBezier(t);
       this.camera.position.lerpVectors(this.camFrom, this.targetCam, eased);
       this.controls.target.lerpVectors(this.lookFrom, this.targetLook, eased);
-      if (t >= 1) this.animatingCam = false;
+      if (t >= 1) {
+        this.animatingCam = false;
+        this.camera.position.copy(this.targetCam);
+        this.controls.target.copy(this.targetLook);
+        this.onCameraIdle?.();
+      }
     }
     if (!this.follow) this.controls.update();
     for (const cue of this.seats.children) {
