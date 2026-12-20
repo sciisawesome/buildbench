@@ -39,7 +39,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <div class="edge-wash" aria-hidden="true"></div>
     <header class="top-bar">
       <div class="brand-lockup">
-        <a class="brand-link" href="https://nightlab.dev">← nightlab.dev</a>
+        <a class="brand-link" href="https://nightlab.dev">← Multi Potato Studio</a>
         <p class="brand-title"><em>No. 1</em>How to Build a Car</p>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
@@ -158,23 +158,51 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
 
   const hold = (id: string, steer: number, throttle: number) => {
     const button = root.querySelector(id);
-    button?.addEventListener('pointerdown', () => {
+    if (!button) return;
+    const stop = () => {
+      handlers.onSteer(0);
+      handlers.onThrottle(0);
+    };
+    button.addEventListener('pointerdown', (event) => {
+      const pointer = event as PointerEvent;
+      pointer.preventDefault();
+      if (button instanceof HTMLElement) button.setPointerCapture(pointer.pointerId);
       if (steer) handlers.onSteer(steer);
       if (throttle) handlers.onThrottle(throttle);
     });
-    button?.addEventListener('pointerup', () => {
-      handlers.onSteer(0);
-      handlers.onThrottle(0);
-    });
-    button?.addEventListener('pointerleave', () => {
-      handlers.onSteer(0);
-      handlers.onThrottle(0);
-    });
+    button.addEventListener('pointerup', stop);
+    button.addEventListener('pointercancel', stop);
+    button.addEventListener('lostpointercapture', stop);
+    guardTouchTarget(button, { preventHold: true });
   };
   hold('#drive-left', -1, 0);
   hold('#drive-right', 1, 0);
   hold('#drive-go', 0, 1);
   hold('#drive-brake', 0, -1);
+
+  guardTouchTree(root);
+  guardTouchTarget(steerBar, { preventHold: false });
+}
+
+function guardTouchTarget(el: Element | null, options: { preventHold?: boolean } = {}): void {
+  if (!el) return;
+  const prevent = (event: Event) => {
+    event.preventDefault();
+  };
+  el.addEventListener('contextmenu', prevent);
+  el.addEventListener('selectstart', prevent);
+  if (options.preventHold) {
+    el.addEventListener('touchstart', prevent, { passive: false });
+    el.addEventListener('pointerdown', prevent);
+  }
+}
+
+function guardTouchTree(root: HTMLElement): void {
+  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-track, .steer-bar, .drive-touch, .parts-row');
+  for (const node of nodes) {
+    const holdButton = node.id === 'drive-left' || node.id === 'drive-right' || node.id === 'drive-go' || node.id === 'drive-brake';
+    guardTouchTarget(node, { preventHold: holdButton });
+  }
 }
 
 function hairline(key: string, label: string, min: number, max: number, step: number, value: number): string {

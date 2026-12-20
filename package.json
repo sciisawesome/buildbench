@@ -2,7 +2,7 @@
   "name": "buildbench",
   "private": true,
   "version": "1.0.0",
-  "description": "BuildBench — a digital mechanical workbench for unboxing, assembling, and testing honest physical builds.",
+  "description": "BuildBench — a workbench for unboxing, assembling, and driving a wooden car.",
   "type": "module",
   "license": "MIT",
   "scripts": {

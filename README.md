@@ -1,6 +1,6 @@
 # BuildBench
 
-BuildBench is a digital mechanical workbench for unboxing, assembling, and testing honest physical builds.
+BuildBench is a workbench for unboxing, assembling, and driving a wooden car.
 
 The first kit is **Build #01 · How to Build a Car** (`car-01`). Unbox a parametric wooden car, seat each part on the bench, then take the finished chassis onto the test floor and drive it with `W` `A` `S` `D`.
 

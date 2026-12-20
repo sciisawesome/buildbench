@@ -503,10 +503,24 @@ export class Viewport {
     /* Calm stage: missing-part cues stay on the ghost socket, never a pulse. */
   }
 
+  overhead(): void {
+    this.follow = false;
+    this.controls.enabled = false;
+    this.animatingCam = false;
+    const x = this.carRoot.position.x;
+    const z = this.carRoot.position.z;
+    this.camera.up.set(1, 0, 0);
+    this.camera.position.set(x, 260, z);
+    this.controls.target.set(x, 0, z);
+    this.camera.lookAt(x, 0, z);
+    this.camera.updateProjectionMatrix();
+  }
+
   inspect(kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly', params: ParamValues): void {
     this.follow = false;
     this.controls.enabled = true;
     this.animatingCam = false;
+    this.camera.up.set(0, 1, 0);
     const y = params.wheelRadius ?? 18;
     if (kind === 'chassis') {
       this.controls.target.set(-18, 14, 4);
@@ -559,6 +573,7 @@ export class Viewport {
   }
 
   private applyModeCamera(mode: LabMode, animate: boolean): void {
+    this.camera.up.set(0, 1, 0);
     if (mode === 'drive') {
       this.camera.position.set(0, 430, 18);
       this.controls.target.set(0, 8, 0);

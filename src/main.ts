@@ -418,6 +418,7 @@ function paint(): void {
     trackCount: () => viewport.trackCount(),
     unboxedCount: () => ALL_INSTANCE_IDS.length - state.a.length,
       inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => viewport.inspect(kind, designParams(state)),
+      overhead: () => viewport.overhead(),
       previewSteer: (deg: number) => {
         state = clampState({ ...state, s: { ...state.s, steerInput: deg } });
         paint();
@@ -446,6 +447,13 @@ function paint(): void {
 }
 
 const canvasHost = viewport.canvas();
+canvasHost.style.touchAction = 'none';
+canvasHost.style.userSelect = 'none';
+canvasHost.style.setProperty('-webkit-user-select', 'none');
+canvasHost.style.setProperty('-webkit-touch-callout', 'none');
+canvasHost.addEventListener('contextmenu', (event) => event.preventDefault());
+canvasHost.addEventListener('selectstart', (event) => event.preventDefault());
+canvasHost.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
 canvasHost.addEventListener(
   'pointerdown',
   (event) => {
@@ -604,6 +612,7 @@ declare global {
       trackCount: () => number;
       unboxedCount: () => number;
       inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => void;
+      overhead: () => void;
       closeup: () => void;
       seatWorld: (id: string) => [number, number, number] | null;
       seatSelected: () => void;

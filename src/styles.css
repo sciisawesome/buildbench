@@ -45,6 +45,58 @@ input {
   font: inherit;
 }
 
+button,
+a,
+input,
+canvas,
+.part-slot,
+.steer-track,
+.steer-bar,
+.drive-hud,
+.drive-touch,
+.mode-tabs,
+.top-actions,
+.spec-chip,
+.manual-sheet,
+.tune-sheet,
+.parts-needed,
+#viewport,
+#viewport canvas {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+button,
+a,
+.part-slot,
+.steer-track,
+.steer-bar,
+.drive-touch button,
+.mode-tabs button,
+.top-actions button,
+.spec-chip button,
+.manual-sheet button,
+.tune-sheet button,
+.tune-sheet input,
+.parts-needed button,
+#viewport canvas {
+  touch-action: none;
+}
+
+.parts-row,
+.parts-edge,
+#parts-dock {
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.parts-row .part-slot {
+  touch-action: pan-x;
+}
+
 .skip-link {
   position: absolute;
   left: 12px;
