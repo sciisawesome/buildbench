@@ -9,7 +9,7 @@ import { solveAssembly } from '../engine/assembly';
 import { seatSlideOffset } from '../engine/bench';
 import { isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
-import { chaseCameraOffset, threeRotationYFromYaw } from '../engine/drive-heading';
+import { headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { PALETTE } from './palette';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
@@ -65,6 +65,11 @@ export class Viewport {
   private trackPoints = new Map<string, THREE.Vector3[]>();
   private trackLines = new Map<string, THREE.Mesh>();
   private manualPanPx = 0;
+  private framedWidth = 0;
+  private framedHeight = 0;
+  private camAnimMs = 500;
+  private defaultCam = new THREE.Vector3(168, 92, 188);
+  private defaultLook = new THREE.Vector3(0, 12, 0);
   private lastApply: {
     build: AssemblyBuild;
     params: ParamValues;
@@ -90,11 +95,13 @@ export class Viewport {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
+    this.controls.rotateSpeed = 0.65;
     this.controls.target.copy(this.targetLook);
-    this.controls.minDistance = 48;
-    this.controls.maxDistance = 560;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.minDistance = 90;
+    this.controls.maxDistance = 520;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.cursorStyle = 'grab';
+    this.controls.addEventListener('start', () => this.cancelCameraEase());
 
     this.scene.background = new THREE.Color(PALETTE.tableMid);
     this.scene.fog = new THREE.Fog(PALETTE.tableMid, 460, 980);
@@ -156,6 +163,7 @@ export class Viewport {
     this.scene.add(this.ripples);
 
     this.resize();
+    this.applyModeCamera(this.mode, false);
     window.addEventListener('resize', () => this.resize());
     this.renderer.setAnimationLoop(() => this.tick());
   }
@@ -315,12 +323,15 @@ export class Viewport {
     this.carRoot.rotation.set(lean, rotationY, 0);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
-    if (this.follow) {
-      const chase = chaseCameraOffset(yaw, 210);
-      this.controls.target.set(x, 10, z);
-      this.camera.position.set(x + chase.x * 0.08, 430, z + chase.z * 0.08 + 18);
-      this.camera.lookAt(x, 8, z);
-    }
+    if (this.follow) this.alignDriveCamera(x, z, yaw);
+  }
+
+  private alignDriveCamera(x: number, z: number, yaw: number): void {
+    const heading = headingFromYaw(yaw);
+    this.camera.up.set(heading.x, 0, heading.z);
+    this.controls.target.set(x, 8, z);
+    this.camera.position.set(x - heading.x * 22, 430, z - heading.z * 22);
+    this.camera.lookAt(x, 8, z);
   }
 
   getNoseForward(): { x: number; z: number } {
@@ -487,8 +498,41 @@ export class Viewport {
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     this.camera.aspect = w / h;
+    this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
+    if ((w !== this.framedWidth || h !== this.framedHeight) && this.mode !== 'drive' && !this.follow) {
+      this.applyModeCamera(this.mode, false);
+    }
+  }
+
+  chassisScreenBox(params: ParamValues, assembled: boolean): { left: number; right: number; top: number; bottom: number } {
+    const hx = chassisLength(params) / 2 + 8;
+    const hz = assembled ? halfTrack(params) + 8 : chassisWidth(params) / 2;
+    const y = assembled ? wheelRadius(params) : chassisCenterY(params);
+    const corners: Array<[number, number, number]> = [
+      [-hx, y, -hz],
+      [hx, y, -hz],
+      [hx, y, hz],
+      [-hx, y, hz],
+      [-hx, y + (assembled ? wheelRadius(params) : 2), -hz],
+      [hx, y + (assembled ? wheelRadius(params) : 2), hz],
+    ];
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const corner of corners) {
+      const projected = new THREE.Vector3(corner[0], corner[1], corner[2]).project(this.camera);
+      const x = rect.left + ((projected.x + 1) / 2) * rect.width;
+      const yPx = rect.top + ((1 - projected.y) / 2) * rect.height;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, yPx);
+      bottom = Math.max(bottom, yPx);
+    }
+    return { left, right, top, bottom };
   }
 
   canvas(): HTMLCanvasElement {
@@ -503,10 +547,24 @@ export class Viewport {
     /* Calm stage: missing-part cues stay on the ghost socket, never a pulse. */
   }
 
+  overhead(): void {
+    this.follow = false;
+    this.controls.enabled = false;
+    this.animatingCam = false;
+    const x = this.carRoot.position.x;
+    const z = this.carRoot.position.z;
+    this.camera.up.set(1, 0, 0);
+    this.camera.position.set(x, 260, z);
+    this.controls.target.set(x, 0, z);
+    this.camera.lookAt(x, 0, z);
+    this.camera.updateProjectionMatrix();
+  }
+
   inspect(kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly', params: ParamValues): void {
     this.follow = false;
     this.controls.enabled = true;
     this.animatingCam = false;
+    this.camera.up.set(0, 1, 0);
     const y = params.wheelRadius ?? 18;
     if (kind === 'chassis') {
       this.controls.target.set(-18, 14, 4);
@@ -559,24 +617,85 @@ export class Viewport {
   }
 
   private applyModeCamera(mode: LabMode, animate: boolean): void {
+    this.camera.up.set(0, 1, 0);
     if (mode === 'drive') {
-      this.camera.position.set(0, 430, 18);
-      this.controls.target.set(0, 8, 0);
-      this.camera.lookAt(0, 8, 0);
+      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, 0);
       this.controls.maxDistance = 560;
       this.animatingCam = false;
       return;
     }
-    const mobile = (this.host.clientWidth || 800) < 760;
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 800;
+    const aspect = w / Math.max(1, h);
+    const portrait = w < 760 || aspect < 0.85;
+    this.camera.fov = this.framedFov(w, h);
+    this.camera.updateProjectionMatrix();
+    this.framedWidth = w;
+    this.framedHeight = h;
     if (mode === 'tune') {
-      this.targetCam.set(mobile ? 150 : 168, mobile ? 108 : 96, mobile ? 210 : 188);
-      this.targetLook.set(0, mobile ? 16 : 12, 0);
+      if (portrait) this.targetCam.set(236, 176, 332);
+      else this.targetCam.set(168, 96, 188);
+      this.targetLook.set(0, portrait ? 14 : 12, 0);
+    } else if (portrait) {
+      this.targetCam.set(292, 178, 328);
+      this.targetLook.set(0, 12, 0);
     } else {
-      this.targetCam.set(mobile ? 198 : 168, mobile ? 112 : 92, mobile ? 222 : 188);
-      this.targetLook.set(0, mobile ? 16 : 12, 0);
+      this.targetCam.set(168, 92, 188);
+      this.targetLook.set(0, 12, 0);
     }
     this.applyManualOffset();
-    if (animate) this.beginCameraAnim();
+    this.defaultCam.copy(this.targetCam);
+    this.defaultLook.copy(this.targetLook);
+    if (animate) this.beginCameraAnim(500);
+    else {
+      this.camera.position.copy(this.targetCam);
+      this.controls.target.copy(this.targetLook);
+      this.camera.lookAt(this.targetLook);
+      this.controls.update();
+    }
+  }
+
+  frameSeat(world: [number, number, number]): void {
+    if (this.mode === 'drive') return;
+    this.follow = false;
+    const portrait = (this.host.clientWidth || 800) < 760;
+    this.targetLook.set(world[0], world[1] - (portrait ? 22 : 10), world[2]);
+    this.targetCam.set(
+      world[0] + (portrait ? 248 : 92),
+      world[1] + (portrait ? 156 : 72),
+      world[2] + (portrait ? 276 : 108),
+    );
+    this.beginCameraAnim(350);
+  }
+
+  reframe(): void {
+    this.applyModeCamera(this.mode, true);
+  }
+
+  cancelCameraEase(): void {
+    this.animatingCam = false;
+  }
+
+  cameraMovedFromDefault(): boolean {
+    return this.camera.position.distanceTo(this.defaultCam) > 8
+      || this.controls.target.distanceTo(this.defaultLook) > 4;
+  }
+
+  seatNear(partSeatIds: readonly string[], clientX: number, clientY: number, radius: number): string | null {
+    let best: { id: string; dist: number } | null = null;
+    for (const id of partSeatIds) {
+      const screen = this.portScreenPoint(id);
+      if (!screen) continue;
+      const dist = Math.hypot(screen.x - clientX, screen.y - clientY);
+      if (dist <= radius && (!best || dist < best.dist)) best = { id, dist };
+    }
+    return best?.id ?? null;
+  }
+
+  private framedFov(width: number, height: number): number {
+    const aspect = width / Math.max(1, height);
+    if (width < 760 || aspect < 0.85) return 46;
+    return 38;
   }
 
   private applyManualOffset(): void {
@@ -591,10 +710,11 @@ export class Viewport {
     this.targetCam.addScaledVector(right, shift);
   }
 
-  private beginCameraAnim(): void {
+  private beginCameraAnim(ms = 500): void {
     this.camFrom.copy(this.camera.position);
     this.lookFrom.copy(this.controls.target);
     this.camAnimStart = performance.now();
+    this.camAnimMs = ms;
     this.animatingCam = true;
   }
 
@@ -693,7 +813,7 @@ export class Viewport {
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
     }
     if (this.animatingCam && !this.follow) {
-      const t = Math.min(1, (now - this.camAnimStart) / 500);
+      const t = Math.min(1, (now - this.camAnimStart) / this.camAnimMs);
       const eased = cubicBezier(t);
       this.camera.position.lerpVectors(this.camFrom, this.targetCam, eased);
       this.controls.target.lerpVectors(this.lookFrom, this.targetLook, eased);

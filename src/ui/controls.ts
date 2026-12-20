@@ -20,6 +20,8 @@ export interface ControlHandlers {
   onReadyDrive: () => void;
   onSteer: (value: number) => void;
   onThrottle: (value: number) => void;
+  onPlace: () => void;
+  onReframe: () => void;
 }
 
 const ICONS: Record<string, string> = {
@@ -39,7 +41,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <div class="edge-wash" aria-hidden="true"></div>
     <header class="top-bar">
       <div class="brand-lockup">
-        <a class="brand-link" href="https://nightlab.dev">← nightlab.dev</a>
+        <a class="brand-link" href="https://nightlab.dev">← Multi Potato Studio</a>
         <p class="brand-title"><em>No. 1</em>How to Build a Car</p>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
@@ -48,6 +50,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="mode-drive" aria-pressed="false">Drive</button>
       </div>
       <div class="top-actions">
+        <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
         <button type="button" class="manual-toggle" id="manual-toggle" aria-pressed="false">Manual</button>
       </div>
@@ -55,14 +58,16 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     ${manualMarkup()}
     <aside class="tune-sheet" id="tune-sheet" hidden>
       <button type="button" class="sheet-close" id="tune-close">Close</button>
-      <p class="sheet-kicker">Studio Tune</p>
-      <h2>Set the rolling fit</h2>
-      ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
-      ${hairline('trackWidth', 'Track', 55, 90, 1, 68)}
-      ${hairline('wheelRadius', 'Wheel radius', 12, 24, 0.5, 18)}
-      ${hairline('maxSteer', 'Steering lock', 15, 40, 1, 30)}
-      ${hairline('axleClearance', 'Bearing clearance', 0.2, 0.4, 0.05, 0.3)}
-      ${hairline('pushImpulse', 'Push impulse', 0.4, 1.6, 0.05, 1)}
+      <div class="tune-body">
+        <p class="sheet-kicker">Studio Tune</p>
+        <h2>Set the rolling fit</h2>
+        ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
+        ${hairline('trackWidth', 'Track', 55, 90, 1, 68)}
+        ${hairline('wheelRadius', 'Wheel radius', 12, 24, 0.5, 18)}
+        ${hairline('maxSteer', 'Steering lock', 15, 40, 1, 30)}
+        ${hairline('axleClearance', 'Bearing clearance', 0.2, 0.4, 0.05, 0.3)}
+        ${hairline('pushImpulse', 'Push impulse', 0.4, 1.6, 0.05, 1)}
+      </div>
       <footer class="tune-foot">
         <button type="button" id="tune-reset">Reset defaults</button>
         <button type="button" id="tune-drive">Test in Drive →</button>
@@ -78,6 +83,9 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="spec-undo">Undo</button>
       </div>
     </div>
+    <p class="place-fallback" id="place-fallback" hidden>
+      Tap the outline · or <button type="button" class="place-link" id="place-part">Place Chassis →</button>
+    </p>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
       <div class="edge-aside">
@@ -118,6 +126,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#mode-tune')?.addEventListener('click', () => handlers.onTune());
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
+  root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
+  root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#manual-toggle')?.addEventListener('click', () => {
     const sheet = root.querySelector<HTMLElement>('#manual-sheet');
     handlers.onManual(Boolean(sheet?.hidden));
@@ -136,14 +146,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
 
-  root.querySelector('#parts-dock')?.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
-    if (btn?.dataset.group) handlers.onPickGroup(btn.dataset.group);
-  });
-  root.querySelector('#parts-dock')?.addEventListener('pointerdown', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
-    if (btn?.dataset.group) handlers.onDockPointerDown(btn.dataset.group, event as PointerEvent);
-  });
+  bindDockGestures(root, handlers);
   root.querySelector('#manual-parts')?.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-dock]');
     if (btn?.dataset.dock) handlers.onPickGroup(btn.dataset.dock);
@@ -158,23 +161,135 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
 
   const hold = (id: string, steer: number, throttle: number) => {
     const button = root.querySelector(id);
-    button?.addEventListener('pointerdown', () => {
+    if (!button) return;
+    const stop = () => {
+      handlers.onSteer(0);
+      handlers.onThrottle(0);
+    };
+    button.addEventListener('pointerdown', (event) => {
+      const pointer = event as PointerEvent;
+      pointer.preventDefault();
+      if (button instanceof HTMLElement) {
+        try {
+          button.setPointerCapture(pointer.pointerId);
+        } catch {
+          // Synthetic or already-captured pointers can reject capture; steering still starts.
+        }
+      }
       if (steer) handlers.onSteer(steer);
       if (throttle) handlers.onThrottle(throttle);
     });
-    button?.addEventListener('pointerup', () => {
-      handlers.onSteer(0);
-      handlers.onThrottle(0);
-    });
-    button?.addEventListener('pointerleave', () => {
-      handlers.onSteer(0);
-      handlers.onThrottle(0);
-    });
+    button.addEventListener('pointerup', stop);
+    button.addEventListener('pointercancel', stop);
+    button.addEventListener('lostpointercapture', stop);
+    guardTouchTarget(button, { preventHold: true });
   };
   hold('#drive-left', -1, 0);
   hold('#drive-right', 1, 0);
   hold('#drive-go', 0, 1);
   hold('#drive-brake', 0, -1);
+
+  guardTouchTree(root);
+  guardTouchTarget(steerBar, { preventHold: false });
+}
+
+function bindDockGestures(root: HTMLElement, handlers: ControlHandlers): void {
+  const dock = root.querySelector<HTMLElement>('#parts-dock');
+  if (!dock) return;
+  let gesture: {
+    groupId: string;
+    x: number;
+    y: number;
+    scrollLeft: number;
+    pointerId: number;
+    dragging: boolean;
+    cancelled: boolean;
+  } | null = null;
+  let suppressClick = false;
+
+  const stripScrolled = () => Boolean(gesture && Math.abs(dock.scrollLeft - gesture.scrollLeft) > 0.5);
+
+  dock.addEventListener('scroll', () => {
+    if (gesture) gesture.cancelled = true;
+  });
+  dock.addEventListener('pointerdown', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (!btn?.dataset.group) return;
+    gesture = {
+      groupId: btn.dataset.group,
+      x: event.clientX,
+      y: event.clientY,
+      scrollLeft: dock.scrollLeft,
+      pointerId: event.pointerId,
+      dragging: false,
+      cancelled: false,
+    };
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId || gesture.cancelled) return;
+    if (stripScrolled()) {
+      gesture.cancelled = true;
+      return;
+    }
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    const moved = Math.hypot(dx, dy);
+    if (moved < 8) return;
+    const canScroll = dock.scrollWidth > dock.clientWidth + 1;
+    if (canScroll && Math.abs(dx) >= Math.abs(dy)) {
+      gesture.cancelled = true;
+      return;
+    }
+    if (!gesture.dragging) {
+      gesture.dragging = true;
+      handlers.onDockPointerDown(gesture.groupId, event);
+    }
+  });
+  const finish = (event: PointerEvent) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const moved = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
+    const tapped = !gesture.cancelled && !gesture.dragging && moved < 8 && !stripScrolled();
+    if (tapped) handlers.onPickGroup(gesture.groupId);
+    suppressClick = true;
+    gesture = null;
+  };
+  window.addEventListener('pointerup', finish);
+  window.addEventListener('pointercancel', (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    gesture = null;
+    suppressClick = true;
+  });
+  dock.addEventListener('click', (event) => {
+    if (suppressClick) {
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (btn?.dataset.group) handlers.onPickGroup(btn.dataset.group);
+  });
+}
+
+function guardTouchTarget(el: Element | null, options: { preventHold?: boolean } = {}): void {
+  if (!el) return;
+  const prevent = (event: Event) => {
+    event.preventDefault();
+  };
+  el.addEventListener('contextmenu', prevent);
+  el.addEventListener('selectstart', prevent);
+  if (options.preventHold) {
+    el.addEventListener('touchstart', prevent, { passive: false });
+    el.addEventListener('pointerdown', prevent);
+  }
+}
+
+function guardTouchTree(root: HTMLElement): void {
+  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-track, .steer-bar, .drive-touch, .parts-row');
+  for (const node of nodes) {
+    const holdButton = node.id === 'drive-left' || node.id === 'drive-right' || node.id === 'drive-go' || node.id === 'drive-brake';
+    guardTouchTarget(node, { preventHold: holdButton });
+  }
 }
 
 function hairline(key: string, label: string, min: number, max: number, step: number, value: number): string {
@@ -196,6 +311,7 @@ export function syncChrome(
   inspected: { name: string; note: string } | null,
   drive: { steer: number; speed: number },
   ready: boolean,
+  extras: { placeLabel?: string | null; cameraMoved?: boolean } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
     const id = button.id.replace('mode-', '');
@@ -208,6 +324,15 @@ export function syncChrome(
   if (parts) parts.hidden = mode !== 'bench';
   if (tune) tune.hidden = mode !== 'tune';
   if (hud) hud.hidden = mode !== 'drive';
+  const driveReady = ready;
+  const driveStatus = root.querySelector<HTMLElement>('#drive-status');
+  const driveHints = root.querySelector<HTMLElement>('.drive-hints');
+  const driveTouch = root.querySelector<HTMLElement>('.drive-touch');
+  const steerTrack = root.querySelector<HTMLElement>('.steer-track');
+  if (driveStatus) driveStatus.hidden = mode === 'drive' && !driveReady;
+  if (driveHints) driveHints.hidden = mode === 'drive' && !driveReady;
+  if (driveTouch) driveTouch.hidden = mode === 'drive' && !driveReady;
+  if (steerTrack) steerTrack.hidden = mode === 'drive' && !driveReady;
   if (readyBtn) readyBtn.hidden = !(mode === 'bench' && ready);
 
   for (const group of TRAY_GROUPS) {
@@ -281,6 +406,20 @@ export function syncChrome(
     const next = String(Math.max(-1, Math.min(1, drive.steer / 45)));
     if (steerBar.value !== next) steerBar.value = next;
   }
+  const hints = root.querySelector('#drive-hints, .drive-hints');
+  if (hints) {
+    const touchDrive = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 640;
+    hints.textContent = touchDrive ? 'Hold to steer or drive' : 'W A S D or Arrow keys · Space to brake';
+  }
+  const place = root.querySelector<HTMLElement>('#place-fallback');
+  const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
+  const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
+  if (place) place.hidden = !(mobile && mode === 'bench' && extras.placeLabel);
+  if (placeBtn && extras.placeLabel) placeBtn.textContent = `Place ${extras.placeLabel} →`;
+  const hintEl = root.querySelector<HTMLElement>('#mount-hint');
+  if (hintEl && mobile && mode === 'bench' && extras.placeLabel) hintEl.hidden = true;
+  const reframe = root.querySelector<HTMLElement>('#reframe-cam');
+  if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode !== 'drive');
 }
 
 export function groupPickId(groupId: string, installed: readonly string[]): string | null {

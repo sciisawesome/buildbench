@@ -54,10 +54,10 @@ export const MANUAL_STEPS: readonly ManualStep[] = [
   },
   {
     n: 5,
-    title: 'Slide in the rack and links',
+    title: 'Slide in the rack and tie-rods',
     parts: [
       { id: 'rack', label: 'Rack' },
-      { id: 'links', label: 'Links' },
+      { id: 'links', label: 'Tie-rods' },
     ],
     cue: 'The rack must slide straight before the links can swing the knuckles.',
     add: ['rack', 'link-l', 'link-r'],
@@ -75,11 +75,13 @@ export function manualMarkup(): string {
   return `
     <aside class="manual-sheet" id="manual-sheet" hidden>
       <button type="button" class="sheet-close" id="manual-close">Close</button>
-      <p class="sheet-kicker">Studio Manual <em class="manual-step-num" id="manual-step-num">Step 1 of 6</em></p>
-      <h2 id="manual-title">Lay the chassis plate</h2>
-      <div class="parts-needed" id="manual-parts"></div>
-      <div class="diagram-band" id="manual-diagram"></div>
-      <p class="manual-cue" id="manual-cue"></p>
+      <div class="manual-body">
+        <p class="sheet-kicker">Studio Manual <em class="manual-step-num" id="manual-step-num">Step 1 of 6</em></p>
+        <h2 id="manual-title">Lay the chassis plate</h2>
+        <div class="parts-needed" id="manual-parts"></div>
+        <div class="diagram-band" id="manual-diagram"></div>
+        <p class="manual-cue" id="manual-cue"></p>
+      </div>
       <footer class="manual-foot">
         <button type="button" id="manual-prev">← Step 1</button>
         <button type="button" id="manual-next">Next step →</button>

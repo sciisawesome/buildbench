@@ -13,7 +13,8 @@ import {
 } from './drive-heading';
 import { adviseExperiment, stepDrive } from './experiment';
 import { defaultBuildParams } from './layout';
-import { solveMotion } from './motion';
+import { quatRotate } from './math';
+import { solveLinkage, solveMotion } from './motion';
 
 function wheelSpinZ(rollDistance: number): number {
   const params = defaultBuildParams();
@@ -79,6 +80,41 @@ describe('drive heading and wheel spin', () => {
     const leftNose = noseFromThreeRotationY(threeRotationYFromYaw(left.yaw));
     assert.ok(leftHeading.z < 0);
     assert.ok(Math.abs(leftNose.z - leftHeading.z) < 1e-12);
+  });
+
+  it('locks left and right steer to matching wheel aim and yaw rate', () => {
+    const params = { ...defaultBuildParams(), ackermann: 1 };
+    const assembly = solveAssembly(car01, params);
+    const rest = solveMotion(car01, params, { rollDistance: 0, steerInput: 0 }, assembly);
+    const advice = adviseExperiment(ALL_INSTANCE_IDS, runChecks(rest, params, assembly), params, 0);
+
+    const leftLink = solveLinkage(params, -30);
+    const rightLink = solveLinkage(params, 30);
+    assert.ok(leftLink.leftSteerDeg < 0);
+    assert.ok(leftLink.rightSteerDeg < 0);
+    assert.ok(rightLink.leftSteerDeg > 0);
+    assert.ok(rightLink.rightSteerDeg > 0);
+    assert.ok(Math.abs(leftLink.leftSteerDeg) > Math.abs(leftLink.rightSteerDeg));
+    assert.ok(Math.abs(rightLink.rightSteerDeg) > Math.abs(rightLink.leftSteerDeg));
+
+    const leftMotion = solveMotion(car01, params, { rollDistance: 0, steerInput: -30 }, assembly);
+    const rightMotion = solveMotion(car01, params, { rollDistance: 0, steerInput: 30 }, assembly);
+    const leftFl = quatRotate(leftMotion.transforms['wheel-fl']!.rotation, [1, 0, 0]);
+    const leftFr = quatRotate(leftMotion.transforms['wheel-fr']!.rotation, [1, 0, 0]);
+    const rightFl = quatRotate(rightMotion.transforms['wheel-fl']!.rotation, [1, 0, 0]);
+    const rightFr = quatRotate(rightMotion.transforms['wheel-fr']!.rotation, [1, 0, 0]);
+    assert.ok(leftFl[2] < 0, `left steer FL nose z ${leftFl[2]}`);
+    assert.ok(leftFr[2] < 0, `left steer FR nose z ${leftFr[2]}`);
+    assert.ok(rightFl[2] > 0, `right steer FL nose z ${rightFl[2]}`);
+    assert.ok(rightFr[2] > 0, `right steer FR nose z ${rightFr[2]}`);
+
+    const leftPose = stepDrive({ x: 0, z: 0, yaw: 0, travel: 0, speed: 40 }, 0.25, advice, 90, -18, 1, 0);
+    const rightPose = stepDrive({ x: 0, z: 0, yaw: 0, travel: 0, speed: 40 }, 0.25, advice, 90, 18, 1, 0);
+    assert.ok(leftPose.yaw < 0);
+    assert.ok(leftPose.z < 0);
+    assert.ok(rightPose.yaw > 0);
+    assert.ok(rightPose.z > 0);
+    assert.ok(leftPose.yaw < rightPose.yaw);
   });
 
   it('spins wheels backward on reverse travel and uses signed distance', () => {

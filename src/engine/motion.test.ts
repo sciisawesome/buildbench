@@ -64,8 +64,8 @@ describe('motion engine', () => {
         const outer = add(linkPose.position, quatRotate(linkPose.rotation, [0, 0, half]));
         const eyeletGap = Math.hypot(outer[0] - arm.position[0], outer[1] - arm.position[1], outer[2] - arm.position[2]);
         const hubGap = Math.hypot(hub.position[0] - stub.position[0], hub.position[1] - stub.position[1], hub.position[2] - stub.position[2]);
-        assert.ok(eyeletGap < 0.05, `${side} eyelet gap ${eyeletGap} at ${steer}°`);
-        assert.ok(hubGap < 0.05, `${side} hub gap ${hubGap} at ${steer}°`);
+        assert.equal(eyeletGap.toFixed(3), '0.000', `${side} eyelet gap ${eyeletGap} at ${steer}°`);
+        assert.equal(hubGap.toFixed(3), '0.000', `${side} hub gap ${hubGap} at ${steer}°`);
       }
     }
   });
