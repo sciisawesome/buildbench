@@ -169,7 +169,13 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     button.addEventListener('pointerdown', (event) => {
       const pointer = event as PointerEvent;
       pointer.preventDefault();
-      if (button instanceof HTMLElement) button.setPointerCapture(pointer.pointerId);
+      if (button instanceof HTMLElement) {
+        try {
+          button.setPointerCapture(pointer.pointerId);
+        } catch {
+          // Synthetic or already-captured pointers can reject capture; steering still starts.
+        }
+      }
       if (steer) handlers.onSteer(steer);
       if (throttle) handlers.onThrottle(throttle);
     });
@@ -318,6 +324,15 @@ export function syncChrome(
   if (parts) parts.hidden = mode !== 'bench';
   if (tune) tune.hidden = mode !== 'tune';
   if (hud) hud.hidden = mode !== 'drive';
+  const driveReady = ready;
+  const driveStatus = root.querySelector<HTMLElement>('#drive-status');
+  const driveHints = root.querySelector<HTMLElement>('.drive-hints');
+  const driveTouch = root.querySelector<HTMLElement>('.drive-touch');
+  const steerTrack = root.querySelector<HTMLElement>('.steer-track');
+  if (driveStatus) driveStatus.hidden = mode === 'drive' && !driveReady;
+  if (driveHints) driveHints.hidden = mode === 'drive' && !driveReady;
+  if (driveTouch) driveTouch.hidden = mode === 'drive' && !driveReady;
+  if (steerTrack) steerTrack.hidden = mode === 'drive' && !driveReady;
   if (readyBtn) readyBtn.hidden = !(mode === 'bench' && ready);
 
   for (const group of TRAY_GROUPS) {

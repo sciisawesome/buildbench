@@ -65,6 +65,8 @@ let manualStep = 0;
 let lastRemoved: InstanceId[] | null = null;
 let pointerDown: { x: number; y: number; id: string | null; at: number } | null = null;
 let lastEmptyTap = 0;
+let dragFromDock = false;
+let reframePending = false;
 const keys = new Set<string>();
 
 function isMobileUi(): boolean {
@@ -104,6 +106,7 @@ mountChrome(chromeHost, {
   },
   onPlace: () => placeSelected(),
   onReframe: () => {
+    reframePending = true;
     viewport.reframe();
     paint();
   },
@@ -155,14 +158,14 @@ function setInstalled(ids: readonly string[]): void {
   paint();
 }
 
-function pickPart(id: string): void {
+function pickPart(id: string, autoFrame = true): void {
   if (!isInstanceId(id) || state.a.includes(id)) return;
   selected = id;
   inspected = null;
   const ready = canPlace(id, state.a);
   showHint(ready.ok ? `Seat the ${partLabel(id)} on its ghost socket.` : (ready.hint ?? ''));
   paint();
-  frameSelectedSeat();
+  if (autoFrame) frameSelectedSeat();
 }
 
 function frameSelectedSeat(): void {
@@ -187,8 +190,10 @@ function beginDockDrag(groupId: string, event: PointerEvent): void {
   if (mode !== 'bench') return;
   const id = groupPickId(groupId, state.a);
   if (!id || !isInstanceId(id)) return;
-  pickPart(id);
+  pickPart(id, false);
   dragging = id;
+  dragFromDock = true;
+  viewport.cancelCameraEase();
   viewport.setOrbitEnabled(false);
   const point = viewport.projectToPlane(event.clientX, event.clientY);
   dragPoint = point ? viewport.magneticSnap(id, event.clientX, event.clientY, point) : null;
@@ -421,7 +426,7 @@ function paint(): void {
     allInstalled(state.a),
     {
       placeLabel: selected ? placeGroupLabel(selected) : null,
-      cameraMoved: viewport.cameraMovedFromDefault(),
+      cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     },
   );
   document.body.dataset.mode = mode;
@@ -510,13 +515,15 @@ canvasHost.addEventListener(
   'pointerdown',
   (event) => {
     if (mode !== 'bench') return;
+    reframePending = false;
     viewport.cancelCameraEase();
     const hit = viewport.pick(event.clientX, event.clientY);
     pointerDown = { x: event.clientX, y: event.clientY, id: hit.instanceId, at: performance.now() };
     if (hit.instanceId && isInstanceId(hit.instanceId) && !state.a.includes(hit.instanceId)) {
       dragging = hit.instanceId;
+      dragFromDock = false;
       viewport.setOrbitEnabled(false);
-      pickPart(hit.instanceId);
+      pickPart(hit.instanceId, false);
       event.stopImmediatePropagation();
       event.preventDefault();
     } else if (selected || dragging) {
@@ -538,6 +545,7 @@ canvasHost.addEventListener('pointermove', (event) => {
   paint();
 });
 canvasHost.addEventListener('pointerup', (event) => {
+  if (dragFromDock) return;
   const dx = pointerDown ? event.clientX - pointerDown.x : 0;
   const dy = pointerDown ? event.clientY - pointerDown.y : 0;
   const elapsed = pointerDown ? performance.now() - pointerDown.at : 999;
@@ -552,11 +560,16 @@ canvasHost.addEventListener('pointerup', (event) => {
   const tap = moved < 10 && elapsed < 300;
   if (!tap) {
     if (dragged && moved >= 10) {
-      const near = viewport.nearestSeat(dragged, event.clientX, event.clientY);
-      const seat = (near && near.dist <= seatRadius() ? near.id : null) ?? hit.seatId ?? inferSeat(dragged, hit.instanceId);
-      seatPart(dragged, seat);
+      seatDraggedPart(dragged, event.clientX, event.clientY);
     }
     return;
+  }
+  if (selected) {
+    const seat = placementSeat(selected, event.clientX, event.clientY, hit);
+    if (seat) {
+      seatPart(selected, seat);
+      return;
+    }
   }
   if (hit.instanceId && isInstanceId(hit.instanceId) && state.a.includes(hit.instanceId)) {
     inspectPart(hit.instanceId);
@@ -566,17 +579,9 @@ canvasHost.addEventListener('pointerup', (event) => {
     pickPart(hit.instanceId);
     return;
   }
-  if (selected) {
-    const near = viewport.nearestSeat(selected, event.clientX, event.clientY);
-    const forgiving = selected ? viewport.seatNear(mountTargets(selected).map((target) => target.id), event.clientX, event.clientY, seatRadius()) : null;
-    const seat = hit.seatId ?? inferSeat(selected, hit.instanceId) ?? forgiving ?? (near && near.dist <= seatRadius() ? near.id : null);
-    if (seat) {
-      seatPart(selected, seat);
-      return;
-    }
-  }
   const now = performance.now();
   if (now - lastEmptyTap < 320) {
+    reframePending = true;
     viewport.reframe();
     lastEmptyTap = 0;
     paint();
@@ -600,16 +605,9 @@ window.addEventListener('pointerup', (event) => {
   const part = dragging;
   dragging = null;
   dragPoint = null;
+  dragFromDock = false;
   viewport.setOrbitEnabled(true);
-  const near = viewport.nearestSeat(part, event.clientX, event.clientY);
-  const hit = viewport.pick(event.clientX, event.clientY);
-  const seat = (near && near.dist <= 24 ? near.id : null) ?? hit.seatId ?? inferSeat(part, hit.instanceId);
-  if (seat) seatPart(part, seat);
-  else {
-    const near = viewport.nearestSeat(part, event.clientX, event.clientY);
-    if (near && near.dist <= seatRadius()) seatPart(part, near.id);
-    else paint();
-  }
+  seatDraggedPart(part, event.clientX, event.clientY);
 });
 
 function inferSeat(part: InstanceId, hostId: string | null): string | null {
@@ -617,6 +615,24 @@ function inferSeat(part: InstanceId, hostId: string | null): string | null {
   const targets = mountTargets(part);
   const match = targets.find((target) => target.instance === hostId);
   return match?.id ?? null;
+}
+
+function placementSeat(
+  part: InstanceId,
+  clientX: number,
+  clientY: number,
+  hit: { instanceId: string | null; seatId: string | null },
+): string | null {
+  const near = viewport.nearestSeat(part, clientX, clientY);
+  const forgiving = viewport.seatNear(mountTargets(part).map((target) => target.id), clientX, clientY, seatRadius());
+  return hit.seatId ?? inferSeat(part, hit.instanceId) ?? forgiving ?? (near && near.dist <= seatRadius() ? near.id : null);
+}
+
+function seatDraggedPart(part: InstanceId, clientX: number, clientY: number): void {
+  const hit = viewport.pick(clientX, clientY);
+  const seat = placementSeat(part, clientX, clientY, hit);
+  if (seat) seatPart(part, seat);
+  else paint();
 }
 
 window.addEventListener('keydown', (event) => {

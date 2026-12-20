@@ -690,6 +690,13 @@ a,
   bottom: 118px;
 }
 
+body[data-mode="drive"] .mount-hint {
+  left: 0;
+  right: 0;
+  bottom: 28px;
+  text-align: center;
+}
+
 .place-fallback {
   position: fixed;
   left: 0;

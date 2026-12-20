@@ -54,7 +54,7 @@ export const MANUAL_STEPS: readonly ManualStep[] = [
   },
   {
     n: 5,
-    title: 'Slide in the rack and links',
+    title: 'Slide in the rack and tie-rods',
     parts: [
       { id: 'rack', label: 'Rack' },
       { id: 'links', label: 'Tie-rods' },

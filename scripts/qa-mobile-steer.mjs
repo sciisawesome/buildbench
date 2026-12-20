@@ -113,6 +113,109 @@ try {
   await assertClean(desktop, 'desktop bench');
   results.push('desktop brand and overflow');
 
+  await desktop.evaluate(() => {
+    localStorage.removeItem('buildbench-car-01');
+    window.__KIT__.resetBench();
+  });
+  await desktop.waitForTimeout(250);
+  const placeOrder = [
+    ['chassis', 'chassis', 'workbench'],
+    ['rear-axle', 'axle', 'chassis.rear-bearing-l'],
+    ['wheel-rl', 'wheels', 'rear-axle.seat-l'],
+    ['wheel-rr', 'wheels', 'rear-axle.seat-r'],
+    ['clip-1', 'caps', 'wheel-rl.hub'],
+    ['clip-2', 'caps', 'wheel-rr.hub'],
+    ['kingpin-l', 'kingpins', 'chassis.kingpin-l'],
+    ['kingpin-r', 'kingpins', 'chassis.kingpin-r'],
+    ['knuckle-l', 'knuckles', 'kingpin-l.pin'],
+    ['knuckle-r', 'knuckles', 'kingpin-r.pin'],
+    ['wheel-fl', 'wheels', 'knuckle-l.stub'],
+    ['wheel-fr', 'wheels', 'knuckle-r.stub'],
+    ['clip-3', 'caps', 'wheel-fl.hub'],
+    ['clip-4', 'caps', 'wheel-fr.hub'],
+    ['clip-5', 'caps', 'kingpin-l.pin'],
+    ['clip-6', 'caps', 'kingpin-r.pin'],
+    ['rack', 'rack', 'chassis.rack-guide'],
+    ['link-l', 'links', 'rack.end-l'],
+    ['link-r', 'links', 'rack.end-r'],
+    ['steer-pinion', 'steer', 'chassis.steer-mount'],
+  ];
+  let seated = 0;
+  for (const [partId, groupId, seatId] of placeOrder) {
+    const slot = await desktop.locator(`[data-group="${groupId}"]`).boundingBox();
+    if (!slot) throw new Error(`missing tray slot ${groupId}`);
+    await desktop.locator(`[data-group="${groupId}"]`).scrollIntoViewIfNeeded();
+    const liveSlot = await desktop.locator(`[data-group="${groupId}"]`).boundingBox();
+    if (!liveSlot) throw new Error(`missing live tray slot ${groupId}`);
+    await desktop.mouse.move(liveSlot.x + liveSlot.width / 2, liveSlot.y + liveSlot.height / 2);
+    await desktop.mouse.down();
+    await desktop.mouse.move(liveSlot.x + liveSlot.width / 2 + 12, liveSlot.y + liveSlot.height / 2 - 18, { steps: 3 });
+    await desktop.waitForTimeout(60);
+    const seat = await desktop.evaluate((id) => window.__KIT__.portScreenPoint(id), seatId);
+    if (!seat) throw new Error(`missing seat ${seatId} for ${partId}`);
+    await desktop.mouse.move(seat.x, seat.y, { steps: 10 });
+    await desktop.mouse.up();
+    await desktop.waitForTimeout(80);
+    const on = await desktop.evaluate((id) => window.__KIT__.getState().a.includes(id), partId);
+    if (!on) throw new Error(`dock-drag did not seat ${partId} on ${seatId}`);
+    seated += 1;
+  }
+  if (seated !== 20) throw new Error(`desktop dock-drag seated ${seated}/20`);
+  results.push(`desktop dock-drag seated ${seated}/20`);
+
+  await desktop.evaluate(() => window.__KIT__.resetBench());
+  await desktop.waitForTimeout(200);
+  const chassisSlot = await desktop.locator('[data-group="chassis"]').boundingBox();
+  const chassisSeat = await desktop.evaluate(() => window.__KIT__.portScreenPoint('workbench'));
+  if (!chassisSlot || !chassisSeat) throw new Error('chassis drag setup missing');
+  await desktop.mouse.move(chassisSlot.x + chassisSlot.width / 2, chassisSlot.y + chassisSlot.height / 2);
+  await desktop.mouse.down();
+  await desktop.mouse.move(chassisSeat.x, chassisSeat.y, { steps: 8 });
+  await desktop.mouse.up();
+  await desktop.waitForTimeout(80);
+  await desktop.click('[data-group="axle"]');
+  await desktop.waitForTimeout(80);
+  const axleSeat = await desktop.evaluate(() => window.__KIT__.portScreenPoint('chassis.rear-bearing-l'));
+  if (!axleSeat) throw new Error('rear axle seat missing');
+  await desktop.mouse.click(axleSeat.x, axleSeat.y);
+  await desktop.waitForTimeout(80);
+  const clickSeat = await desktop.evaluate(() => ({
+    axle: window.__KIT__.getState().a.includes('rear-axle'),
+    inspected: window.__KIT__.getInspected(),
+    chip: !document.querySelector('#spec-chip')?.hidden,
+  }));
+  if (!clickSeat.axle) throw new Error('click-to-seat did not seat the rear axle');
+  if (clickSeat.inspected === 'chassis' || clickSeat.chip) {
+    throw new Error(`click-to-seat opened inspect instead: ${JSON.stringify(clickSeat)}`);
+  }
+  results.push('desktop click-to-seat beats chassis inspect');
+
+  await desktop.evaluate(() => {
+    window.__KIT__.resetBench();
+    window.__KIT__.enterDrive();
+  });
+  await desktop.waitForTimeout(200);
+  const desktopEmpty = await desktop.evaluate(() => {
+    const hint = document.querySelector('#mount-hint');
+    const status = document.querySelector('#drive-status');
+    const touch = document.querySelector('.drive-touch');
+    const hintBox = hint?.getBoundingClientRect();
+    const statusBox = status && !status.hidden ? status.getBoundingClientRect() : null;
+    return {
+      hint: window.__KIT__.getHint(),
+      statusHidden: status?.hidden ?? false,
+      touchHidden: touch?.hidden ?? false,
+      overlap: Boolean(hintBox && statusBox && !(hintBox.bottom < statusBox.top || hintBox.top > statusBox.bottom)),
+    };
+  });
+  if (desktopEmpty.hint !== 'Finish assembling the car on Bench to drive it.') {
+    throw new Error(`desktop empty drive hint ${desktopEmpty.hint}`);
+  }
+  if (!desktopEmpty.statusHidden || !desktopEmpty.touchHidden || desktopEmpty.overlap) {
+    throw new Error(`desktop empty drive overlap ${JSON.stringify(desktopEmpty)}`);
+  }
+  results.push('desktop empty drive message');
+
   await desktop.evaluate(() => window.__KIT__.autoAssemble());
   await desktop.click('#mode-drive');
   await desktop.waitForTimeout(300);
@@ -254,11 +357,73 @@ try {
     window.__KIT__.enterDrive();
   });
   await mobile.waitForTimeout(220);
-  const emptyDrive = await mobile.evaluate(() => window.__KIT__.getHint());
-  if (emptyDrive !== 'Finish assembling the car on Bench to drive it.') {
-    throw new Error(`unbuilt drive hint ${emptyDrive}`);
+  const emptyDrive = await mobile.evaluate(() => {
+    const hint = document.querySelector('#mount-hint');
+    const status = document.querySelector('#drive-status');
+    const touch = document.querySelector('.drive-touch');
+    const hintBox = hint?.getBoundingClientRect();
+    const statusBox = status && !status.hidden ? status.getBoundingClientRect() : null;
+    const touchBox = touch && !touch.hidden ? touch.getBoundingClientRect() : null;
+    const overlaps = (a, b) => Boolean(a && b && !(a.bottom < b.top || a.top > b.bottom || a.right < b.left || a.left > b.right));
+    return {
+      hint: window.__KIT__.getHint(),
+      statusHidden: status?.hidden ?? false,
+      touchHidden: touch?.hidden ?? false,
+      overlap: overlaps(hintBox, statusBox) || overlaps(hintBox, touchBox),
+    };
+  });
+  if (emptyDrive.hint !== 'Finish assembling the car on Bench to drive it.') {
+    throw new Error(`unbuilt drive hint ${emptyDrive.hint}`);
   }
+  if (!emptyDrive.statusHidden || !emptyDrive.touchHidden || emptyDrive.overlap) {
+    throw new Error(`mobile empty drive overlap ${JSON.stringify(emptyDrive)}`);
+  }
+  await saveShot(mobile, 'qa-mobile-empty-drive.png');
   results.push('mobile unbuilt drive message');
+
+  await mobile.evaluate(() => window.__KIT__.enterBench());
+  await mobile.click('#manual-toggle');
+  await mobile.waitForTimeout(160);
+  for (let i = 0; i < 4; i += 1) {
+    await mobile.click('#manual-next');
+    await mobile.waitForTimeout(80);
+  }
+  const manualTitle = await mobile.evaluate(() => document.querySelector('#manual-title')?.textContent ?? '');
+  if (manualTitle !== 'Slide in the rack and tie-rods') throw new Error(`manual step 5 title ${manualTitle}`);
+  await mobile.click('#manual-close');
+  results.push('manual step 5 tie-rods title');
+
+  await mobile.evaluate(() => window.__KIT__.resetBench());
+  await mobile.waitForTimeout(160);
+  const canvas = await mobile.locator('#viewport canvas').boundingBox();
+  if (!canvas) throw new Error('mobile canvas missing');
+  await mobile.mouse.move(canvas.x + 40, canvas.y + 220);
+  await mobile.mouse.down();
+  await mobile.mouse.move(canvas.x + 120, canvas.y + 260, { steps: 8 });
+  await mobile.mouse.up();
+  await mobile.waitForTimeout(120);
+  const reframeVisible = await mobile.evaluate(() => !document.querySelector('#reframe-cam')?.hidden);
+  if (!reframeVisible) throw new Error('Reframe did not appear after camera move');
+  await mobile.click('#reframe-cam');
+  await mobile.waitForTimeout(80);
+  const reframeHidden = await mobile.evaluate(() => document.querySelector('#reframe-cam')?.hidden ?? false);
+  if (!reframeHidden) throw new Error('Reframe stayed visible after clicking Reframe');
+  results.push('mobile reframe hides at default');
+
+  await mobile.evaluate(() => {
+    window.__KIT__.resetBench();
+    const row = document.querySelector('.parts-row');
+    if (row) row.scrollLeft = 0;
+  });
+  await mobile.click('[data-group="chassis"]');
+  await mobile.waitForTimeout(200);
+  const outline = await mobile.evaluate(() => window.__KIT__.portScreenPoint('workbench'));
+  if (!outline) throw new Error('mobile chassis outline missing');
+  await mobile.touchscreen.tap(outline.x, outline.y);
+  await mobile.waitForTimeout(160);
+  const tappedSeat = await mobile.evaluate(() => window.__KIT__.getState().a.includes('chassis'));
+  if (!tappedSeat) throw new Error('mobile touch tap on outline did not seat chassis');
+  results.push('mobile touch tap seats chassis');
 
   await mobile.click('#mode-tune');
   await mobile.waitForTimeout(280);
@@ -318,10 +483,23 @@ try {
   results.push('mobile drive controls and nose-up camera');
 
   const leftBtn = mobile.locator('#drive-left');
-  await leftBtn.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch' });
-  await mobile.waitForTimeout(500);
+  const leftBox = await leftBtn.boundingBox();
+  if (!leftBox) throw new Error('mobile left drive button missing');
+  await mobile.mouse.move(leftBox.x + leftBox.width / 2, leftBox.y + leftBox.height / 2);
+  await mobile.mouse.down();
+  try {
+    await mobile.waitForFunction(() => window.__KIT__.getSteerAngle() < 0, null, { timeout: 4000 });
+  } catch {
+    const held = await mobile.evaluate(() => ({
+      steer: window.__KIT__.getSteerAngle(),
+      driving: window.__KIT__.isDriving(),
+      mode: window.__KIT__.getMode(),
+    }));
+    await mobile.mouse.up();
+    throw new Error(`mobile left hold did not steer left: ${JSON.stringify(held)}`);
+  }
   const held = await mobile.evaluate(() => window.__KIT__.getSteerAngle());
-  await leftBtn.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch' });
+  await mobile.mouse.up();
   if (!(held < 0)) throw new Error(`mobile left hold did not steer left: ${held}`);
   results.push('mobile drive guards and left hold');
 
