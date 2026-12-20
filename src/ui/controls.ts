@@ -20,6 +20,8 @@ export interface ControlHandlers {
   onReadyDrive: () => void;
   onSteer: (value: number) => void;
   onThrottle: (value: number) => void;
+  onPlace: () => void;
+  onReframe: () => void;
 }
 
 const ICONS: Record<string, string> = {
@@ -48,6 +50,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="mode-drive" aria-pressed="false">Drive</button>
       </div>
       <div class="top-actions">
+        <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
         <button type="button" class="manual-toggle" id="manual-toggle" aria-pressed="false">Manual</button>
       </div>
@@ -55,14 +58,16 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     ${manualMarkup()}
     <aside class="tune-sheet" id="tune-sheet" hidden>
       <button type="button" class="sheet-close" id="tune-close">Close</button>
-      <p class="sheet-kicker">Studio Tune</p>
-      <h2>Set the rolling fit</h2>
-      ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
-      ${hairline('trackWidth', 'Track', 55, 90, 1, 68)}
-      ${hairline('wheelRadius', 'Wheel radius', 12, 24, 0.5, 18)}
-      ${hairline('maxSteer', 'Steering lock', 15, 40, 1, 30)}
-      ${hairline('axleClearance', 'Bearing clearance', 0.2, 0.4, 0.05, 0.3)}
-      ${hairline('pushImpulse', 'Push impulse', 0.4, 1.6, 0.05, 1)}
+      <div class="tune-body">
+        <p class="sheet-kicker">Studio Tune</p>
+        <h2>Set the rolling fit</h2>
+        ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
+        ${hairline('trackWidth', 'Track', 55, 90, 1, 68)}
+        ${hairline('wheelRadius', 'Wheel radius', 12, 24, 0.5, 18)}
+        ${hairline('maxSteer', 'Steering lock', 15, 40, 1, 30)}
+        ${hairline('axleClearance', 'Bearing clearance', 0.2, 0.4, 0.05, 0.3)}
+        ${hairline('pushImpulse', 'Push impulse', 0.4, 1.6, 0.05, 1)}
+      </div>
       <footer class="tune-foot">
         <button type="button" id="tune-reset">Reset defaults</button>
         <button type="button" id="tune-drive">Test in Drive →</button>
@@ -78,6 +83,9 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="spec-undo">Undo</button>
       </div>
     </div>
+    <p class="place-fallback" id="place-fallback" hidden>
+      Tap the outline · or <button type="button" class="place-link" id="place-part">Place Chassis →</button>
+    </p>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
       <div class="edge-aside">
@@ -118,6 +126,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#mode-tune')?.addEventListener('click', () => handlers.onTune());
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
+  root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
+  root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#manual-toggle')?.addEventListener('click', () => {
     const sheet = root.querySelector<HTMLElement>('#manual-sheet');
     handlers.onManual(Boolean(sheet?.hidden));
@@ -295,6 +305,7 @@ export function syncChrome(
   inspected: { name: string; note: string } | null,
   drive: { steer: number; speed: number },
   ready: boolean,
+  extras: { placeLabel?: string | null; cameraMoved?: boolean } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
     const id = button.id.replace('mode-', '');
@@ -380,6 +391,20 @@ export function syncChrome(
     const next = String(Math.max(-1, Math.min(1, drive.steer / 45)));
     if (steerBar.value !== next) steerBar.value = next;
   }
+  const hints = root.querySelector('#drive-hints, .drive-hints');
+  if (hints) {
+    const touchDrive = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 640;
+    hints.textContent = touchDrive ? 'Hold to steer or drive' : 'W A S D or Arrow keys · Space to brake';
+  }
+  const place = root.querySelector<HTMLElement>('#place-fallback');
+  const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
+  const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
+  if (place) place.hidden = !(mobile && mode === 'bench' && extras.placeLabel);
+  if (placeBtn && extras.placeLabel) placeBtn.textContent = `Place ${extras.placeLabel} →`;
+  const hintEl = root.querySelector<HTMLElement>('#mount-hint');
+  if (hintEl && mobile && mode === 'bench' && extras.placeLabel) hintEl.hidden = true;
+  const reframe = root.querySelector<HTMLElement>('#reframe-cam');
+  if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode !== 'drive');
 }
 
 export function groupPickId(groupId: string, installed: readonly string[]): string | null {
