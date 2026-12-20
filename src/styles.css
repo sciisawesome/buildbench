@@ -311,7 +311,7 @@ body.manual-open .quiet-btn {
 .spec-chip {
   position: absolute;
   left: 16px;
-  bottom: 18px;
+  bottom: 156px;
   width: min(280px, calc(100% - 32px));
   background: var(--paper);
   border: 1px solid var(--hairline);

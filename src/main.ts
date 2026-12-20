@@ -119,6 +119,9 @@ function persist(): void {
 
 function updateParam(key: string, value: number): void {
   if (key in state.p) state = clampState({ ...state, p: { ...state.p, [key]: value } });
+  if (mode === 'tune' && key === 'maxSteer') {
+    state = clampState({ ...state, s: { ...state.s, steerInput: state.p.maxSteer } });
+  }
   persist();
   paint();
 }
@@ -198,6 +201,7 @@ function resetBench(): void {
 
 function setManual(open: boolean): void {
   manualOpen = open;
+  inspected = null;
   viewport.setManualPan(open ? 200 : 0);
   if (open) manualStep = manualStepFromInstalled(state.a);
   paint();
@@ -207,6 +211,7 @@ function enterDrive(): void {
   mode = 'drive';
   driving = true;
   selected = null;
+  inspected = null;
   dragging = null;
   viewport.setMode('drive');
   lastTick = performance.now();
@@ -217,8 +222,11 @@ function enterDrive(): void {
 function enterTune(): void {
   mode = 'tune';
   driving = false;
+  selected = null;
+  inspected = null;
   throttle = 0;
   steerAxis = 0;
+  state = clampState({ ...state, s: { ...state.s, steerInput: state.p.maxSteer } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
   pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
@@ -230,8 +238,10 @@ function enterTune(): void {
 function enterBench(): void {
   mode = 'bench';
   driving = false;
+  inspected = null;
   throttle = 0;
   steerAxis = 0;
+  state = clampState({ ...state, s: { ...state.s, steerInput: 0 } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
   pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
@@ -317,7 +327,7 @@ function paint(): void {
   const motion = solveMotion(
     car01,
     params,
-    { rollDistance: pose.travel || state.s.rollScrub, steerInput: state.s.steerInput },
+    { rollDistance: pose.travel || state.s.rollScrub, steerInput: mode === 'tune' ? state.p.maxSteer : state.s.steerInput },
     assembly,
     state.a,
   );
@@ -383,7 +393,11 @@ function paint(): void {
     getWheelSpinZ: (id?: string) => viewport.getWheelSpinZ(id),
     trackCount: () => viewport.trackCount(),
     unboxedCount: () => ALL_INSTANCE_IDS.length - state.a.length,
-    inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => viewport.inspect(kind, designParams(state)),
+      inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => viewport.inspect(kind, designParams(state)),
+      previewSteer: (deg: number) => {
+        state = clampState({ ...state, s: { ...state.s, steerInput: deg } });
+        paint();
+      },
     closeup: () => viewport.closeup(),
     seatWorld: (id: string) => viewport.seatWorld(id),
     seatSelected: () => {
@@ -448,10 +462,12 @@ canvasHost.addEventListener('pointerup', (event) => {
   viewport.setOrbitEnabled(true);
   if (mode !== 'bench') return;
   const hit = viewport.pick(event.clientX, event.clientY);
-  if (dragged && Math.hypot(dx, dy) > 6) {
-    const near = viewport.nearestSeat(dragged, event.clientX, event.clientY);
-    const seat = (near && near.dist <= 24 ? near.id : null) ?? hit.seatId ?? inferSeat(dragged, hit.instanceId);
-    seatPart(dragged, seat);
+  if (Math.hypot(dx, dy) > 5) {
+    if (dragged) {
+      const near = viewport.nearestSeat(dragged, event.clientX, event.clientY);
+      const seat = (near && near.dist <= 24 ? near.id : null) ?? hit.seatId ?? inferSeat(dragged, hit.instanceId);
+      seatPart(dragged, seat);
+    }
     return;
   }
   if (hit.instanceId && isInstanceId(hit.instanceId) && state.a.includes(hit.instanceId)) {
@@ -575,6 +591,7 @@ declare global {
       getSteerAngle: () => number;
       getLookTarget: () => { x: number; y: number; z: number };
       isManualOpen: () => boolean;
+      previewSteer: (deg: number) => void;
     };
   }
 }

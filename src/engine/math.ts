@@ -110,6 +110,11 @@ export function rotateYaw(v: Vec3, yawRad: number): Vec3 {
   return [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c];
 }
 
+/** Quaternion whose Y rotation matches {@link rotateYaw}: +yaw turns +X toward +Z. */
+export function quatFromYaw(yawRad: number): Quat {
+  return quatFromAxisAngle([0, 1, 0], -yawRad);
+}
+
 export function rotateAroundY(point: Vec3, origin: Vec3, yawRad: number): Vec3 {
   const local = sub(point, origin);
   return add(origin, rotateYaw(local, yawRad));

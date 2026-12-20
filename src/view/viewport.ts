@@ -234,7 +234,8 @@ export class Viewport {
       if (!item) continue;
       const onCar = installed.has(inst.id);
       const dragging = view.dragging === inst.id;
-      item.root.visible = view.mode === 'bench' ? onCar || dragging : onCar;
+      const preview = view.mode === 'bench' && view.selected === inst.id && !onCar && !dragging;
+      item.root.visible = view.mode === 'bench' ? onCar || dragging || preview : onCar;
       if (!item.root.visible) continue;
 
       if (onCar && !dragging) {
@@ -243,7 +244,7 @@ export class Viewport {
         if (!pose) continue;
         const settle = this.settle.get(inst.id);
         const slide = settle === undefined ? [0, 0, 0] : seatSlideOffset(isInstanceId(inst.id) ? inst.id : 'chassis');
-        const t = settle === undefined ? 1 : springSettle((now - settle) / 140);
+        const t = settle === undefined ? 1 : springSettle((now - settle) / 280);
         const explode = this.explode;
         const hover = view.hovered === inst.id || view.inspected === inst.id ? this.hoverAmount(inst.id, now) : 0;
         item.root.position.set(
@@ -256,6 +257,13 @@ export class Viewport {
       } else if (dragging && view.dragPoint) {
         if (item.root.parent !== this.scene) this.scene.add(item.root);
         item.root.position.copy(view.dragPoint);
+      } else if (preview) {
+        if (item.root.parent !== this.scene) this.scene.add(item.root);
+        const pose = state.transforms[inst.id];
+        if (pose) {
+          item.root.position.set(pose.position[0], pose.position[1] + 7, pose.position[2]);
+          item.root.quaternion.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]);
+        }
       } else {
         if (item.root.parent !== this.scene) this.scene.add(item.root);
         const hover = view.hovered === inst.id || view.selected === inst.id ? this.hoverAmount(inst.id, now) : 0;
@@ -267,12 +275,12 @@ export class Viewport {
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           for (const mat of mats) {
             if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-            const ghostChassis = this.ghost && inst.id === 'chassis';
-            mat.transparent = ghostChassis;
-            mat.opacity = ghostChassis ? 0.3 : 1;
+            const ghosted = preview || (this.ghost && inst.id === 'chassis');
+            mat.transparent = ghosted;
+            mat.opacity = ghosted ? 0.38 : 1;
             mat.emissive = new THREE.Color('#000000');
             mat.emissiveIntensity = 0;
-            mat.depthWrite = !ghostChassis;
+            mat.depthWrite = !ghosted;
           }
         }
       });
@@ -331,6 +339,7 @@ export class Viewport {
     const roots = [...this.instances.values()].map((item) => item.root).filter((root) => root.visible);
     const hits = this.raycaster.intersectObjects(roots, true);
     for (const hit of hits) {
+      if (!isPickableHit(hit.object)) continue;
       const id = findUserData(hit.object, 'instanceId');
       if (id) return { instanceId: id, seatId: null };
     }
@@ -340,7 +349,7 @@ export class Viewport {
       const screen = this.partScreenPoint(item.id);
       if (!screen) continue;
       const dist = Math.hypot(screen.x - clientX, screen.y - clientY);
-      if (dist <= 22 && (!nearest || dist < nearest.dist)) nearest = { id: item.id, dist };
+      if (dist <= 10 && (!nearest || dist < nearest.dist)) nearest = { id: item.id, dist };
     }
     return { instanceId: nearest?.id ?? null, seatId: null };
   }
@@ -645,7 +654,7 @@ export class Viewport {
     const now = performance.now();
     const wasSettling = this.settle.size > 0;
     for (const [id, started] of this.settle) {
-      if (now - started >= 140) this.settle.delete(id);
+      if (now - started >= 280) this.settle.delete(id);
     }
     for (let i = this.ripples.children.length - 1; i >= 0; i -= 1) {
       const ring = this.ripples.children[i];
@@ -817,6 +826,16 @@ function makeMatTexture(): THREE.CanvasTexture {
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
+}
+
+function isPickableHit(object: THREE.Object3D): boolean {
+  if (!object.visible) return false;
+  if (object instanceof THREE.Line || object instanceof THREE.LineLoop || object instanceof THREE.LineSegments) return false;
+  if (object instanceof THREE.Mesh) {
+    const mats = Array.isArray(object.material) ? object.material : [object.material];
+    if (mats.every((mat) => mat.transparent && mat.opacity <= 0.01)) return false;
+  }
+  return true;
 }
 
 function findUserData(object: THREE.Object3D, key: string): string | null {

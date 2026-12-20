@@ -207,7 +207,15 @@ export function syncChrome(
   const steerReadout = root.querySelector('#steer-readout');
   if (steerReadout) steerReadout.textContent = `${drive.steer.toFixed(0)}°`;
   const speed = root.querySelector('#speed-readout');
-  if (speed) speed.textContent = `${Math.abs(drive.speed).toFixed(0)} mm/s coasting`;
+  if (speed) {
+    const mag = Math.abs(drive.speed);
+    speed.textContent = mag > 0.5 ? `${mag.toFixed(0)} mm/s coasting` : '0 mm/s · ready';
+  }
+  const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
+  if (steerBar && document.activeElement !== steerBar) {
+    const next = String(Math.max(-1, Math.min(1, drive.steer / 45)));
+    if (steerBar.value !== next) steerBar.value = next;
+  }
 }
 
 export function groupPickId(groupId: string, installed: readonly string[]): string | null {

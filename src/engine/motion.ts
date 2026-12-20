@@ -36,6 +36,7 @@ import {
   clamp,
   dist,
   quatFromAxisAngle,
+  quatFromYaw,
   quatIdentity,
   quatMul,
   rotateAroundY,
@@ -163,7 +164,7 @@ function rollQuat(distance: number, radius: number): Quat {
 }
 
 function steerQuat(deg: number): Quat {
-  return quatFromAxisAngle([0, 1, 0], deg * DEG);
+  return quatFromYaw(deg * DEG);
 }
 
 export function solveMotion(

@@ -164,6 +164,13 @@ try {
   results.push('dock drag seated rear axle');
 
   await page.evaluate(() => window.__KIT__.autoAssemble());
+  await page.evaluate(() => {
+    window.__KIT__.previewSteer(30);
+    window.__KIT__.inspect('steering');
+  });
+  await page.waitForTimeout(400);
+  await saveShot(page, 'qa-pass2-steering-closeup.png');
+  await page.evaluate(() => window.__KIT__.previewSteer(0));
   await page.evaluate(() => window.__KIT__.closeup());
   await page.waitForTimeout(600);
   await saveShot(page, 'buildbench-qa-closeup-car.png');

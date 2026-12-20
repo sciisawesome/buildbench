@@ -20,4 +20,12 @@ describe('click-to-inspect', () => {
     assert.equal(removed.installed.includes('wheel-rl'), false);
     assert.ok(removed.installed.includes('chassis'));
   });
+
+  it('cascade-removes the dependent end cap with its parent wheel', () => {
+    const installed = ['chassis', 'rear-axle', 'wheel-rl', 'clip-1'] as const;
+    const removed = removeInstalledPart(installed, 'wheel-rl');
+    assert.equal(removed.removed, true);
+    assert.equal(removed.installed.includes('wheel-rl'), false);
+    assert.equal(removed.installed.includes('clip-1'), false);
+  });
 });

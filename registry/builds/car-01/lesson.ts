@@ -7,7 +7,7 @@ export const CAR_LESSON: readonly AssemblyStep[] = [
     add: ['chassis'],
     instruction:
       'Set the chassis on the assembly pad. It already carries the rear journals, kingpin bosses, vertical pinion boss, and captive rack guide.',
-    tryThis: 'Open Tune and drag Wheelbase and Track width before any other part exists.',
+    tryThis: 'Open Tune and preview Steering Lock, Bearing Clearance, and Push Impulse.',
     takeaway: 'The chassis sets wheelbase and track. Everything else mounts to its ports.',
   },
   {

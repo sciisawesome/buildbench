@@ -204,12 +204,19 @@ function drawing(step: number): string {
     }
   }
   if (step >= 3) {
-    const dy = step === 3 ? 12 : 0;
-    parts.push(line(iso(step, 36, 12 + dy, -16), iso(step, 36, 26 + dy, -16), ink(3), outer(3)));
-    parts.push(line(iso(step, 36, 12 + dy, 16), iso(step, 36, 26 + dy, 16), ink(3), outer(3)));
-    parts.push(poly([iso(step, 32, 14 + dy, -18), iso(step, 40, 14 + dy, -18), iso(step, 40, 20 + dy, -14), iso(step, 32, 20 + dy, -14)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
-    parts.push(poly([iso(step, 32, 14 + dy, 14), iso(step, 40, 14 + dy, 14), iso(step, 40, 20 + dy, 18), iso(step, 32, 20 + dy, 18)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
-    if (step === 3) parts.push(arrow(step, [36, 38, -16], [36, 26, -16]));
+    const dy = step === 3 ? 14 : 0;
+    parts.push(ring(step, 36, 13, -16, 4.8, ink(3), 1.5, METAL));
+    parts.push(ring(step, 36, 13, 16, 4.8, ink(3), 1.5, METAL));
+    parts.push(line(iso(step, 36, 12 + dy, -16), iso(step, 36, 30 + dy, -16), ink(3), 1.75));
+    parts.push(line(iso(step, 36, 12 + dy, 16), iso(step, 36, 30 + dy, 16), ink(3), 1.75));
+    parts.push(poly([iso(step, 30, 14 + dy, -20), iso(step, 42, 14 + dy, -20), iso(step, 42, 22 + dy, -12), iso(step, 30, 22 + dy, -12)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
+    parts.push(poly([iso(step, 30, 14 + dy, 12), iso(step, 42, 14 + dy, 12), iso(step, 42, 22 + dy, 20), iso(step, 30, 22 + dy, 20)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
+    parts.push(line(iso(step, 36, 18 + dy, -16), iso(step, 28, 18 + dy, -28), ink(3), 1.5));
+    parts.push(line(iso(step, 36, 18 + dy, 16), iso(step, 28, 18 + dy, 28), ink(3), 1.5));
+    if (step === 3) {
+      parts.push(arrow(step, [36, 44, -16], [36, 32, -16]));
+      parts.push(arrow(step, [36, 44, 16], [36, 32, 16]));
+    }
   }
   if (step >= 4) {
     const dz = step === 4 ? 10 : 0;
