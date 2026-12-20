@@ -101,10 +101,11 @@ try {
 
   const brand = await desktop.evaluate(() => {
     const link = document.querySelector('.brand-link');
-    return { text: link?.textContent ?? '', href: link?.getAttribute('href') ?? '' };
+    return { text: link?.textContent ?? '', href: link?.getAttribute('href') ?? '', title: document.title };
   });
   if (brand.text !== '← Multi Potato Studio') throw new Error(`brand text ${brand.text}`);
   if (brand.href !== 'https://nightlab.dev') throw new Error(`brand href ${brand.href}`);
+  if (brand.title !== 'How to Build a Car — Multi Potato Studio') throw new Error(`desktop title ${brand.title}`);
   await assertClean(desktop, 'desktop bench');
   results.push('desktop brand and overflow');
 
@@ -153,11 +154,59 @@ try {
   await openApp(mobile);
   const mobileBrand = await mobile.evaluate(() => document.querySelector('.brand-link')?.textContent ?? '');
   if (mobileBrand !== '← Multi Potato Studio') throw new Error(`mobile brand text ${mobileBrand}`);
+  const mobileTitle = await mobile.title();
+  if (mobileTitle !== 'How to Build a Car — Multi Potato Studio') throw new Error(`mobile title ${mobileTitle}`);
+  await mobile.evaluate(() => window.__KIT__.resetBench());
+  await mobile.waitForTimeout(400);
   await assertClean(mobile, 'mobile bench');
+  const framed = await mobile.evaluate(() => window.__KIT__.chassisScreenBox());
+  if (!(framed.left >= 12 && framed.right <= 378)) {
+    throw new Error(`Step 1 chassis cropped on 390px: ${JSON.stringify(framed)}`);
+  }
+  await saveShot(mobile, 'qa-mobile-390-framed.png');
+  results.push('mobile 390 chassis framing');
+
   const trayAction = await mobile.evaluate(() => getComputedStyle(document.querySelector('.parts-row')).touchAction);
   if (trayAction !== 'pan-x') throw new Error(`mobile parts tray touch-action ${trayAction}`);
+  const strip = await mobile.locator('.parts-row').boundingBox();
+  if (!strip) throw new Error('mobile parts strip missing');
+  const beforeScroll = await mobile.evaluate(() => document.querySelector('.parts-row')?.scrollLeft ?? 0);
+  const touch = await mobile.context().newCDPSession(mobile);
+  const swipeY = strip.y + strip.height / 2;
+  const swipeStartX = strip.x + strip.width - 28;
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: swipeStartX, y: swipeY }],
+  });
+  for (let i = 1; i <= 10; i += 1) {
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: swipeStartX - i * 20, y: swipeY }],
+    });
+  }
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await mobile.waitForTimeout(220);
+  const afterSwipe = await mobile.evaluate(() => ({
+    scrollLeft: document.querySelector('.parts-row')?.scrollLeft ?? 0,
+    hint: window.__KIT__.getHint(),
+    installed: window.__KIT__.getState().a.length,
+  }));
+  if (!(afterSwipe.scrollLeft > beforeScroll + 8)) {
+    throw new Error(`parts strip did not scroll: ${beforeScroll} -> ${afterSwipe.scrollLeft}`);
+  }
+  if (afterSwipe.installed !== 0) throw new Error('swipe seated a part');
+  if (/Seat the|Slide this piece|Lay the chassis first/i.test(afterSwipe.hint) && !/Select Chassis/i.test(afterSwipe.hint)) {
+    throw new Error(`swipe picked a part: ${afterSwipe.hint}`);
+  }
+  results.push('mobile parts strip swipe without pick');
 
   await mobile.evaluate(() => window.__KIT__.autoAssemble());
+  await mobile.waitForTimeout(300);
+  const assembled = await mobile.evaluate(() => window.__KIT__.chassisScreenBox());
+  if (!(assembled.left >= 8 && assembled.right <= 382)) {
+    throw new Error(`assembled car cropped on 390px: ${JSON.stringify(assembled)}`);
+  }
+  results.push('mobile assembled car framing');
   await mobile.click('#mode-drive');
   await mobile.waitForTimeout(300);
   await assertTouchGuards(mobile, 'mobile drive');

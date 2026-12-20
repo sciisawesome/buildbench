@@ -65,6 +65,8 @@ export class Viewport {
   private trackPoints = new Map<string, THREE.Vector3[]>();
   private trackLines = new Map<string, THREE.Mesh>();
   private manualPanPx = 0;
+  private framedWidth = 0;
+  private framedHeight = 0;
   private lastApply: {
     build: AssemblyBuild;
     params: ParamValues;
@@ -156,6 +158,7 @@ export class Viewport {
     this.scene.add(this.ripples);
 
     this.resize();
+    this.applyModeCamera(this.mode, false);
     window.addEventListener('resize', () => this.resize());
     this.renderer.setAnimationLoop(() => this.tick());
   }
@@ -487,8 +490,41 @@ export class Viewport {
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     this.camera.aspect = w / h;
+    this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
+    if ((w !== this.framedWidth || h !== this.framedHeight) && this.mode !== 'drive' && !this.follow) {
+      this.applyModeCamera(this.mode, false);
+    }
+  }
+
+  chassisScreenBox(params: ParamValues, assembled: boolean): { left: number; right: number; top: number; bottom: number } {
+    const hx = chassisLength(params) / 2 + 8;
+    const hz = assembled ? halfTrack(params) + 8 : chassisWidth(params) / 2;
+    const y = assembled ? wheelRadius(params) : chassisCenterY(params);
+    const corners: Array<[number, number, number]> = [
+      [-hx, y, -hz],
+      [hx, y, -hz],
+      [hx, y, hz],
+      [-hx, y, hz],
+      [-hx, y + (assembled ? wheelRadius(params) : 2), -hz],
+      [hx, y + (assembled ? wheelRadius(params) : 2), hz],
+    ];
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const corner of corners) {
+      const projected = new THREE.Vector3(corner[0], corner[1], corner[2]).project(this.camera);
+      const x = rect.left + ((projected.x + 1) / 2) * rect.width;
+      const yPx = rect.top + ((1 - projected.y) / 2) * rect.height;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, yPx);
+      bottom = Math.max(bottom, yPx);
+    }
+    return { left, right, top, bottom };
   }
 
   canvas(): HTMLCanvasElement {
@@ -582,16 +618,39 @@ export class Viewport {
       this.animatingCam = false;
       return;
     }
-    const mobile = (this.host.clientWidth || 800) < 760;
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 800;
+    const aspect = w / Math.max(1, h);
+    const portrait = w < 760 || aspect < 0.85;
+    this.camera.fov = this.framedFov(w, h);
+    this.camera.updateProjectionMatrix();
+    this.framedWidth = w;
+    this.framedHeight = h;
     if (mode === 'tune') {
-      this.targetCam.set(mobile ? 150 : 168, mobile ? 108 : 96, mobile ? 210 : 188);
-      this.targetLook.set(0, mobile ? 16 : 12, 0);
+      if (portrait) this.targetCam.set(236, 176, 332);
+      else this.targetCam.set(168, 96, 188);
+      this.targetLook.set(0, portrait ? 14 : 12, 0);
+    } else if (portrait) {
+      this.targetCam.set(292, 178, 328);
+      this.targetLook.set(0, 12, 0);
     } else {
-      this.targetCam.set(mobile ? 198 : 168, mobile ? 112 : 92, mobile ? 222 : 188);
-      this.targetLook.set(0, mobile ? 16 : 12, 0);
+      this.targetCam.set(168, 92, 188);
+      this.targetLook.set(0, 12, 0);
     }
     this.applyManualOffset();
     if (animate) this.beginCameraAnim();
+    else {
+      this.camera.position.copy(this.targetCam);
+      this.controls.target.copy(this.targetLook);
+      this.camera.lookAt(this.targetLook);
+      this.controls.update();
+    }
+  }
+
+  private framedFov(width: number, height: number): number {
+    const aspect = width / Math.max(1, height);
+    if (width < 760 || aspect < 0.85) return 46;
+    return 38;
   }
 
   private applyManualOffset(): void {

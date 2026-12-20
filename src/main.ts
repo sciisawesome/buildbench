@@ -419,6 +419,7 @@ function paint(): void {
     unboxedCount: () => ALL_INSTANCE_IDS.length - state.a.length,
       inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => viewport.inspect(kind, designParams(state)),
       overhead: () => viewport.overhead(),
+      chassisScreenBox: () => viewport.chassisScreenBox(designParams(state), state.a.includes('chassis') && state.a.length > 1),
       previewSteer: (deg: number) => {
         state = clampState({ ...state, s: { ...state.s, steerInput: deg } });
         paint();
@@ -613,6 +614,7 @@ declare global {
       unboxedCount: () => number;
       inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => void;
       overhead: () => void;
+      chassisScreenBox: () => { left: number; right: number; top: number; bottom: number };
       closeup: () => void;
       seatWorld: (id: string) => [number, number, number] | null;
       seatSelected: () => void;

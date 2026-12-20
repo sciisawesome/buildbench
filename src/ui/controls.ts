@@ -136,14 +136,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
 
-  root.querySelector('#parts-dock')?.addEventListener('click', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
-    if (btn?.dataset.group) handlers.onPickGroup(btn.dataset.group);
-  });
-  root.querySelector('#parts-dock')?.addEventListener('pointerdown', (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
-    if (btn?.dataset.group) handlers.onDockPointerDown(btn.dataset.group, event as PointerEvent);
-  });
+  bindDockGestures(root, handlers);
   root.querySelector('#manual-parts')?.addEventListener('click', (event) => {
     const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-dock]');
     if (btn?.dataset.dock) handlers.onPickGroup(btn.dataset.dock);
@@ -182,6 +175,84 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
 
   guardTouchTree(root);
   guardTouchTarget(steerBar, { preventHold: false });
+}
+
+function bindDockGestures(root: HTMLElement, handlers: ControlHandlers): void {
+  const dock = root.querySelector<HTMLElement>('#parts-dock');
+  if (!dock) return;
+  let gesture: {
+    groupId: string;
+    x: number;
+    y: number;
+    scrollLeft: number;
+    pointerId: number;
+    dragging: boolean;
+    cancelled: boolean;
+  } | null = null;
+  let suppressClick = false;
+
+  const stripScrolled = () => Boolean(gesture && Math.abs(dock.scrollLeft - gesture.scrollLeft) > 0.5);
+
+  dock.addEventListener('scroll', () => {
+    if (gesture) gesture.cancelled = true;
+  });
+  dock.addEventListener('pointerdown', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (!btn?.dataset.group) return;
+    gesture = {
+      groupId: btn.dataset.group,
+      x: event.clientX,
+      y: event.clientY,
+      scrollLeft: dock.scrollLeft,
+      pointerId: event.pointerId,
+      dragging: false,
+      cancelled: false,
+    };
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId || gesture.cancelled) return;
+    if (stripScrolled()) {
+      gesture.cancelled = true;
+      return;
+    }
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    const moved = Math.hypot(dx, dy);
+    if (moved < 8) return;
+    const canScroll = dock.scrollWidth > dock.clientWidth + 1;
+    if (canScroll && Math.abs(dx) >= Math.abs(dy)) {
+      gesture.cancelled = true;
+      return;
+    }
+    if (!gesture.dragging) {
+      gesture.dragging = true;
+      handlers.onDockPointerDown(gesture.groupId, event);
+    }
+  });
+  const finish = (event: PointerEvent) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    const moved = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
+    const tapped = !gesture.cancelled && !gesture.dragging && moved < 8 && !stripScrolled();
+    if (tapped) handlers.onPickGroup(gesture.groupId);
+    suppressClick = true;
+    gesture = null;
+  };
+  window.addEventListener('pointerup', finish);
+  window.addEventListener('pointercancel', (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    gesture = null;
+    suppressClick = true;
+  });
+  dock.addEventListener('click', (event) => {
+    if (suppressClick) {
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (btn?.dataset.group) handlers.onPickGroup(btn.dataset.group);
+  });
 }
 
 function guardTouchTarget(el: Element | null, options: { preventHold?: boolean } = {}): void {
