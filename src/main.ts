@@ -191,7 +191,7 @@ function resetBench(): void {
   steerAngle = 0;
   viewport.clearTracks();
   showRemix(false);
-  showHint('');
+  showHint('Select Chassis below to lay the deck');
   persist();
   paint();
 }
@@ -359,6 +359,7 @@ function paint(): void {
       selected = null;
       justPlaced = null;
       if (manualOpen) manualStep = manualStepFromInstalled(ALL_INSTANCE_IDS);
+      showHint('');
       setInstalled(ALL_INSTANCE_IDS);
     },
     resetBench,
@@ -527,6 +528,9 @@ window.addEventListener('hashchange', () => {
 });
 
 paint();
+if (!state.a.length && mode === 'bench') {
+  showHint('Select Chassis below to lay the deck');
+}
 
 declare global {
   interface Window {

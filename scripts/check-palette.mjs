@@ -24,6 +24,8 @@ const ALLOWED = new Set([
   'E4B248',
   'FFF9F0',
   'EDE9DF',
+  'EFE8D8',
+  'D8DCE0',
   'FFFFFF',
   '000000',
 ]);

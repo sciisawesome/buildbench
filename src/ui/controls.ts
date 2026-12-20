@@ -35,7 +35,10 @@ const ICONS: Record<string, string> = {
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {
   root.innerHTML = `
     <header class="top-bar">
-      <a class="brand-link" href="https://nightlab.dev">← nightlab.dev · Build #01</a>
+      <div class="brand-lockup">
+        <p class="brand-title">BuildBench · 01</p>
+        <a class="brand-link" href="https://nightlab.dev">← nightlab.dev</a>
+      </div>
       <div class="mode-pill" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-bench" aria-pressed="true">Bench</button>
         <button type="button" id="mode-tune" aria-pressed="false">Tune</button>

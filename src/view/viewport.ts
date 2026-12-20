@@ -8,7 +8,7 @@ import { instanceParams } from '../engine/assembly';
 import { solveAssembly } from '../engine/assembly';
 import { seatSlideOffset } from '../engine/bench';
 import { isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
-import { chassisCenterY, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
+import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
 import { chaseCameraOffset, threeRotationYFromYaw } from '../engine/drive-heading';
 import { PALETTE } from './palette';
 
@@ -557,7 +557,7 @@ export class Viewport {
     const height = this.host.clientHeight || 800;
     const dist = this.targetCam.distanceTo(this.targetLook);
     const worldPerPx = (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360)) / height;
-    const shift = this.manualPanPx * worldPerPx;
+    const shift = -this.manualPanPx * worldPerPx;
     const right = new THREE.Vector3().subVectors(this.targetCam, this.targetLook).cross(this.camera.up).normalize();
     if (right.lengthSq() < 0.01) right.set(1, 0, 0);
     this.targetLook.addScaledVector(right, shift);
@@ -593,7 +593,13 @@ export class Viewport {
       this.seats.remove(child);
       disposeObject(child);
     }
-    if (!view.selected || view.mode !== 'bench') return;
+    if (view.mode !== 'bench') return;
+    if (!view.installed.includes('chassis')) {
+      const ghost = makeChassisGhost(params);
+      ghost.userData.seatId = 'workbench';
+      this.seats.add(ghost);
+    }
+    if (!view.selected) return;
     const assembly = solveAssembly(build, params);
     for (const target of mountTargets(view.selected)) {
       const cue = makeSeatCue();
@@ -696,6 +702,52 @@ function followHost(
   const hostQ = new THREE.Quaternion(host.rotation[0], host.rotation[1], host.rotation[2], host.rotation[3]);
   local.applyQuaternion(hostQ);
   return [host.position[0] + local.x, host.position[1] + local.y, host.position[2] + local.z];
+}
+
+function makeChassisGhost(params: ParamValues): THREE.Group {
+  const group = new THREE.Group();
+  const length = chassisLength(params);
+  const width = chassisWidth(params);
+  const y = chassisCenterY(params);
+  const hx = length / 2;
+  const hz = width / 2;
+  const outline = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-hx, y, -hz),
+      new THREE.Vector3(hx, y, -hz),
+      new THREE.Vector3(hx, y, hz),
+      new THREE.Vector3(-hx, y, hz),
+    ]),
+    new THREE.LineBasicMaterial({
+      color: PALETTE.brass,
+      transparent: true,
+      opacity: 0.35,
+    }),
+  );
+  const dashMat = new THREE.LineDashedMaterial({
+    color: PALETTE.brass,
+    dashSize: 2.2,
+    gapSize: 1.4,
+    transparent: true,
+    opacity: 0.42,
+  });
+  const axisX = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-hx - 8, y, 0), new THREE.Vector3(hx + 8, y, 0)]),
+    dashMat,
+  );
+  const axisZ = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, y, -hz - 8), new THREE.Vector3(0, y, hz + 8)]),
+    dashMat.clone(),
+  );
+  axisX.computeLineDistances();
+  axisZ.computeLineDistances();
+  const hit = new THREE.Mesh(
+    new THREE.BoxGeometry(length, 6, width),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  );
+  hit.position.y = y;
+  group.add(outline, axisX, axisZ, hit);
+  return group;
 }
 
 function makeSeatCue(): THREE.Group {

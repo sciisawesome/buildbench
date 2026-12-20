@@ -109,7 +109,7 @@ try {
   const stepNum = await page.evaluate(() => document.querySelector('#manual-step-num')?.textContent ?? '');
   if (!/01\s*\/\s*06/.test(stepNum)) throw new Error(`manual step numeral missing: ${stepNum}`);
   const isoBox = await page.evaluate(() => document.querySelector('#manual-sheet .iso-frame')?.getAttribute('viewBox'));
-  if (isoBox !== '0 0 336 220') throw new Error(`manual isometric frame is ${isoBox}`);
+  if (isoBox !== '0 0 300 210') throw new Error(`manual isometric frame is ${isoBox}`);
   const manualText = await page.evaluate(() => document.querySelector('#manual-sheet')?.textContent ?? '');
   if (/drive unit|drive tower|spur gear pair/i.test(manualText)) throw new Error('manual still mentions the drive tower');
   await page.evaluate(() => window.__KIT__.openManual(false));

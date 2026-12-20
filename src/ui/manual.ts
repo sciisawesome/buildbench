@@ -1,6 +1,9 @@
 const SUMI = '#171717';
 const RUSSET = '#B0723C';
 const PAPER = '#FCFBF7';
+const BIRCH = '#EFE8D8';
+const METAL = '#D8DCE0';
+const TIRE = '#2C2B29';
 
 export interface ManualStep {
   n: number;
@@ -118,37 +121,63 @@ export function manualStepFromInstalled(installed: readonly string[]): number {
 
 type Pt = { x: number; y: number };
 
-function iso(x: number, y: number, z: number): Pt {
+const FRAMES: Record<number, { ox: number; oy: number; scale: number }> = {
+  1: { ox: 150, oy: 122, scale: 1.78 },
+  2: { ox: 172, oy: 118, scale: 1.42 },
+  3: { ox: 128, oy: 124, scale: 1.5 },
+  4: { ox: 122, oy: 120, scale: 1.44 },
+  5: { ox: 126, oy: 122, scale: 1.5 },
+  6: { ox: 124, oy: 126, scale: 1.46 },
+};
+
+function iso(step: number, x: number, y: number, z: number): Pt {
+  const frame = FRAMES[step] ?? FRAMES[1]!;
   const c = Math.cos(Math.PI / 6);
   const s = Math.sin(Math.PI / 6);
-  return { x: 168 + (x - z) * c * 1.15, y: 128 - y * 1.15 + (x + z) * s * 1.15 };
+  return {
+    x: frame.ox + (x - z) * c * frame.scale,
+    y: frame.oy - y * frame.scale + (x + z) * s * frame.scale,
+  };
 }
 
-function poly(points: Pt[], stroke: string, width: number): string {
+function poly(points: Pt[], stroke: string, width: number, fill = 'none'): string {
   const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') + ' Z';
-  return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" />`;
+  return `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" />`;
 }
 
 function line(a: Pt, b: Pt, stroke: string, width: number, dash = ''): string {
   return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${stroke}" stroke-width="${width}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
 }
 
-function ring(cx: number, cy: number, cz: number, r: number, stroke: string, width: number): string {
+function ring(step: number, cx: number, cy: number, cz: number, r: number, stroke: string, width: number, fill = 'none'): string {
   const pts: Pt[] = [];
-  for (let i = 0; i <= 20; i += 1) {
-    const t = (i / 20) * Math.PI * 2;
-    pts.push(iso(cx, cy + Math.sin(t) * r, cz + Math.cos(t) * r));
+  for (let i = 0; i <= 22; i += 1) {
+    const t = (i / 22) * Math.PI * 2;
+    pts.push(iso(step, cx, cy + Math.sin(t) * r, cz + Math.cos(t) * r));
   }
-  return poly(pts, stroke, width);
+  return poly(pts, stroke, width, fill);
 }
 
-function wheel(x: number, z: number, stroke: string, width: number): string {
+function wheel(step: number, x: number, z: number, stroke: string, width: number, fill: string): string {
   const outer: Pt[] = [];
-  for (let i = 0; i <= 24; i += 1) {
-    const t = (i / 24) * Math.PI * 2;
-    outer.push(iso(x, 16 + Math.sin(t) * 16, z + Math.cos(t) * 16));
+  for (let i = 0; i <= 26; i += 1) {
+    const t = (i / 26) * Math.PI * 2;
+    outer.push(iso(step, x, 16 + Math.sin(t) * 16, z + Math.cos(t) * 16));
   }
-  return `${poly(outer, stroke, width)}${ring(x, 16, z, 4.2, stroke, 0.9)}`;
+  return `${poly(outer, stroke, width, fill)}${ring(step, x, 16, z, 4.4, stroke, 0.9, '#DFD9CE')}`;
+}
+
+function arrow(step: number, from: [number, number, number], to: [number, number, number]): string {
+  const a = iso(step, from[0], from[1], from[2]);
+  const b = iso(step, to[0], to[1], to[2]);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const left = { x: b.x - ux * 7 - uy * 3.4, y: b.y - uy * 7 + ux * 3.4 };
+  const right = { x: b.x - ux * 7 + uy * 3.4, y: b.y - uy * 7 - ux * 3.4 };
+  return `${line(a, b, RUSSET, 1.5)}${line(b, left, RUSSET, 1.5)}${line(b, right, RUSSET, 1.5)}`;
 }
 
 function drawing(step: number): string {
@@ -156,46 +185,51 @@ function drawing(step: number): string {
   const outer = (n: number) => (step === n ? 1.75 : 1.5);
   const parts: string[] = [];
   if (step >= 1) {
-    const deck = [iso(-52, 8, -20), iso(52, 8, -20), iso(52, 8, 20), iso(-52, 8, 20)];
-    const top = [iso(-52, 12, -20), iso(52, 12, -20), iso(52, 12, 20), iso(-52, 12, 20)];
-    parts.push(poly(deck, ink(1), outer(1)));
-    parts.push(poly(top, ink(1), 0.9));
-    parts.push(ring(-40, 16, -16, 5.2, ink(1), 0.9));
-    parts.push(ring(-40, 16, 16, 5.2, ink(1), 0.9));
+    const deck = [iso(step, -52, 8, -20), iso(step, 52, 8, -20), iso(step, 52, 8, 20), iso(step, -52, 8, 20)];
+    const top = [iso(step, -52, 12, -20), iso(step, 52, 12, -20), iso(step, 52, 12, 20), iso(step, -52, 12, 20)];
+    parts.push(poly(deck, ink(1), outer(1), step === 1 ? RUSSET : BIRCH));
+    parts.push(poly(top, ink(1), 1.5, step === 1 ? '#C27D42' : BIRCH));
+    parts.push(ring(step, -40, 16, -16, 5.2, ink(1), 0.9, METAL));
+    parts.push(ring(step, -40, 16, 16, 5.2, ink(1), 0.9, METAL));
+    if (step === 1) parts.push(arrow(step, [0, 28, 0], [0, 16, 0]));
   }
   if (step >= 2) {
-    const z0 = step === 2 ? -34 : -28;
-    parts.push(line(iso(-40, 16, z0), iso(-40, 16, 28), ink(2), outer(2)));
-    parts.push(wheel(-40, step === 2 ? -36 : -30, ink(2), outer(2)));
-    parts.push(wheel(-40, step === 2 ? 36 : 30, ink(2), outer(2)));
-    if (step === 2) parts.push(line(iso(-40, 16, -48), iso(-40, 16, -36), RUSSET, 1.5, '3 2'));
+    const z0 = step === 2 ? -36 : -28;
+    parts.push(line(iso(step, -40, 16, z0), iso(step, -40, 16, 28), ink(2), outer(2)));
+    parts.push(wheel(step, -40, step === 2 ? -38 : -30, ink(2), outer(2), step === 2 ? RUSSET : TIRE));
+    parts.push(wheel(step, -40, step === 2 ? 38 : 30, ink(2), outer(2), step === 2 ? RUSSET : TIRE));
+    if (step === 2) {
+      parts.push(arrow(step, [-40, 16, -52], [-40, 16, -40]));
+      parts.push(arrow(step, [-40, 16, 52], [-40, 16, 40]));
+    }
   }
   if (step >= 3) {
-    const dy = step === 3 ? 10 : 0;
-    parts.push(line(iso(36, 12 + dy, -16), iso(36, 26 + dy, -16), ink(3), outer(3)));
-    parts.push(line(iso(36, 12 + dy, 16), iso(36, 26 + dy, 16), ink(3), outer(3)));
-    parts.push(poly([iso(32, 14 + dy, -18), iso(40, 14 + dy, -18), iso(40, 20 + dy, -14), iso(32, 20 + dy, -14)], ink(3), outer(3)));
-    parts.push(poly([iso(32, 14 + dy, 14), iso(40, 14 + dy, 14), iso(40, 20 + dy, 18), iso(32, 20 + dy, 18)], ink(3), outer(3)));
-    if (step === 3) parts.push(line(iso(36, 34, -16), iso(36, 24, -16), RUSSET, 1.5, '3 2'));
+    const dy = step === 3 ? 12 : 0;
+    parts.push(line(iso(step, 36, 12 + dy, -16), iso(step, 36, 26 + dy, -16), ink(3), outer(3)));
+    parts.push(line(iso(step, 36, 12 + dy, 16), iso(step, 36, 26 + dy, 16), ink(3), outer(3)));
+    parts.push(poly([iso(step, 32, 14 + dy, -18), iso(step, 40, 14 + dy, -18), iso(step, 40, 20 + dy, -14), iso(step, 32, 20 + dy, -14)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
+    parts.push(poly([iso(step, 32, 14 + dy, 14), iso(step, 40, 14 + dy, 14), iso(step, 40, 20 + dy, 18), iso(step, 32, 20 + dy, 18)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
+    if (step === 3) parts.push(arrow(step, [36, 38, -16], [36, 26, -16]));
   }
   if (step >= 4) {
-    const dz = step === 4 ? 8 : 0;
-    parts.push(wheel(36, -30 - dz, ink(4), outer(4)));
-    parts.push(wheel(36, 30 + dz, ink(4), outer(4)));
-    if (step === 4) parts.push(line(iso(36, 16, -46), iso(36, 16, -34), RUSSET, 1.5, '3 2'));
+    const dz = step === 4 ? 10 : 0;
+    parts.push(wheel(step, 36, -30 - dz, ink(4), outer(4), step === 4 ? RUSSET : TIRE));
+    parts.push(wheel(step, 36, 30 + dz, ink(4), outer(4), step === 4 ? RUSSET : TIRE));
+    if (step === 4) parts.push(arrow(step, [36, 16, -50], [36, 16, -34]));
   }
   if (step >= 5) {
-    const dx = step === 5 ? -10 : 0;
-    parts.push(poly([iso(24 + dx, 15, -12), iso(34 + dx, 15, -12), iso(34 + dx, 15, 12), iso(24 + dx, 15, 12)], ink(5), outer(5)));
-    parts.push(line(iso(29 + dx, 18, -12), iso(40, 18, -16), ink(5), 0.9));
-    parts.push(line(iso(29 + dx, 18, 12), iso(40, 18, 16), ink(5), 0.9));
-    if (step === 5) parts.push(line(iso(8, 16, 0), iso(22, 16, 0), RUSSET, 1.5, '3 2'));
+    const dx = step === 5 ? -12 : 0;
+    parts.push(poly([iso(step, 24 + dx, 15, -12), iso(step, 34 + dx, 15, -12), iso(step, 34 + dx, 15, 12), iso(step, 24 + dx, 15, 12)], ink(5), outer(5), step === 5 ? RUSSET : METAL));
+    parts.push(line(iso(step, 29 + dx, 18, -12), iso(step, 40, 18, -16), ink(5), 1.5));
+    parts.push(line(iso(step, 29 + dx, 18, 12), iso(step, 40, 18, 16), ink(5), 1.5));
+    if (step === 5) parts.push(arrow(step, [6, 16, 0], [22, 16, 0]));
   }
   if (step >= 6) {
-    const dy = step === 6 ? 12 : 0;
-    parts.push(ring(32, 20 + dy, 0, 4.2, ink(6), outer(6)));
-    parts.push(line(iso(32, 20 + dy, 0), iso(32, 32 + dy, 0), ink(6), 0.9));
-    if (step === 6) parts.push(line(iso(32, 46, 0), iso(32, 36, 0), RUSSET, 1.5, '3 2'));
+    const dy = step === 6 ? 14 : 0;
+    parts.push(ring(step, 32, 20 + dy, 0, 4.6, ink(6), outer(6), step === 6 ? RUSSET : METAL));
+    parts.push(line(iso(step, 32, 20 + dy, 0), iso(step, 32, 34 + dy, 0), ink(6), 1.5));
+    parts.push(ring(step, 32, 36 + dy, 0, 5.4, ink(6), outer(6), step === 6 ? RUSSET : METAL));
+    if (step === 6) parts.push(arrow(step, [32, 52, 0], [32, 38, 0]));
   }
-  return `<svg class="iso-frame" viewBox="0 0 336 220" aria-hidden="true" style="background:${PAPER}">${parts.join('')}</svg>`;
+  return `<svg class="iso-frame" viewBox="0 0 300 210" aria-hidden="true" style="background:${PAPER}">${parts.join('')}</svg>`;
 }

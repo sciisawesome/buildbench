@@ -59,11 +59,15 @@ export const wheelSpoked: PartPrimitive = {
     const bore = sink.tube(AXLE_RADIUS + ctx.clearance + 0.2, AXLE_RADIUS + ctx.clearance, width + 0.25, 'z');
     wheelSink.setRole?.('hub');
     const spokes = [];
-    const spokeLen = Math.max(4, r - 7);
+    const innerRim = Math.max(HUB_RADIUS + 1.5, r - 3.2);
+    const spokeOuter = innerRim + 0.5;
+    const spokeInner = Math.max(1.2, HUB_RADIUS - 0.4);
+    const spokeLen = spokeOuter - spokeInner;
+    const spokeMid = (spokeOuter + spokeInner) / 2;
     for (let i = 0; i < SPOKE_COUNT; i += 1) {
       const angle = (i / SPOKE_COUNT) * Math.PI * 2;
-      const cx = Math.cos(angle) * (spokeLen / 2 + 2);
-      const cy = Math.sin(angle) * (spokeLen / 2 + 2);
+      const cx = Math.cos(angle) * spokeMid;
+      const cy = Math.sin(angle) * spokeMid;
       spokes.push(sink.extrudePolygon(rotatedRect(cx, cy, spokeLen, 1.7, angle), 1.8, 'z'));
     }
     wheelSink.setRole?.('wheel');
