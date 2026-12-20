@@ -60,6 +60,7 @@ let rebuiltKey = '';
 let pose: DrivePose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
 let throttle = 0;
 let steerAxis = 0;
+let steerDirect = false;
 let steerAngle = 0;
 let manualOpen = false;
 let manualStep = 0;
@@ -101,6 +102,9 @@ mountChrome(chromeHost, {
   onReadyDrive: () => enterDrive(),
   onSteer: (value) => {
     steerAxis = value;
+  },
+  onSteerDirect: (direct) => {
+    steerDirect = direct;
   },
   onThrottle: (value) => {
     throttle = value;
@@ -253,6 +257,9 @@ function resetBench(): void {
   lastRemoved = null;
   pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
   steerAngle = 0;
+  steerAxis = 0;
+  steerDirect = false;
+  throttle = 0;
   viewport.clearTracks();
   showRemix(false);
   showHint('Select Chassis below to lay the deck');
@@ -284,6 +291,7 @@ function resetTune(): void {
 function enterDrive(): void {
   mode = 'drive';
   driving = true;
+  steerDirect = false;
   selected = null;
   inspected = null;
   dragging = null;
@@ -307,6 +315,7 @@ function enterTune(): void {
   inspected = null;
   throttle = 0;
   steerAxis = 0;
+  steerDirect = false;
   state = clampState({ ...state, s: { ...state.s, steerInput: state.p.maxSteer } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
@@ -324,6 +333,7 @@ function enterBench(): void {
   inspected = null;
   throttle = 0;
   steerAxis = 0;
+  steerDirect = false;
   state = clampState({ ...state, s: { ...state.s, steerInput: 0 } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
@@ -343,7 +353,12 @@ function driveLoop(now: number): void {
   const keyReverse = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
   const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
   const drivePush = braking ? 0 : (Math.max(0, throttle) || (keyPush - keyReverse)) * (state.p.pushImpulse ?? 1);
-  steerAngle = stepSteerAngle(steerAngle, steerAxis || keySteer, state.p.maxSteer, dt);
+  if (steerDirect && !keySteer) {
+    steerAngle = Math.max(-state.p.maxSteer, Math.min(state.p.maxSteer, steerAxis * state.p.maxSteer));
+  } else {
+    if (keySteer) steerDirect = false;
+    steerAngle = stepSteerAngle(steerAngle, keySteer || steerAxis, state.p.maxSteer, dt);
+  }
   state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
   const params = designParams(state);
   const assembly = solveAssembly(car01, params);
@@ -476,9 +491,10 @@ function paint(): void {
     enterDrive,
     enterBench,
     enterTune,
-    setDriveInput: (nextThrottle: number, nextSteer: number) => {
+      setDriveInput: (nextThrottle: number, nextSteer: number) => {
       throttle = nextThrottle;
       steerAxis = nextSteer;
+      steerDirect = false;
     },
     openManual: (open: boolean) => setManual(open),
     getHint: () => hint,
