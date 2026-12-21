@@ -1047,10 +1047,39 @@ body[data-mode="drive"] .mount-hint {
     right: 12px;
     bottom: 12px;
     width: auto;
-    max-height: 46dvh;
+    max-height: 62dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  .manual-sheet h2,
+  .tune-sheet h2 {
+    margin: 4px 0 6px;
+    font-size: 18px;
+  }
+
+  .diagram-band {
+    height: 76px;
+  }
+
+  .iso-frame {
+    height: 70px;
+  }
+
+  .manual-cue {
+    margin-top: 6px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .manual-complete,
+  .studio-bridge {
+    margin-top: 6px;
+  }
+
+  .parts-needed {
+    margin-bottom: 6px;
   }
 
   .tune-foot,

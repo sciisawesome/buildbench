@@ -90,8 +90,8 @@ export class Viewport {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMapping = THREE.LinearToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     host.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1800);
@@ -109,11 +109,13 @@ export class Viewport {
     this.controls.addEventListener('start', () => this.cancelCameraEase());
 
     this.scene.background = new THREE.Color(PALETTE.tableMid);
-    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 460, 980);
+    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 920, 1800);
 
-    const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 1.05);
+    const ambient = new THREE.AmbientLight(PALETTE.skyFill, 0.72);
+    this.scene.add(ambient);
+    const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 1.28);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.72);
+    const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.18);
     key.position.set(-120, 180, 100);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -132,7 +134,9 @@ export class Viewport {
       new THREE.MeshStandardMaterial({
         map: makeTableTexture(),
         color: 0xffffff,
-        roughness: 0.94,
+        emissive: new THREE.Color(PALETTE.tableMid),
+        emissiveIntensity: 0.42,
+        roughness: 0.96,
         metalness: 0,
       }),
     );
@@ -400,12 +404,60 @@ export class Viewport {
     else if (this.follow) this.alignDriveCamera(x, z, yaw);
   }
 
+  private driveCameraHeight(): number {
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 800;
+    const aspect = w / Math.max(1, h);
+    if (aspect >= 1) return 430;
+    return 430 / Math.max(aspect, 0.42);
+  }
+
   private alignDriveCamera(x: number, z: number, yaw: number): void {
     const heading = headingFromYaw(yaw);
+    const height = this.driveCameraHeight();
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 800;
+    const portrait = w / Math.max(1, h) < 1;
+    const courseOn = this.course.visible && portrait;
+    const lookX = courseOn ? x * 0.28 : x;
+    const lookZ = courseOn ? z * 0.28 : z;
     this.camera.up.set(heading.x, 0, heading.z);
-    this.controls.target.set(x, 8, z);
-    this.camera.position.set(x - heading.x * 22, 430, z - heading.z * 22);
-    this.camera.lookAt(x, 8, z);
+    this.controls.target.set(lookX, 8, lookZ);
+    this.camera.position.set(lookX - heading.x * 22, height, lookZ - heading.z * 22);
+    this.camera.lookAt(lookX, 8, lookZ);
+  }
+
+  courseScreenLayout(): {
+    cones: Array<{ x: number; y: number }>;
+    chalk: { left: number; right: number; top: number; bottom: number };
+  } {
+    const cones = this.course.cones.children.map((cone) => this.worldToScreen(cone.position.x, 8, cone.position.z));
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i <= 48; i += 1) {
+      const t = (i / 48) * Math.PI * 2;
+      const a = 168;
+      const s = Math.sin(t);
+      const c = Math.cos(t);
+      const d = 1 + s * s;
+      const point = this.worldToScreen((a * c) / d, 0.35, (a * s * c) / d);
+      left = Math.min(left, point.x);
+      right = Math.max(right, point.x);
+      top = Math.min(top, point.y);
+      bottom = Math.max(bottom, point.y);
+    }
+    return { cones, chalk: { left, right, top, bottom } };
+  }
+
+  private worldToScreen(x: number, y: number, z: number): { x: number; y: number } {
+    const projected = new THREE.Vector3(x, y, z).project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + ((projected.x + 1) / 2) * rect.width,
+      y: rect.top + ((-projected.y + 1) / 2) * rect.height,
+    };
   }
 
   getNoseForward(): { x: number; z: number } {
@@ -575,7 +627,9 @@ export class Viewport {
     this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
-    if ((w !== this.framedWidth || h !== this.framedHeight) && this.mode !== 'drive' && !this.follow) {
+    if ((this.mode === 'drive' || this.follow) && !this.crashCam) {
+      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y);
+    } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'drive') {
       this.applyModeCamera(this.mode, false);
     }
   }
@@ -693,8 +747,12 @@ export class Viewport {
   private applyModeCamera(mode: LabMode, animate: boolean, ms = 500): void {
     this.camera.up.set(0, 1, 0);
     if (mode === 'drive') {
+      const w = this.host.clientWidth || 800;
+      const h = this.host.clientHeight || 800;
+      this.camera.fov = this.framedFov(w, h);
+      this.camera.updateProjectionMatrix();
       this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, 0);
-      this.controls.maxDistance = 560;
+      this.controls.maxDistance = 980;
       this.animatingCam = false;
       return;
     }

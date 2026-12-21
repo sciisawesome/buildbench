@@ -117,7 +117,13 @@ async function sampleDaylight(page) {
 
 function isDaylight(sample) {
   if (!sample) return false;
-  return sample.every((px) => px.r > 220 && px.g > 220 && px.b > 220 && Math.abs(px.r - px.b) < 18 && px.r + 4 >= px.g);
+  return sample.every(
+    (px) => px.r >= 235 && px.g >= 235 && px.b >= 235 && Math.abs(px.r - px.b) < 12 && Math.abs(px.r - px.g) < 12,
+  );
+}
+
+function inBand(value, min, max) {
+  return value >= min && value <= max;
 }
 
 async function waitReport(page) {
@@ -304,7 +310,18 @@ try {
   await assertClean(desktop, 'desktop drive');
 
   await desktop.click('#safety-test');
+  await desktop.waitForTimeout(200);
+  const desktopCrashChrome = await desktop.evaluate(() => ({
+    consoleHidden: document.querySelector('#drive-console')?.hidden ?? false,
+    statusHidden: document.querySelector('#drive-status')?.hidden ?? false,
+    crash: window.__KIT__.crashActive(),
+  }));
+  if (!desktopCrashChrome.crash || !desktopCrashChrome.consoleHidden || !desktopCrashChrome.statusHidden) {
+    throw new Error(`desktop Safety Test did not hide Drive console ${JSON.stringify(desktopCrashChrome)}`);
+  }
   await waitReport(desktop);
+  const desktopReportChrome = await desktop.evaluate(() => document.querySelector('#drive-console')?.hidden ?? false);
+  if (!desktopReportChrome) throw new Error('desktop Tuber Survival Report left Drive console visible');
   await assertReport(desktop, 'desktop');
   await desktop.screenshot({ path: join(SHOT_DIR, 'qa-buildbench-pr6-crash-desktop.png'), type: 'png' });
   await desktop.click('#crash-again');
@@ -318,10 +335,12 @@ try {
     reportHidden: document.querySelector('#crash-report')?.hidden ?? false,
     mode: window.__KIT__.getMode(),
   }));
-  if (restored.crash || restored.leftovers || !restored.visible || !restored.reportHidden || restored.mode !== 'drive') {
-    throw new Error(`desktop crash reset ${JSON.stringify(restored)}`);
+  const restoredConsole = await desktop.evaluate(() => document.querySelector('#drive-console')?.hidden ?? true);
+  if (restored.crash || restored.leftovers || !restored.visible || !restored.reportHidden || restored.mode !== 'drive' || restoredConsole) {
+    throw new Error(`desktop crash reset ${JSON.stringify({ ...restored, restoredConsole })}`);
   }
   results.push('desktop Safety Test report and clean reset');
+  results.push('Drive console hides during Safety Test and returns after Esc');
 
   await desktop.evaluate(() => {
     window.__KIT__.enterDrive();
@@ -427,16 +446,72 @@ try {
   await mobile.waitForTimeout(300);
   const mobileDaylight = await sampleDaylight(mobile);
   if (!isDaylight(mobileDaylight)) throw new Error(`mobile background not daylight ${JSON.stringify(mobileDaylight)}`);
+  await mobile.click('#manual-toggle');
+  for (let i = 0; i < 5; i += 1) await mobile.click('#manual-next');
+  const manualFit = await mobile.evaluate(() => {
+    const sheet = document.querySelector('#manual-sheet')?.getBoundingClientRect();
+    const cue = document.querySelector('#manual-cue')?.getBoundingClientRect();
+    const link = document.querySelector('#studio-bridge a')?.getBoundingClientRect();
+    const foot = document.querySelector('.manual-foot')?.getBoundingClientRect();
+    const cueText = document.querySelector('#manual-cue')?.textContent ?? '';
+    return { sheet, cue, link, foot, cueText, step: document.querySelector('#manual-step-num')?.textContent ?? '' };
+  });
+  if (manualFit.step !== 'Step 6 of 6') throw new Error(`mobile manual step ${manualFit.step}`);
+  if (!manualFit.cueText.includes('Lower the pinion until its teeth meet the rack')) {
+    throw new Error(`mobile manual cue ${manualFit.cueText}`);
+  }
+  if (!manualFit.sheet || !manualFit.cue || !manualFit.link || !manualFit.foot) {
+    throw new Error(`mobile manual boxes missing ${JSON.stringify(manualFit)}`);
+  }
+  if (manualFit.cue.top < manualFit.sheet.top || manualFit.cue.bottom > manualFit.foot.top + 1) {
+    throw new Error(`mobile manual cue clipped ${JSON.stringify(manualFit)}`);
+  }
+  if (
+    manualFit.link.top < manualFit.sheet.top ||
+    manualFit.link.bottom > manualFit.foot.top + 1 ||
+    manualFit.link.left < manualFit.sheet.left ||
+    manualFit.link.right > manualFit.sheet.right
+  ) {
+    throw new Error(`mobile studio link clipped ${JSON.stringify(manualFit)}`);
+  }
+  await mobile.screenshot({ path: join(SHOT_DIR, 'qa-buildbench-pr6-manual-step6-mobile.png'), type: 'png' });
+  await mobile.click('#manual-toggle');
+  results.push('mobile Manual Step 6/6 shows full cue and See the studio →');
+
   await mobile.evaluate(() => window.__KIT__.autoAssemble());
   await mobile.click('#mode-drive');
-  await mobile.waitForTimeout(300);
+  await mobile.waitForTimeout(400);
   const mobileDrive = await mobile.evaluate(() => ({
     courseHidden: document.querySelector('#course-toggle')?.hidden ?? true,
     safetyHidden: document.querySelector('#safety-test')?.hidden ?? true,
+    layout: window.__KIT__.courseScreenLayout(),
+    headerBottom: document.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0,
+    hudTop: document.querySelector('#drive-hud')?.getBoundingClientRect().top ?? window.innerHeight,
   }));
   if (mobileDrive.courseHidden || mobileDrive.safetyHidden) throw new Error(`mobile drive chrome ${JSON.stringify(mobileDrive)}`);
+  const top = mobileDrive.headerBottom + 4;
+  const bottom = mobileDrive.hudTop - 4;
+  for (const [i, cone] of mobileDrive.layout.cones.entries()) {
+    if (!inBand(cone.x, 8, 382) || !inBand(cone.y, top, bottom)) {
+      throw new Error(`mobile cone ${i} off-screen ${JSON.stringify({ cone, top, bottom })}`);
+    }
+  }
+  const chalk = mobileDrive.layout.chalk;
+  if (!inBand(chalk.left, 4, 386) || !inBand(chalk.right, 4, 386) || !inBand(chalk.top, top, bottom) || !inBand(chalk.bottom, top, bottom)) {
+    throw new Error(`mobile figure-8 off-screen ${JSON.stringify({ chalk, top, bottom })}`);
+  }
+  await mobile.screenshot({ path: join(SHOT_DIR, 'qa-buildbench-pr6-drive-course-mobile.png'), type: 'png' });
+  results.push('mobile Drive course cones and figure-8 are on-screen');
   await assertClean(mobile, 'mobile drive');
   await mobile.click('#safety-test');
+  await mobile.waitForTimeout(200);
+  const mobileCrashChrome = await mobile.evaluate(() => ({
+    consoleHidden: document.querySelector('#drive-console')?.hidden ?? false,
+    statusHidden: document.querySelector('#drive-status')?.hidden ?? false,
+  }));
+  if (!mobileCrashChrome.consoleHidden || !mobileCrashChrome.statusHidden) {
+    throw new Error(`mobile Safety Test did not hide Drive console ${JSON.stringify(mobileCrashChrome)}`);
+  }
   await waitReport(mobile);
   await assertReport(mobile, 'mobile');
   const reportBox = await mobile.locator('#crash-report').boundingBox();
@@ -451,8 +526,9 @@ try {
     leftovers: window.__KIT__.crashLeftovers(),
     visible: window.__KIT__.courseVisible(),
   }));
-  if (mobileRestored.crash || mobileRestored.leftovers || !mobileRestored.visible) {
-    throw new Error(`mobile crash reset ${JSON.stringify(mobileRestored)}`);
+  const mobileConsoleBack = await mobile.evaluate(() => document.querySelector('#drive-console')?.hidden ?? true);
+  if (mobileRestored.crash || mobileRestored.leftovers || !mobileRestored.visible || mobileConsoleBack) {
+    throw new Error(`mobile crash reset ${JSON.stringify({ ...mobileRestored, mobileConsoleBack })}`);
   }
   await assertClean(mobile, 'mobile crash reset');
   results.push('mobile Safety Test report and clean reset');

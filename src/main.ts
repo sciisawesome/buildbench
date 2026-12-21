@@ -695,6 +695,7 @@ function paint(): void {
     getCameraPosition: () => viewport.getCameraPosition(),
     isManualOpen: () => manualOpen,
     courseVisible: () => viewport.courseVisible(),
+    courseScreenLayout: () => viewport.courseScreenLayout(),
     crashActive: () => crashActive,
     crashReport: () => crashReport,
     crashLeftovers: () => viewport.crashLeftovers(),
@@ -847,6 +848,10 @@ window.addEventListener('keydown', (event) => {
     endCrashTest();
     return;
   }
+  if (crashActive && (key === ' ' || key.startsWith('arrow') || key === 'w' || key === 'a' || key === 's' || key === 'd')) {
+    event.preventDefault();
+    return;
+  }
   if (mode === 'drive' && (key === ' ' || key.startsWith('arrow') || key === 'r')) {
     event.preventDefault();
     if (key === 'r' && !crashActive) {
@@ -931,6 +936,10 @@ declare global {
       isManualOpen: () => boolean;
       previewSteer: (deg: number) => void;
       courseVisible: () => boolean;
+      courseScreenLayout: () => {
+        cones: Array<{ x: number; y: number }>;
+        chalk: { left: number; right: number; top: number; bottom: number };
+      };
       crashActive: () => boolean;
       crashReport: () => boolean;
       crashLeftovers: () => number;

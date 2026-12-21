@@ -320,7 +320,7 @@ export function syncChrome(
   const driveStatus = root.querySelector<HTMLElement>('#drive-status');
   const driveHints = root.querySelector<HTMLElement>('.drive-hints');
   const driveConsole = root.querySelector<HTMLElement>('#drive-console');
-  const hideDriveChrome = mode === 'drive' && !driveReady;
+  const hideDriveChrome = (mode === 'drive' && !driveReady) || Boolean(extras.crashActive);
   if (driveStatus) driveStatus.hidden = hideDriveChrome;
   if (driveConsole) driveConsole.hidden = hideDriveChrome;
   const touchDrive = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 760;
@@ -397,7 +397,7 @@ export function syncChrome(
   if (hints) {
     hints.textContent = 'Drag wheel & press pedals — or use W A S D · Space to brake';
   }
-  if (mode !== 'drive' || !driveReady) resetDriveConsole(root);
+  if (mode !== 'drive' || !driveReady || extras.crashActive) resetDriveConsole(root);
   else syncDriveConsole(root, drive, readDriveKeys());
   const place = root.querySelector<HTMLElement>('#place-fallback');
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
