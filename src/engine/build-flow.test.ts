@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { CAR_LESSON } from '../../registry/builds/car-01/lesson';
 import {
   ALL_INSTANCE_IDS,
   allInstalled,
   canPlace,
   installedFromStep,
   nextOpenPart,
+  stepCaption,
   stepFromInstalled,
+  subsystemCompletedBy,
   tryPlace,
 } from './build-flow';
 
@@ -63,5 +66,29 @@ describe('interactive build flow', () => {
       const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
       assert.equal(/manual-toggle|manual-sheet|Studio Manual|openManual/.test(text), false, file);
     }
+  });
+
+  it('gives every one of the 20 steps a non-empty one-sentence caption', () => {
+    assert.equal(CAR_LESSON.length, 20);
+    for (const step of CAR_LESSON) {
+      assert.ok(step.caption.trim().length > 12, `step ${step.n} caption`);
+      assert.equal((step.caption.match(/[.!?]/g) ?? []).length, 1, `step ${step.n} sentence count`);
+      assert.equal(/honest/i.test(step.caption), false, `step ${step.n} filler`);
+    }
+    assert.equal(stepCaption([]), CAR_LESSON[0]?.caption);
+    assert.equal(stepCaption(['chassis']), CAR_LESSON[1]?.caption);
+  });
+
+  it('names the subsystem animation when rack, linkage, column, or wheels finish', () => {
+    assert.equal(subsystemCompletedBy('steer-pinion', ['chassis', 'rack', 'steer-pinion']), 'rack-pinion');
+    assert.equal(
+      subsystemCompletedBy('knuckle-r', ['link-l', 'link-r', 'knuckle-l', 'knuckle-r']),
+      'steering-linkage',
+    );
+    assert.equal(subsystemCompletedBy('steer-wheel', ['column', 'steer-wheel']), 'steering-column');
+    assert.equal(
+      subsystemCompletedBy('wheel-rr', ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']),
+      'wheels',
+    );
   });
 });

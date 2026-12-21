@@ -170,6 +170,7 @@ export interface AssemblyStep {
   instruction: string;
   tryThis?: string;
   takeaway: string;
+  caption: string;
 }
 
 export interface AssemblyBuild {
