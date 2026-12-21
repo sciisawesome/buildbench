@@ -409,22 +409,20 @@ export class Viewport {
     const h = this.host.clientHeight || 800;
     const aspect = w / Math.max(1, h);
     if (aspect >= 1) return 430;
-    return 430 / Math.max(aspect, 0.42);
+    return Math.max(1080, 430 / Math.max(aspect, 0.42));
   }
 
   private alignDriveCamera(x: number, z: number, yaw: number): void {
     const heading = headingFromYaw(yaw);
     const height = this.driveCameraHeight();
-    const w = this.host.clientWidth || 800;
-    const h = this.host.clientHeight || 800;
-    const portrait = w / Math.max(1, h) < 1;
-    const courseOn = this.course.visible && portrait;
-    const lookX = courseOn ? x * 0.28 : x;
-    const lookZ = courseOn ? z * 0.28 : z;
     this.camera.up.set(heading.x, 0, heading.z);
-    this.controls.target.set(lookX, 8, lookZ);
-    this.camera.position.set(lookX - heading.x * 22, height, lookZ - heading.z * 22);
-    this.camera.lookAt(lookX, 8, lookZ);
+    this.controls.target.set(x, 8, z);
+    this.camera.position.set(x - heading.x * 22, height, z - heading.z * 22);
+    this.camera.lookAt(x, 8, z);
+  }
+
+  carScreenPoint(): { x: number; y: number } {
+    return this.worldToScreen(this.carRoot.position.x, 12, this.carRoot.position.z);
   }
 
   courseScreenLayout(): {

@@ -502,6 +502,32 @@ try {
   }
   await mobile.screenshot({ path: join(SHOT_DIR, 'qa-buildbench-pr6-drive-course-mobile.png'), type: 'png' });
   results.push('mobile Drive course cones and figure-8 are on-screen');
+
+  async function assertCarSafe(label) {
+    const snap = await mobile.evaluate(() => ({
+      car: window.__KIT__.carScreenPoint(),
+      pose: window.__KIT__.getPose(),
+      headerBottom: document.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0,
+      consoleTop: document.querySelector('#drive-console')?.getBoundingClientRect().top ?? window.innerHeight,
+    }));
+    const safeTop = snap.headerBottom + 16;
+    const safeBottom = snap.consoleTop - 16;
+    if (!inBand(snap.car.x, 28, 362) || !inBand(snap.car.y, safeTop, safeBottom)) {
+      throw new Error(`${label} car left safe band ${JSON.stringify({ ...snap, safeTop, safeBottom })}`);
+    }
+  }
+
+  await mobile.keyboard.down('w');
+  await mobile.keyboard.down('a');
+  await mobile.waitForTimeout(2500);
+  await assertCarSafe('mobile drive after 2.5s gas+left');
+  await mobile.waitForTimeout(1200);
+  await assertCarSafe('mobile drive after continued gas+left');
+  await mobile.keyboard.up('a');
+  await mobile.keyboard.up('w');
+  await mobile.waitForTimeout(200);
+  results.push('mobile portrait Drive keeps the car on-screen while following 1:1');
+
   await assertClean(mobile, 'mobile drive');
   await mobile.click('#safety-test');
   await mobile.waitForTimeout(200);
@@ -520,7 +546,8 @@ try {
   }
   await mobile.screenshot({ path: join(SHOT_DIR, 'qa-buildbench-pr6-crash-mobile.png'), type: 'png' });
   await mobile.click('#crash-back');
-  await mobile.waitForTimeout(200);
+  await mobile.waitForTimeout(250);
+  await assertCarSafe('mobile Back to Drive');
   const mobileRestored = await mobile.evaluate(() => ({
     crash: window.__KIT__.crashActive(),
     leftovers: window.__KIT__.crashLeftovers(),

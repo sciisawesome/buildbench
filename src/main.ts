@@ -696,6 +696,7 @@ function paint(): void {
     isManualOpen: () => manualOpen,
     courseVisible: () => viewport.courseVisible(),
     courseScreenLayout: () => viewport.courseScreenLayout(),
+    carScreenPoint: () => viewport.carScreenPoint(),
     crashActive: () => crashActive,
     crashReport: () => crashReport,
     crashLeftovers: () => viewport.crashLeftovers(),
@@ -940,6 +941,7 @@ declare global {
         cones: Array<{ x: number; y: number }>;
         chalk: { left: number; right: number; top: number; bottom: number };
       };
+      carScreenPoint: () => { x: number; y: number };
       crashActive: () => boolean;
       crashReport: () => boolean;
       crashLeftovers: () => number;
