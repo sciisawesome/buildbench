@@ -10,6 +10,7 @@ import { seatSlideOffset } from '../engine/bench';
 import { isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
 import { headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
+import { figureEightPoint } from '../engine/course';
 import { PALETTE } from './palette';
 import { CourseScene } from './course-scene';
 
@@ -95,7 +96,7 @@ export class Viewport {
     this.renderer.toneMappingExposure = 1.12;
     host.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1800);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 4800);
     this.camera.position.copy(this.targetCam);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -110,7 +111,7 @@ export class Viewport {
     this.controls.addEventListener('start', () => this.cancelCameraEase());
 
     this.scene.background = new THREE.Color(PALETTE.tableMid);
-    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 920, 1800);
+    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 2800, 4600);
 
     const ambient = new THREE.AmbientLight(PALETTE.skyFill, 0.72);
     this.scene.add(ambient);
@@ -121,11 +122,11 @@ export class Viewport {
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.near = 10;
-    key.shadow.camera.far = 520;
-    key.shadow.camera.left = -220;
-    key.shadow.camera.right = 220;
-    key.shadow.camera.top = 220;
-    key.shadow.camera.bottom = -220;
+    key.shadow.camera.far = 900;
+    key.shadow.camera.left = -520;
+    key.shadow.camera.right = 520;
+    key.shadow.camera.top = 520;
+    key.shadow.camera.bottom = -520;
     key.shadow.radius = 4.5;
     key.shadow.bias = -0.0004;
     this.scene.add(key);
@@ -422,8 +423,8 @@ export class Viewport {
     const w = this.host.clientWidth || 800;
     const h = this.host.clientHeight || 800;
     const aspect = w / Math.max(1, h);
-    if (aspect >= 1) return 1000;
-    return 1080;
+    if (aspect >= 1) return 2460;
+    return 2680;
   }
 
   private alignDriveCamera(x: number, z: number): void {
@@ -447,13 +448,9 @@ export class Viewport {
     let right = Number.NEGATIVE_INFINITY;
     let top = Number.POSITIVE_INFINITY;
     let bottom = Number.NEGATIVE_INFINITY;
-    for (let i = 0; i <= 48; i += 1) {
-      const t = (i / 48) * Math.PI * 2;
-      const a = 168;
-      const s = Math.sin(t);
-      const c = Math.cos(t);
-      const d = 1 + s * s;
-      const point = this.worldToScreen((a * c) / d, 0.35, (a * s * c) / d);
+    for (let i = 0; i <= 96; i += 1) {
+      const sample = figureEightPoint(i / 96);
+      const point = this.worldToScreen(sample.x, 0.35, sample.z);
       left = Math.min(left, point.x);
       right = Math.max(right, point.x);
       top = Math.min(top, point.y);

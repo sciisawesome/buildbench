@@ -212,8 +212,8 @@ export class CourseScene {
 
   private buildChalk(): void {
     const points: THREE.Vector3[] = [];
-    for (let i = 0; i <= 180; i += 1) {
-      const p = figureEightPoint((i / 180) * Math.PI * 2);
+    for (let i = 0; i <= 360; i += 1) {
+      const p = figureEightPoint(i / 360);
       points.push(new THREE.Vector3(p.x, 0.35, p.z));
     }
     const geometry = new THREE.BufferGeometry().setFromPoints(points);
@@ -224,7 +224,7 @@ export class CourseScene {
         dashSize: 8,
         gapSize: 10,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.38,
         linewidth: 1.5,
       }),
     );
