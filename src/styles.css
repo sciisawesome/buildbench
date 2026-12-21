@@ -15,8 +15,9 @@
   --brass: #e4b248;
   --brass-deep: #6e4924;
   --hairline: rgba(17, 19, 21, 0.09);
-  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 *,
@@ -36,6 +37,7 @@ body {
   background: var(--table-mid);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-weight: 400;
   font-size: 15px;
   line-height: 1.5;
 }
@@ -49,6 +51,11 @@ canvas {
 button,
 input {
   font: inherit;
+}
+
+button,
+button * {
+  text-decoration: none;
 }
 
 button,
@@ -205,7 +212,8 @@ a,
   margin: 0;
   font-family: var(--font-serif);
   font-size: 26px;
-  font-weight: 400;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   line-height: 1.12;
   color: var(--ink);
 }
@@ -237,10 +245,12 @@ a,
 }
 
 .mode-tabs button {
-  font-family: var(--font-serif);
-  font-size: 17px;
-  border-bottom: 1.5px solid transparent;
-  padding-bottom: 6px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 44px;
+  border-bottom: 2px solid transparent;
+  padding: 8px 0 6px;
 }
 
 .mode-tabs button[aria-pressed="true"] {
@@ -353,10 +363,10 @@ a,
 }
 
 .ready-cta {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 18px;
+  font-weight: 500;
   color: var(--ink);
-  border-bottom: 1.5px solid var(--ink);
 }
 
 .ready-cta span {
@@ -426,12 +436,14 @@ a,
 
 .sheet-kicker em,
 .manual-step-num {
-  font-family: var(--font-serif);
-  font-style: italic;
+  font-family: var(--font-mono);
+  font-style: normal;
   font-size: 13px;
+  font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .manual-sheet h2,
@@ -439,7 +451,8 @@ a,
   margin: 8px 0 12px;
   font-family: var(--font-serif);
   font-size: 23px;
-  font-weight: 400;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
@@ -526,7 +539,8 @@ a,
   margin: 0 0 12px;
   font-family: var(--font-serif);
   font-size: 20px;
-  font-weight: 400;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: #111315;
 }
 
@@ -558,13 +572,16 @@ a,
 }
 
 .crash-actions button {
-  border: 0;
-  background: transparent;
+  border: 1px solid rgba(17, 19, 21, 0.18);
+  background: #ffffff;
   color: #111315;
   cursor: pointer;
-  padding: 0;
+  padding: 0 14px;
   font-size: 12px;
-  text-decoration: underline;
+  font-weight: 500;
+  border-radius: 6px;
+  min-height: 44px;
+  text-decoration: none;
 }
 
 .manual-foot,
@@ -579,8 +596,9 @@ a,
 
 .manual-foot button,
 .tune-foot button {
-  font-family: var(--font-serif);
-  font-size: 15px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 #manual-next,
@@ -607,15 +625,17 @@ a,
 }
 
 .hairline-slider span {
-  font-family: var(--font-serif);
-  font-size: 15px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
   color: var(--ink);
 }
 
 .hairline-slider strong {
+  font-family: var(--font-mono);
   font-size: 12.5px;
-  font-weight: 400;
-  color: var(--ink-soft);
+  font-weight: 500;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -846,7 +866,9 @@ a,
 
 #drive-status {
   margin: 0;
+  font-family: var(--font-mono);
   font-size: 12px;
+  font-weight: 500;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
   order: 2;
@@ -883,12 +905,15 @@ a,
 }
 
 .spec-chip button {
-  border: 0;
-  border-bottom: 1px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
+  border: 1px solid rgba(17, 19, 21, 0.18);
+  background: #ffffff;
+  color: #111315;
   cursor: pointer;
-  padding: 0;
+  padding: 0 12px;
+  min-height: 44px;
+  border-radius: 6px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
 .mount-hint,
@@ -1041,7 +1066,8 @@ body[data-mode="drive"] .mount-hint {
   }
 
   .mode-tabs button {
-    font-size: 15px;
+    font-size: 13px;
+    min-height: 48px;
   }
 
   .parts-edge {
@@ -1228,21 +1254,91 @@ body[data-mode="drive"] .mount-hint {
 .build-whisper p {
   margin: 0;
   color: var(--ink-soft);
+  font-family: var(--font-mono);
   font-size: 13px;
+  font-weight: 500;
   letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
+.btn-primary,
+.btn-secondary,
 .place-cta,
 .stunt-bar button,
 .stunt-complete button,
-.lab-cert button {
+.lab-cert button,
+.top-actions .quiet-btn,
+.tune-foot button,
+.tune-sheet .sheet-close {
   min-height: 48px;
   min-width: 48px;
   padding: 0 18px;
-  border: 1px solid rgba(17, 19, 21, 0.12);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn-primary,
+.place-cta,
+#reassemble,
+#run-again,
+#lab-rebuild,
+#tune-stunt {
+  border: 1px solid #111315;
+  background: #111315;
+  color: #ffffff;
+}
+
+.btn-secondary,
+#stunt-tune,
+#try-lab,
+#lab-tune,
+#tune-reset,
+.top-actions .quiet-btn,
+.tune-sheet .sheet-close {
+  border: 1px solid rgba(17, 19, 21, 0.18);
   background: #ffffff;
   color: #111315;
-  border-radius: 999px;
+}
+
+.btn-primary:hover,
+.place-cta:hover,
+#reassemble:hover,
+#run-again:hover,
+#lab-rebuild:hover,
+#tune-stunt:hover {
+  background: #111315;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.btn-secondary:hover,
+#stunt-tune:hover,
+#try-lab:hover,
+#lab-tune:hover,
+#tune-reset:hover,
+.top-actions .quiet-btn:hover,
+.tune-sheet .sheet-close:hover {
+  background: #f7f8fa;
+  color: #111315;
+}
+
+.btn-primary:active,
+.place-cta:active,
+#reassemble:active,
+#run-again:active,
+#lab-rebuild:active,
+#tune-stunt:active,
+.btn-secondary:active,
+#stunt-tune:active,
+#try-lab:active,
+#lab-tune:active,
+#tune-reset:active,
+.top-actions .quiet-btn:active,
+.tune-sheet .sheet-close:active {
+  transform: translateY(1px);
 }
 
 .stunt-bar,
@@ -1281,11 +1377,23 @@ body[data-mode="drive"] .mount-hint {
 .stunt-bar p,
 .stunt-complete p,
 .lab-kicker,
-.cert-kicker,
 .cert-verdict {
   margin: 0;
   color: #4e555e;
   font-size: 13px;
+}
+
+.stunt-bar p,
+.stunt-complete p {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-kicker {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: 0.08em;
 }
 
 .lab-panel {
@@ -1306,25 +1414,64 @@ body[data-mode="drive"] .mount-hint {
 
 .lab-cert {
   top: auto;
-  bottom: 22px;
+  bottom: 16px;
   transform: translateX(-50%);
   width: min(420px, calc(100vw - 32px));
   display: grid;
-  gap: 10px;
-  background: rgba(255, 255, 255, 0.94);
+  gap: 0;
+  background: #ffffff;
+  opacity: 1;
+  isolation: isolate;
+  border: 1px solid rgba(17, 19, 21, 0.12);
+  border-top: 2px solid #111315;
+  padding: 16px 18px 16px;
 }
 
 .cert-kicker {
+  margin: 0 0 8px;
   color: #2f6690;
+  font-family: var(--font-mono);
+  font-weight: 500;
   letter-spacing: 0.08em;
+  text-transform: uppercase;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
-.crash-row {
+.lab-cert .crash-row {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   color: #4e555e;
+  padding: 10px 0;
+  border-top: 1px dashed rgba(17, 19, 21, 0.16);
+}
+
+.lab-cert .crash-row span {
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+.lab-cert .crash-row strong {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: #111315;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-cert .cert-verdict {
+  margin: 0;
+  padding: 10px 0 12px;
+  border-top: 1px dashed rgba(17, 19, 21, 0.16);
+  color: #4e555e;
+  font-family: var(--font-sans);
+}
+
+.lab-cert .crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
 }
 
 .mode-tabs button:disabled {
@@ -1360,5 +1507,19 @@ body.hero-capture .skip-link {
     right: 12px;
     width: auto;
     transform: none;
+  }
+
+  .lab-cert {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    transform: none;
+    bottom: 12px;
+  }
+
+  .lab-cert .crash-row,
+  .lab-cert .cert-kicker,
+  .lab-cert .cert-verdict {
+    overflow-wrap: anywhere;
   }
 }

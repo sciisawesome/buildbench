@@ -55,6 +55,8 @@ async function desktop(browser) {
   if (chrome.tabs.join('|') !== 'Build|Tune|Stunt|Lab') fail(`tabs ${chrome.tabs}`);
   if (!/1 \/ 20/.test(chrome.whisper)) fail(`whisper ${chrome.whisper}`);
   if (chrome.placeH < 48) fail(`place button ${chrome.placeH}`);
+  await assertCraft(page, 'desktop-build');
+  await page.screenshot({ path: `${SHOT}/qa-v3-p3-build-desktop.png` });
 
   for (let i = 0; i < 8; i += 1) {
     await page.click('#place-part');
@@ -137,6 +139,8 @@ async function desktop(browser) {
   if (!cert.header.includes('MULTI POTATO HEADS · DESTRUCTION CERTIFICATE')) fail(`cert header ${cert.header}`);
   await page.screenshot({ path: `${SHOT}/qa-v3-lab-cert.png` });
   await page.screenshot({ path: `${SHOT}/qa-v3-p2-lab-cert-desktop.png` });
+  await assertCertificate(page, 'desktop');
+  await page.screenshot({ path: `${SHOT}/qa-v3-p3-lab-cert-desktop.png` });
   await page.click('#lab-rebuild');
   await page.waitForTimeout(150);
 
@@ -189,7 +193,9 @@ async function mobile(browser) {
   });
   if (mobileCrash.scattered < 18) fail(`mobile crash scattered ${mobileCrash.scattered}`);
   if (mobileCrash.buttons.some((btn) => btn.overflow)) fail(`mobile crash button overflow ${JSON.stringify(mobileCrash.buttons)}`);
+  await assertCraft(page, 'mobile-crash');
   await page.screenshot({ path: `${SHOT}/qa-v3-p2-stunt-crash-mobile.png` });
+  await page.screenshot({ path: `${SHOT}/qa-v3-p3-stunt-crash-mobile.png` });
   await page.click('#reassemble');
   await page.click('#mode-lab');
   await page.waitForTimeout(250);
@@ -213,6 +219,100 @@ async function assertStuntSpawn(page, label) {
       fail(`${label} ${name} offscreen ${JSON.stringify(point)}`);
     }
   }
+}
+
+async function assertCraft(page, label) {
+  const craft = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const title = getComputedStyle(document.querySelector('.brand-title'));
+    const tab = getComputedStyle(document.querySelector('.mode-tabs button'));
+    const active = getComputedStyle(document.querySelector('.mode-tabs button[aria-pressed="true"]'));
+    const buttons = [...document.querySelectorAll('button')].map((btn) => {
+      const style = getComputedStyle(btn);
+      return {
+        text: btn.textContent?.trim() ?? '',
+        deco: style.textDecorationLine,
+        radius: style.borderRadius,
+        height: btn.getBoundingClientRect().height,
+        hidden: btn.hidden || btn.closest('[hidden]'),
+      };
+    });
+    return {
+      titleFont: title.fontFamily,
+      titleWeight: title.fontWeight,
+      titleTrack: title.letterSpacing,
+      tabFont: tab.fontFamily,
+      tabSize: tab.fontSize,
+      tabWeight: tab.fontWeight,
+      activeBar: `${active.borderBottomWidth} ${active.borderBottomColor}`,
+      underlined: buttons.filter((btn) => btn.deco.includes('underline')),
+      short: buttons.filter((btn) => !btn.hidden && btn.height > 0 && btn.height < 44 && !btn.text.match(/^(Build|Tune|Stunt|Lab)$/)),
+    };
+  });
+  if (!/Fraunces/i.test(craft.titleFont)) fail(`${label} title font ${craft.titleFont}`);
+  if (craft.titleWeight !== '500') fail(`${label} title weight ${craft.titleWeight}`);
+  if (!/Instrument Sans/i.test(craft.tabFont)) fail(`${label} tab font ${craft.tabFont}`);
+  if (craft.tabSize !== '13px') fail(`${label} tab size ${craft.tabSize}`);
+  if (craft.tabWeight !== '500') fail(`${label} tab weight ${craft.tabWeight}`);
+  if (!craft.activeBar.startsWith('2px') || !craft.activeBar.includes('47, 102, 144')) {
+    fail(`${label} active tab bar ${craft.activeBar}`);
+  }
+  if (craft.underlined.length) fail(`${label} underlined buttons ${JSON.stringify(craft.underlined)}`);
+}
+
+async function assertCertificate(page, label) {
+  const cert = await page.evaluate(() => {
+    const card = document.querySelector('#lab-cert');
+    const kicker = document.querySelector('.cert-kicker');
+    const metric = document.querySelector('#cert-rpm');
+    const rebuild = document.querySelector('#lab-rebuild');
+    const tune = document.querySelector('#lab-tune');
+    if (!card || !kicker || !metric || !rebuild || !tune) return { missing: true };
+    const cardStyle = getComputedStyle(card);
+    const kickerStyle = getComputedStyle(kicker);
+    const metricStyle = getComputedStyle(metric);
+    const row = document.querySelector('.lab-cert .crash-row');
+    const box = card.getBoundingClientRect();
+    const clipped = [...card.querySelectorAll('p, span, strong, button')].some((node) => node.scrollWidth > node.clientWidth + 1);
+    return {
+      missing: false,
+      hidden: card.hidden,
+      bg: cardStyle.backgroundColor,
+      opacity: cardStyle.opacity,
+      topBar: `${cardStyle.borderTopWidth} ${cardStyle.borderTopColor}`,
+      kickerFont: kickerStyle.fontFamily,
+      kickerColor: kickerStyle.color,
+      kickerTransform: kickerStyle.textTransform,
+      metricFont: metricStyle.fontFamily,
+      metricNums: metricStyle.fontVariantNumeric,
+      divider: row ? getComputedStyle(row).borderTopStyle : '',
+      rebuildBg: getComputedStyle(rebuild).backgroundColor,
+      rebuildRadius: getComputedStyle(rebuild).borderRadius,
+      tuneBg: getComputedStyle(tune).backgroundColor,
+      box,
+      clipped,
+      viewport: { w: window.innerWidth, h: window.innerHeight },
+    };
+  });
+  if (cert.missing || cert.hidden) fail(`${label} certificate missing`);
+  if (cert.bg !== 'rgb(255, 255, 255)' || cert.opacity !== '1') fail(`${label} cert not opaque ${cert.bg} ${cert.opacity}`);
+  if (!cert.topBar.startsWith('2px') || !cert.topBar.includes('17, 19, 21')) fail(`${label} cert top bar ${cert.topBar}`);
+  if (!/JetBrains Mono/i.test(cert.kickerFont)) fail(`${label} cert header font ${cert.kickerFont}`);
+  if (cert.kickerColor !== 'rgb(47, 102, 144)' || cert.kickerTransform !== 'uppercase') {
+    fail(`${label} cert header style ${cert.kickerColor} ${cert.kickerTransform}`);
+  }
+  if (!/JetBrains Mono/i.test(cert.metricFont) || !String(cert.metricNums).includes('tabular-nums')) {
+    fail(`${label} cert metric ${cert.metricFont} ${cert.metricNums}`);
+  }
+  if (cert.divider !== 'dashed') fail(`${label} cert divider ${cert.divider}`);
+  if (cert.rebuildBg !== 'rgb(17, 19, 21)' || cert.rebuildRadius !== '6px') {
+    fail(`${label} rebuild button ${cert.rebuildBg} ${cert.rebuildRadius}`);
+  }
+  if (cert.tuneBg !== 'rgb(255, 255, 255)') fail(`${label} tune button ${cert.tuneBg}`);
+  if (cert.box.left < 0 || cert.box.right > cert.viewport.w + 1 || cert.box.bottom > cert.viewport.h + 1) {
+    fail(`${label} cert clipped ${JSON.stringify(cert.box)}`);
+  }
+  if (cert.clipped) fail(`${label} cert text clipped`);
 }
 
 async function assertLabPanelClear(page, label) {

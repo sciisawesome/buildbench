@@ -68,13 +68,13 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="mode-lab" aria-pressed="false" disabled>Lab</button>
       </div>
       <div class="top-actions">
-        <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
-        <button type="button" class="quiet-btn" id="instant-build">Instant Build</button>
-        <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
+        <button type="button" class="quiet-btn btn-secondary reframe-link" id="reframe-cam" hidden>Reframe</button>
+        <button type="button" class="quiet-btn btn-secondary" id="instant-build">Instant Build</button>
+        <button type="button" class="quiet-btn btn-secondary" id="reset-bench">Reset</button>
       </div>
     </header>
     <aside class="tune-sheet" id="tune-sheet" hidden>
-      <button type="button" class="sheet-close" id="tune-close">Close</button>
+      <button type="button" class="sheet-close btn-secondary" id="tune-close">Close</button>
       <div class="tune-body">
         <p class="sheet-kicker">Tune</p>
         <h2>Set the rolling fit</h2>
@@ -84,8 +84,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         ${hairline('wheelRadius', 'Wheel Size', 12, 24, 0.5, 18)}
       </div>
       <footer class="tune-foot">
-        <button type="button" id="tune-reset">Reset defaults</button>
-        <button type="button" id="tune-stunt">Test in Stunt →</button>
+        <button type="button" class="btn-secondary" id="tune-reset">Reset defaults</button>
+        <button type="button" class="btn-primary" id="tune-stunt">Test in Stunt →</button>
       </footer>
     </aside>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
@@ -94,13 +94,13 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <p id="spec-name"></p>
       <p id="spec-note"></p>
       <div class="spec-actions">
-        <button type="button" id="spec-remove">Remove</button>
-        <button type="button" id="spec-undo">Undo</button>
+        <button type="button" class="btn-secondary" id="spec-remove">Remove</button>
+        <button type="button" class="btn-secondary" id="spec-undo">Undo</button>
       </div>
     </div>
     <div class="build-whisper" id="build-whisper">
       <p id="build-step">1 / 20 · Chassis floor</p>
-      <button type="button" class="place-cta" id="place-part">Place Chassis floor</button>
+      <button type="button" class="place-cta btn-primary" id="place-part">Place Chassis floor</button>
     </div>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
@@ -110,14 +110,14 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       ${driveConsoleMarkup()}
     </div>
     <div class="stunt-bar" id="stunt-bar" hidden>
-      <button type="button" id="reassemble">Reassemble & Retry</button>
-      <button type="button" id="stunt-tune">Tune Car</button>
+      <button type="button" class="btn-primary" id="reassemble">Reassemble & Retry</button>
+      <button type="button" class="btn-secondary" id="stunt-tune">Tune Car</button>
       <p id="stunt-stats">Potatoes Bowled: 0 / 15 · Best Jump: 0.0m</p>
     </div>
     <div class="stunt-complete" id="stunt-complete" hidden>
       <p id="stunt-complete-copy">Desk Survived · 0/15 Potatoes Bowled</p>
-      <button type="button" id="run-again">Run Again</button>
-      <button type="button" id="try-lab">Try Destruction Lab →</button>
+      <button type="button" class="btn-primary" id="run-again">Run Again</button>
+      <button type="button" class="btn-secondary" id="try-lab">Try Destruction Lab →</button>
     </div>
     <aside class="lab-panel" id="lab-panel" hidden>
       <p class="lab-kicker">CERTIFICATION BENCH · PUSH UNTIL FAILURE</p>
@@ -132,8 +132,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <div class="crash-row"><span>Potatoes ejected</span><strong id="cert-eject">0 / 1</strong></div>
       <p class="cert-verdict" id="cert-verdict">Chassis still inside birch tolerance.</p>
       <div class="crash-actions">
-        <button type="button" id="lab-rebuild">Rebuild & Test Again</button>
-        <button type="button" id="lab-tune">Tune Car</button>
+        <button type="button" class="btn-primary" id="lab-rebuild">Rebuild & Test Again</button>
+        <button type="button" class="btn-secondary" id="lab-tune">Tune Car</button>
       </div>
     </aside>
     <p class="mount-hint" id="mount-hint" hidden></p>
