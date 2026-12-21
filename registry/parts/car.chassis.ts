@@ -61,6 +61,12 @@ export const chassis: PartPrimitive = {
       axis: [0, 0, 1],
       position: (_p, b) => [rackRestX(b), 4, 0],
     },
+    {
+      id: 'deck',
+      kind: 'drive-anchor',
+      axis: [0, 1, 0],
+      position: () => [0, 4, 0],
+    },
   ],
   mechanical: {
     massHint: 'medium',
@@ -152,7 +158,6 @@ function rackChannel(sink: ThreeSink, rackX: number) {
   const right = sink.box([7.4, 2.6, 1.3], [rackX, 3.5, 15.6]);
   const chamferL = sink.box([6.2, 0.6, 0.7], [rackX, 4.7, -14.7]);
   const chamferR = sink.box([6.2, 0.6, 0.7], [rackX, 4.7, 14.7]);
-  const bridge = sink.box([8.0, 1.1, 28], [rackX, 7.15, 0]);
   const lip = sink.box([6.4, 0.45, 26], [rackX, 6.45, 0]);
-  return [floor, left, right, chamferL, chamferR, bridge, lip];
+  return [floor, left, right, chamferL, chamferR, lip];
 }

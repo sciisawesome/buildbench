@@ -12,11 +12,12 @@ import {
   KINGPIN_RADIUS,
   axleY,
   chassisCenterY,
-  clipCenterOffset,
   frontX,
   halfKingpin,
   halfTrack,
-  kingpinClipLocalY,
+  COLUMN_TILT,
+  columnBase,
+  columnTip,
   rackBodyY,
   rackRestX,
   rearX,
@@ -71,8 +72,6 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
   const fx = frontX(b);
   const ht = halfTrack(b);
   const hk = halfKingpin(b);
-  const clipOut = clipCenterOffset();
-
   switch (instanceId) {
     case 'chassis':
       return pose([0, chassisY, 0]);
@@ -100,18 +99,18 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
       return pose([(rackRestX(b) + fx - 11) / 2, steerJointY(b), (-RACK_HALF + -hk) / 2]);
     case 'link-r':
       return pose([(rackRestX(b) + fx - 11) / 2, steerJointY(b), (RACK_HALF + hk) / 2]);
-    case 'clip-1':
-      return pose([rx, y, -ht - clipOut]);
-    case 'clip-2':
-      return pose([rx, y, ht + clipOut]);
-    case 'clip-3':
-      return pose([fx, y, -ht - clipOut]);
-    case 'clip-4':
-      return pose([fx, y, ht + clipOut]);
-    case 'clip-5':
-      return pose([fx, y + kingpinClipLocalY(), -hk], quatFromAxisAngle([1, 0, 0], Math.PI / 2));
-    case 'clip-6':
-      return pose([fx, y + kingpinClipLocalY(), hk], quatFromAxisAngle([1, 0, 0], Math.PI / 2));
+    case 'caps':
+      return pose([rackRestX(b), rackBodyY(b), 0]);
+    case 'pins':
+      return pose([rackRestX(b), rackBodyY(b) + 1.4, 0]);
+    case 'column':
+      return pose(columnBase(b), quatFromAxisAngle([0, 0, 1], COLUMN_TILT));
+    case 'body':
+      return pose([0, chassisY + 2, 0]);
+    case 'steer-wheel':
+      return pose(columnTip(b), quatFromAxisAngle([0, 0, 1], COLUMN_TILT));
+    case 'seat':
+      return pose([-5, chassisY + 11.4, 0]);
     case 'steer-pinion': {
       const at = steerPinionRest(b);
       return pose(at);
@@ -152,7 +151,7 @@ export function visibleInstances(build: AssemblyBuild, step: number, installed?:
       for (const id of item.add) visible.add(id);
     }
   }
-  if (step >= 8) {
+  if (step >= build.parts.length) {
     for (const inst of build.parts) visible.add(inst.id);
   }
   return visible;

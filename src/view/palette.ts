@@ -19,12 +19,14 @@ export const PALETTE = {
   keyLight: '#FFFFFF',
   skyFill: '#FFFFFF',
   groundFill: '#EEF1F4',
-  tire: '#E5CBA7',
+  tire: '#2C2E33',
   hub: '#D8A64A',
+  rubber: '#2C2E33',
   concrete: '#D6D9DE',
   mortar: '#8A9098',
   potato: '#C49A6C',
   starch: '#EDE0B8',
+  clipboard: '#EDE0B8',
 } as const;
 
 export type PaletteKey = keyof typeof PALETTE;

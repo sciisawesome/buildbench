@@ -17,11 +17,12 @@ export function clickInstalledPart(
   return { inspected: clickedId, installed: nextInstalled, removed: false };
 }
 
-const WHEEL_CAPS: Record<string, InstanceId> = {
-  'wheel-rl': 'clip-1',
-  'wheel-rr': 'clip-2',
-  'wheel-fl': 'clip-3',
-  'wheel-fr': 'clip-4',
+const DEPENDENTS: Partial<Record<InstanceId, readonly InstanceId[]>> = {
+  'rear-axle': ['wheel-rl', 'wheel-rr'],
+  'knuckle-l': ['wheel-fl'],
+  'knuckle-r': ['wheel-fr'],
+  body: ['steer-wheel', 'seat', 'wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'],
+  column: ['steer-wheel'],
 };
 
 export function removeInstalledPart(
@@ -32,9 +33,7 @@ export function removeInstalledPart(
   if (!isInstanceId(id) || id === 'chassis' || !nextInstalled.includes(id)) {
     return { inspected: isInstanceId(id) ? id : null, installed: nextInstalled, removed: false };
   }
-  const drop = new Set<InstanceId>([id]);
-  const cap = WHEEL_CAPS[id];
-  if (cap) drop.add(cap);
+  const drop = new Set<InstanceId>([id, ...(DEPENDENTS[id] ?? [])]);
   return {
     inspected: id,
     installed: nextInstalled.filter((item) => !drop.has(item)),

@@ -137,6 +137,22 @@ function clampShift(value: number): number {
 
 export const STEER_WHEEL_BACK = 13;
 export const STEER_WHEEL_RISE = 15;
+export const COLUMN_LENGTH = 20;
+export const COLUMN_TILT = Math.atan2(STEER_WHEEL_BACK, STEER_WHEEL_RISE);
+
+export function columnBase(b: ParamValues): Vec3 {
+  const pinion = steerPinionRest(b);
+  return [pinion[0], pinion[1] + 4.4, 0];
+}
+
+export function columnTip(b: ParamValues): Vec3 {
+  const base = columnBase(b);
+  return [
+    base[0] - Math.sin(COLUMN_TILT) * COLUMN_LENGTH,
+    base[1] + Math.cos(COLUMN_TILT) * COLUMN_LENGTH,
+    0,
+  ];
+}
 
 export function steerShaftLength(): number {
   return Math.hypot(STEER_WHEEL_BACK, STEER_WHEEL_RISE);

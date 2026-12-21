@@ -41,34 +41,34 @@ export class ThreeSink implements GeometrySink {
         metalness: 0,
       }),
       wheel: new THREE.MeshStandardMaterial({
-        color: PALETTE.birch,
-        roughness: 0.72,
+        color: PALETTE.tire,
+        roughness: 0.88,
         metalness: 0,
       }),
       hub: new THREE.MeshStandardMaterial({
         color: PALETTE.brassSatin,
-        roughness: 0.34,
-        metalness: 0.68,
+        roughness: 0.35,
+        metalness: 0.65,
       }),
       metal: new THREE.MeshStandardMaterial({
         color: PALETTE.brassSatin,
-        roughness: 0.34,
-        metalness: 0.68,
+        roughness: 0.35,
+        metalness: 0.65,
       }),
       steering: new THREE.MeshStandardMaterial({
         color: PALETTE.brassSatin,
-        roughness: 0.34,
-        metalness: 0.68,
+        roughness: 0.35,
+        metalness: 0.65,
       }),
       clip: new THREE.MeshStandardMaterial({
-        color: PALETTE.brass,
-        roughness: 0.34,
-        metalness: 0.68,
+        color: PALETTE.brassSatin,
+        roughness: 0.35,
+        metalness: 0.65,
       }),
       axle: new THREE.MeshStandardMaterial({
         color: PALETTE.brassSatin,
-        roughness: 0.34,
-        metalness: 0.68,
+        roughness: 0.35,
+        metalness: 0.65,
       }),
       ghost: new THREE.MeshStandardMaterial({
         color: PALETTE.brass,
@@ -124,6 +124,34 @@ export class ThreeSink implements GeometrySink {
     if (axis === 'x') object.rotation.y = Math.PI / 2;
     if (axis === 'y') object.rotation.x = Math.PI / 2;
     return mesh;
+  }
+
+  extrudeBeveled(points: readonly (readonly [number, number])[], depth: Mm): Handle {
+    const shape = new THREE.Shape();
+    const first = points[0];
+    if (!first) return this.box([1, 1, 1]);
+    shape.moveTo(first[0], first[1]);
+    for (let i = 1; i < points.length; i += 1) {
+      const pt = points[i];
+      if (!pt) continue;
+      const next = points[i + 1];
+      if (next && i < points.length - 1) {
+        shape.quadraticCurveTo(pt[0], pt[1], (pt[0] + next[0]) / 2, (pt[1] + next[1]) / 2);
+      } else {
+        shape.lineTo(pt[0], pt[1]);
+      }
+    }
+    shape.closePath();
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.7,
+      bevelSize: 0.65,
+      bevelSegments: 3,
+      curveSegments: 18,
+    });
+    geometry.translate(0, 0, -depth / 2);
+    return this.mesh(geometry);
   }
 
   extrudePolygon(points: readonly (readonly [number, number])[], depth: Mm, axis: 'x' | 'y' | 'z'): Handle {

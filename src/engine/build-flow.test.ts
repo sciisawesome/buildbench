@@ -1,38 +1,67 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
   ALL_INSTANCE_IDS,
+  allInstalled,
   canPlace,
   installedFromStep,
+  nextOpenPart,
   stepFromInstalled,
   tryPlace,
 } from './build-flow';
 
 describe('interactive build flow', () => {
-  it('starts empty and advances the lesson as parts land', () => {
+  it('starts empty and advances the 20-step inside-out lesson', () => {
+    assert.equal(ALL_INSTANCE_IDS.length, 20);
     assert.equal(stepFromInstalled([]), 1);
     assert.equal(stepFromInstalled(['chassis']), 2);
     assert.deepEqual(installedFromStep(1), ['chassis']);
-    assert.equal(installedFromStep(8).length, ALL_INSTANCE_IDS.length);
+    assert.equal(installedFromStep(20).length, ALL_INSTANCE_IDS.length);
+    assert.equal(nextOpenPart([]), 'chassis');
+    assert.equal(ALL_INSTANCE_IDS.at(-4), 'wheel-fl');
+    assert.equal(ALL_INSTANCE_IDS.at(-1), 'wheel-rr');
   });
 
-  it('blocks the tie rod until both knuckles are mounted', () => {
-    const blocked = canPlace('link-l', ['chassis', 'kingpin-l', 'kingpin-r']);
+  it('seats inner rack hardware before the body and wheels', () => {
+    const order = [...ALL_INSTANCE_IDS];
+    assert.ok(order.indexOf('rack') < order.indexOf('body'));
+    assert.ok(order.indexOf('caps') < order.indexOf('body'));
+    assert.ok(order.indexOf('pins') < order.indexOf('body'));
+    assert.ok(order.indexOf('link-l') < order.indexOf('body'));
+    assert.ok(order.indexOf('body') < order.indexOf('wheel-fl'));
+    assert.ok(order.indexOf('steer-wheel') < order.indexOf('wheel-rl'));
+  });
+
+  it('blocks the body until inner hardware is seated', () => {
+    const blocked = canPlace('body', ['chassis', 'rack']);
     assert.equal(blocked.ok, false);
-    assert.match(blocked.hint ?? '', /rack and left knuckle/);
   });
 
   it('rejects a drop onto the wrong port and keeps the tray unchanged', () => {
     const installed = ['chassis'];
-    const result = tryPlace('rear-axle', 'chassis.kingpin-l', installed);
+    const result = tryPlace('rack', 'chassis.kingpin-l', installed);
     assert.equal(result.ok, false);
     assert.match(result.hint ?? '', /different part/);
     assert.deepEqual(result.installed, ['chassis']);
   });
 
-  it('snaps the rear axle onto a matching saddle', () => {
-    const result = tryPlace('rear-axle', 'chassis.rear-bearing-l', ['chassis']);
+  it('snaps the rack onto the open guide', () => {
+    const result = tryPlace('rack', 'chassis.rack-guide', ['chassis']);
     assert.equal(result.ok, true);
-    assert.ok(result.installed.includes('rear-axle'));
+    assert.ok(result.installed.includes('rack'));
+  });
+
+  it('marks the kit complete only after all 20 parts', () => {
+    assert.equal(allInstalled(ALL_INSTANCE_IDS.slice(0, 19)), false);
+    assert.equal(allInstalled([...ALL_INSTANCE_IDS]), true);
+  });
+
+  it('keeps zero Manual references in the live UI sources', () => {
+    const files = ['src/ui/controls.ts', 'src/main.ts', 'index.html'];
+    for (const file of files) {
+      const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+      assert.equal(/manual-toggle|manual-sheet|Studio Manual|openManual/.test(text), false, file);
+    }
   });
 });

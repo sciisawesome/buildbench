@@ -8,8 +8,9 @@ import { DEFAULT_CLEARANCE } from '../src/framework/types';
 import { defaultBuildParams } from '../src/engine/layout';
 import { solveMotion } from '../src/engine/motion';
 import { CAR_LESSON } from '../registry/builds/car-01/lesson';
+import { ALL_INSTANCE_IDS } from '../src/engine/build-flow';
 
-const FORBIDDEN = [/Tokyo Craft Studio/i, /\/workspace\//, /\/Users\//, /\/home\//, /MPH-0[0-9]/];
+const FORBIDDEN = [/Tokyo Craft Studio/i, /Multi Potato Studio/i, /\/workspace\//, /\/Users\//, /\/home\//, /MPH-0[0-9]/];
 
 function fail(message: string): never {
   console.error(`verify:kits failed: ${message}`);
@@ -72,7 +73,11 @@ for (const steer of [-30, -10, 0, 10, 30]) {
 }
 
 if (car01.parts.length !== 20) fail(`expected 20 instances, got ${car01.parts.length}`);
-if (PARTS.length !== 9) fail(`expected 9 part definitions, got ${PARTS.length}`);
-if (car01.assemblySteps.length !== 8) fail('expected 8 assembly steps');
+if (ALL_INSTANCE_IDS.length !== 20) fail(`expected 20 instance ids, got ${ALL_INSTANCE_IDS.length}`);
+if (PARTS.length !== 14) fail(`expected 14 part definitions, got ${PARTS.length}`);
+if (car01.assemblySteps.length !== 20) fail('expected 20 assembly steps');
+if (ALL_INSTANCE_IDS[ALL_INSTANCE_IDS.length - 1] !== 'wheel-rr') fail('wheels must snap on last');
+if (ALL_INSTANCE_IDS.indexOf('body') < ALL_INSTANCE_IDS.indexOf('pins')) fail('body must follow inner pins');
+if (ALL_INSTANCE_IDS.indexOf('wheel-fl') < ALL_INSTANCE_IDS.indexOf('body')) fail('wheels must follow the body');
 
 console.log('verify:kits passed');

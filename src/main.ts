@@ -9,11 +9,11 @@ import {
   isInstanceId,
   mountTargets,
   nextInGroup,
+  nextOpenPart,
   tryPlace,
   type InstanceId,
 } from './engine/build-flow';
 import { runChecks } from './engine/checks';
-import { adviseExperiment, stepDrive, type DrivePose } from './engine/experiment';
 import { partReadout } from './engine/explain';
 import { clickInstalledPart, removeInstalledPart } from './engine/inspect';
 import { solveMotion } from './engine/motion';
@@ -27,19 +27,21 @@ import {
   type LabState,
 } from './state/url';
 import { Viewport, type LabMode } from './view/viewport';
-import {
-  COURSE_SPAWN,
-  CRASH_IMPACT_S,
-  CRASH_LAUNCH_S,
-  CRASH_SETUP_S,
-  CRASH_SLOWMO,
-  crashImpactX,
-  passengerIntegrityPercent,
-} from './engine/course';
 import { groupPickId, mountChrome, syncChrome } from './ui/controls';
 import { TRAY_GROUPS } from './engine/build-flow';
-import { MANUAL_STEPS, manualStepFromInstalled } from './ui/manual';
 import { partLabel } from './engine/build-flow';
+import {
+  crashFromPose,
+  jumpDistance,
+  onFarPad,
+  potatoRack,
+  shouldLaunch,
+  stepPotatoes,
+  stepStuntPose,
+  type StuntPose,
+  type StuntPotato,
+} from './engine/stunt';
+import { evaluateLab, peakRpm, potatoesEjected, type LabLevers } from './engine/lab';
 
 const STORAGE_KEY = 'buildbench-car-01';
 
@@ -54,76 +56,72 @@ const chromeHost: HTMLElement = chromeEl;
 const viewport = new Viewport(viewportHost);
 
 let state = bootState();
-let selected: InstanceId | null = null;
+let selected: InstanceId | null = nextOpenPart([]);
 let justPlaced: string | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
 let dragging: InstanceId | null = null;
 let dragPoint: THREE.Vector3 | null = null;
 let hint = '';
-let mode: LabMode = 'bench';
+let mode: LabMode = 'build';
 let driving = false;
 let driveHandle = 0;
 let lastTick = 0;
 let rebuiltKey = '';
-let pose: DrivePose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
+let pose: StuntPose = spawnPose();
 let throttle = 0;
 let steerAxis = 0;
 let steerDirect = false;
 let steerAngle = 0;
-let manualOpen = false;
-let manualStep = 0;
 let lastRemoved: InstanceId[] | null = null;
 let pointerDown: { x: number; y: number; id: string | null; at: number } | null = null;
 let lastEmptyTap = 0;
 let dragFromDock = false;
 let reframePending = false;
-let courseOn = true;
-let crashActive = false;
-let crashReport = false;
-let crashStarted = 0;
-let crashPotatoLaunched = false;
-let crashSavedPose: DrivePose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
-let crashSavedCourse = true;
+let unlocked = allInstalled(state.a);
+let potatoes: StuntPotato[] = potatoRack();
+let bowled = 0;
+let bestJump = 0;
+let launchX = 0;
+let airborne = false;
+let crashed = false;
+let completed = false;
+let labLevers: LabLevers = { rpm: 0, wind: 0, ballast: 1 };
+let labCert: {
+  rpm: number;
+  part: string;
+  ejected: number;
+  ballast: number;
+  verdict: string;
+} | null = null;
+let labSlow = false;
 const keys = new Set<string>();
 
-function driveSpawn(): DrivePose {
-  return { x: COURSE_SPAWN.x, z: COURSE_SPAWN.z, yaw: COURSE_SPAWN.yaw, travel: 0, speed: 0 };
-}
-
-function courseShouldShow(): boolean {
-  return mode === 'drive' && allInstalled(state.a) && courseOn && !crashActive;
+function spawnPose(): StuntPose {
+  return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, travel: 0, speed: 0, vy: 0 };
 }
 
 function isMobileUi(): boolean {
   return window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
 }
 
-function placeGroupLabel(id: InstanceId): string {
-  return TRAY_GROUPS.find((group) => group.instances.includes(id))?.label ?? partLabel(id);
-}
-
 function seatRadius(): number {
-  return isMobileUi() ? 48 : 24;
+  return isMobileUi() ? 48 : 28;
 }
 
 mountChrome(chromeHost, {
   onParam: (key, value) => updateParam(key, value),
   onResetBench: () => resetBench(),
   onResetTune: () => resetTune(),
-  onDrive: () => enterDrive(),
-  onBench: () => enterBench(),
+  onStunt: () => enterStunt(),
+  onBuild: () => enterBuild(),
   onTune: () => enterTune(),
-  onManual: (open) => setManual(open),
-  onManualStep: (delta) => {
-    manualStep = Math.max(0, Math.min(MANUAL_STEPS.length - 1, manualStep + delta));
-    paint();
-  },
+  onLab: () => enterLab(),
+  onInstant: () => instantBuild(),
   onPickGroup: (groupId) => pickGroup(groupId),
   onDockPointerDown: (groupId, event) => beginDockDrag(groupId, event),
   onRemove: () => removeInspected(),
   onUndo: () => undoRemove(),
-  onReadyDrive: () => enterDrive(),
   onSteer: (value) => {
     steerAxis = value;
   },
@@ -139,17 +137,17 @@ mountChrome(chromeHost, {
     viewport.reframe();
     paint();
   },
-  onCourse: (on) => {
-    courseOn = on;
-    viewport.setCourseVisible(courseShouldShow());
+  onReassemble: () => reassembleRetry(),
+  onRunAgain: () => enterStunt(),
+  onLabLever: (key, value) => {
+    labLevers = { ...labLevers, [key]: value };
+    viewport.stepLabScene(0.016, labLevers.rpm, labLevers.wind, labLevers.ballast);
     paint();
   },
-  onSafetyTest: () => startCrashTest(),
-  onCrashAgain: () => startCrashTest(),
-  onCrashBack: () => endCrashTest(),
+  onLabRebuild: () => enterLab(),
 });
 viewport.setOnCameraIdle(() => {
-  if (mode !== 'drive') paint();
+  if (mode !== 'stunt') paint();
 });
 
 function bootState(): LabState {
@@ -194,6 +192,7 @@ function updateParam(key: string, value: number): void {
 
 function setInstalled(ids: readonly string[]): void {
   state = clampState({ ...state, a: ids as LabState['a'] });
+  unlocked = unlocked || allInstalled(state.a);
   persist();
   paint();
 }
@@ -202,8 +201,6 @@ function pickPart(id: string, autoFrame = true): void {
   if (!isInstanceId(id) || state.a.includes(id)) return;
   selected = id;
   inspected = null;
-  const ready = canPlace(id, state.a);
-  showHint(ready.ok ? `Seat the ${partLabel(id)} on its ghost socket.` : (ready.hint ?? ''));
   paint();
   if (autoFrame) frameSelectedSeat();
 }
@@ -213,7 +210,7 @@ function nextOpenSeatId(part: InstanceId): string | null {
 }
 
 function frameSelectedSeat(): void {
-  if (!selected || mode !== 'bench' || dragFromDock || dragging) return;
+  if (!selected || mode !== 'build' || dragFromDock || dragging) return;
   const seatId = nextOpenSeatId(selected);
   const world = seatId ? viewport.seatWorld(seatId) : null;
   if (world) viewport.frameSeat(world);
@@ -221,15 +218,17 @@ function frameSelectedSeat(): void {
 
 function continueGroupSelection(part: InstanceId): void {
   const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
-  if (!group) return;
-  const next = nextInGroup(group, state.a);
+  const next = group ? nextInGroup(group, state.a) : nextOpenPart(state.a);
   if (next && canPlace(next, state.a).ok) pickPart(next);
+  else if (nextOpenPart(state.a)) pickPart(nextOpenPart(state.a)!);
 }
 
 function placeSelected(): void {
-  if (!selected) return;
-  const target = mountTargets(selected)[0];
-  seatPart(selected, target?.id ?? null);
+  const part = selected ?? nextOpenPart(state.a);
+  if (!part) return;
+  selected = part;
+  const target = mountTargets(part)[0];
+  seatPart(part, target?.id ?? null);
 }
 
 function pickGroup(groupId: string): void {
@@ -238,7 +237,7 @@ function pickGroup(groupId: string): void {
 }
 
 function beginDockDrag(groupId: string, event: PointerEvent): void {
-  if (mode !== 'bench') return;
+  if (mode !== 'build') return;
   const id = groupPickId(groupId, state.a);
   if (!id || !isInstanceId(id)) return;
   pickPart(id, false);
@@ -254,8 +253,6 @@ function beginDockDrag(groupId: string, event: PointerEvent): void {
 function seatPart(part: string, targetId: string | null): void {
   if (!isInstanceId(part)) return;
   if (!targetId) {
-    const ready = canPlace(part, state.a);
-    showHint(ready.ok ? 'Slide this piece onto its matching seat.' : (ready.hint ?? 'That part cannot seat yet.'));
     paint();
     return;
   }
@@ -276,46 +273,49 @@ function seatPart(part: string, targetId: string | null): void {
   inspected = null;
   showHint('');
   setInstalled(result.installed);
-  if (manualOpen) manualStep = manualStepFromInstalled(result.installed);
   if (allInstalled(result.installed)) {
+    unlocked = true;
     reframePending = true;
     viewport.reframeOverview();
+    window.setTimeout(() => enterStunt(), 600);
   } else {
     continueGroupSelection(part);
   }
 }
 
-function resetBench(): void {
-  enterBench();
-  state = defaultState();
+function instantBuild(): void {
+  enterBuild();
   selected = null;
+  justPlaced = null;
+  unlocked = true;
+  showHint('');
+  setInstalled(ALL_INSTANCE_IDS);
+  reframePending = true;
+  viewport.reframeOverview();
+}
+
+function resetBench(): void {
+  enterBuild();
+  state = defaultState();
+  selected = nextOpenPart([]);
   justPlaced = null;
   inspected = null;
   lastRemoved = null;
-  pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
+  pose = spawnPose();
   steerAngle = 0;
   steerAxis = 0;
   steerDirect = false;
   throttle = 0;
+  unlocked = false;
+  crashed = false;
+  completed = false;
+  labCert = null;
   viewport.clearTracks();
+  viewport.restoreCarParts();
   showRemix(false);
-  showHint('Select Chassis below to lay the deck');
   persist();
   paint();
-}
-
-function sheetPan(): number {
-  if (window.innerWidth < 760) return 0;
-  if (mode === 'tune' || (manualOpen && mode === 'bench')) return 180;
-  return 0;
-}
-
-function setManual(open: boolean): void {
-  manualOpen = open;
-  inspected = null;
-  viewport.setManualPan(sheetPan());
-  if (open) manualStep = manualStepFromInstalled(state.a);
-  paint();
+  frameSelectedSeat();
 }
 
 function resetTune(): void {
@@ -325,32 +325,51 @@ function resetTune(): void {
   paint();
 }
 
-function enterDrive(): void {
-  if (crashActive) endCrashTest();
-  mode = 'drive';
+function enterStunt(): void {
+  if (!unlocked && !allInstalled(state.a)) return;
+  mode = 'stunt';
   driving = true;
   steerDirect = false;
   selected = null;
   inspected = null;
   dragging = null;
-  manualOpen = false;
-  viewport.setManualPan(0);
-  viewport.setMode('drive');
+  crashed = false;
+  completed = false;
+  airborne = false;
+  potatoes = potatoRack();
+  bowled = 0;
+  pose = spawnPose();
+  viewport.restoreCarParts();
+  viewport.resetStuntScene();
+  viewport.setMode('stunt');
   lastTick = performance.now();
-  if (!allInstalled(state.a)) {
-    showHint('Finish assembling the car on Bench to drive it.');
-    viewport.setCourseVisible(false);
-  } else {
-    showHint('');
-    if (pose.x === 0 && pose.z === 0 && pose.yaw === 0 && pose.travel === 0) pose = driveSpawn();
-    viewport.setCourseVisible(courseShouldShow());
-  }
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
   paint();
 }
 
+function enterLab(): void {
+  if (!unlocked && !allInstalled(state.a)) return;
+  mode = 'lab';
+  driving = true;
+  selected = null;
+  inspected = null;
+  throttle = 0;
+  steerAxis = 0;
+  labCert = null;
+  labSlow = false;
+  labLevers = { rpm: 0, wind: 0, ballast: 1 };
+  if (driveHandle) cancelAnimationFrame(driveHandle);
+  driveHandle = 0;
+  pose = spawnPose();
+  viewport.restoreCarParts();
+  viewport.resetLabScene();
+  viewport.setMode('lab');
+  lastTick = performance.now();
+  driveHandle = requestAnimationFrame(driveLoop);
+  paint();
+}
+
 function enterTune(): void {
-  if (crashActive) endCrashTest();
   mode = 'tune';
   driving = false;
   selected = null;
@@ -361,124 +380,50 @@ function enterTune(): void {
   state = clampState({ ...state, s: { ...state.s, steerInput: state.p.maxSteer } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
-  pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
-  manualOpen = false;
+  pose = spawnPose();
+  viewport.restoreCarParts();
   viewport.setMode('tune');
-  viewport.setManualPan(sheetPan());
-  viewport.setCourseVisible(false);
-  viewport.setCarPose(0, 0, 0, 0);
   paint();
 }
 
-function enterBench(): void {
-  if (crashActive) endCrashTest();
-  mode = 'bench';
+function enterBuild(): void {
+  mode = 'build';
   driving = false;
   inspected = null;
   throttle = 0;
   steerAxis = 0;
   steerDirect = false;
+  crashed = false;
+  completed = false;
+  labCert = null;
   state = clampState({ ...state, s: { ...state.s, steerInput: 0 } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
-  pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
-  viewport.setMode('bench');
-  viewport.setManualPan(sheetPan());
-  viewport.setCourseVisible(false);
-  viewport.setCarPose(0, 0, 0, 0);
+  pose = spawnPose();
+  viewport.restoreCarParts();
+  viewport.setMode('build');
+  selected = nextOpenPart(state.a);
+  paint();
+  frameSelectedSeat();
+}
+
+function reassembleRetry(): void {
+  viewport.restoreCarParts();
+  viewport.resetStuntScene();
+  crashed = false;
+  completed = false;
+  airborne = false;
+  pose = spawnPose();
+  potatoes = potatoRack();
   paint();
 }
 
-function startCrashTest(): void {
-  if (mode !== 'drive' || !allInstalled(state.a)) return;
-  if (!crashActive) {
-    crashSavedPose = { ...pose };
-    crashSavedCourse = courseOn;
-  }
-  crashActive = true;
-  crashReport = false;
-  crashPotatoLaunched = false;
-  crashStarted = performance.now();
-  pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
-  throttle = 0;
-  steerAxis = 0;
-  steerAngle = 0;
-  viewport.beginCrashStage();
-  viewport.clearTracks();
-  paint();
-}
-
-function endCrashTest(): void {
-  if (!crashActive) return;
-  crashActive = false;
-  crashReport = false;
-  crashPotatoLaunched = false;
-  pose = { ...crashSavedPose };
-  courseOn = crashSavedCourse;
-  viewport.endCrashStage();
-  viewport.setMode('drive');
-  viewport.setCourseVisible(courseShouldShow());
-  paint();
-}
-
-function stepCrash(now: number, dt: number): void {
-  const elapsed = (now - crashStarted) / 1000;
-  const contactX = crashImpactX(state.p.wheelbase, state.p.wheelRadius);
-  let barrier = 0;
-  let potatoDrop = 0;
-  let shake = 0;
-  let launchPotato = false;
-  if (elapsed < CRASH_SETUP_S) {
-    const t = elapsed / CRASH_SETUP_S;
-    barrier = t;
-    potatoDrop = t;
-    pose = { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
-  } else if (elapsed < CRASH_LAUNCH_S) {
-    const t = (elapsed - CRASH_SETUP_S) / (CRASH_LAUNCH_S - CRASH_SETUP_S);
-    barrier = 1;
-    potatoDrop = 1;
-    const x = contactX * t;
-    pose = { x, z: 0, yaw: 0, travel: x, speed: contactX / (CRASH_LAUNCH_S - CRASH_SETUP_S) };
-  } else if (elapsed < CRASH_IMPACT_S) {
-    barrier = 1;
-    potatoDrop = 1;
-    if (!crashPotatoLaunched) {
-      crashPotatoLaunched = true;
-      launchPotato = true;
-    }
-    const slow = (elapsed - CRASH_LAUNCH_S) * CRASH_SLOWMO;
-    shake = Math.sin(elapsed * 42) * Math.max(0, 1 - (elapsed - CRASH_LAUNCH_S) / 1.8);
-    pose = { x: contactX, z: 0, yaw: 0, travel: contactX + slow * 8, speed: 18 };
-    void dt;
-  } else {
-    barrier = 1;
-    potatoDrop = 1;
-    crashReport = true;
-    pose = { x: contactX, z: 0, yaw: 0, travel: contactX, speed: 0 };
-  }
-  viewport.updateCrashStage({
-    barrier,
-    potatoDrop,
-    carX: pose.x,
-    carZ: pose.z,
-    yaw: pose.yaw,
-    launchPotato,
-    shake,
-    dt: elapsed >= CRASH_LAUNCH_S && elapsed < CRASH_IMPACT_S ? dt * CRASH_SLOWMO : dt,
-  });
-}
-
-function finiteOr(value: number, fallback: number): number {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function sanitizePose(next: DrivePose): DrivePose {
+function tuneGeom() {
   return {
-    x: finiteOr(next.x, 0),
-    z: finiteOr(next.z, 0),
-    yaw: finiteOr(next.yaw, 0),
-    travel: finiteOr(next.travel, 0),
-    speed: finiteOr(next.speed, 0),
+    wheelbase: state.p.wheelbase,
+    trackWidth: state.p.trackWidth,
+    maxSteer: state.p.maxSteer,
+    wheelRadius: state.p.wheelRadius,
   };
 }
 
@@ -488,9 +433,14 @@ function driveLoop(now: number): void {
     const rawDt = (now - lastTick) / 1000;
     const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0, rawDt)) : 0.016;
     lastTick = Number.isFinite(now) ? now : lastTick;
-    if (crashActive) {
-      stepCrash(now, dt);
-      persist();
+    if (mode === 'lab') {
+      stepLab(dt);
+      paint();
+      return;
+    }
+    if (crashed) {
+      viewport.stepYardSale(dt);
+      viewport.setCarPose(pose.x, pose.z, pose.yaw, 0);
       paint();
       return;
     }
@@ -498,7 +448,7 @@ function driveLoop(now: number): void {
     const keyPush = keys.has('w') || keys.has('arrowup') ? 1 : 0;
     const keyReverse = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    const drivePush = braking ? 0 : (Math.max(0, throttle) || (keyPush - keyReverse)) * (state.p.pushImpulse ?? 1);
+    const drivePush = braking ? 0 : Math.max(0, throttle) || keyPush - keyReverse;
     if (steerDirect && !keySteer) {
       steerAngle = clampSteerAngle(steerAxis * state.p.maxSteer, state.p.maxSteer);
     } else {
@@ -507,24 +457,55 @@ function driveLoop(now: number): void {
     }
     steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
     state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
-    const params = designParams(state);
-    const assembly = solveAssembly(car01, params);
-    const motion = solveMotion(car01, params, { rollDistance: pose.travel, steerInput: steerAngle }, assembly, state.a);
-    const checks = runChecks(motion, params, assembly);
-    const advice = adviseExperiment(state.a, checks, params, steerAngle);
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      pose = sanitizePose(stepDrive(pose, dt, advice, state.p.wheelbase, steerAngle, drivePush, now / 1000, 0));
-    } else if (drivePush) {
-      pose = sanitizePose({ ...pose, travel: pose.travel + drivePush * 30, speed: drivePush * 30 });
+    if (!completed) {
+      pose = stepStuntPose(pose, dt, drivePush, steerAngle, tuneGeom(), airborne);
+      if (shouldLaunch(pose) && !airborne) {
+        airborne = true;
+        launchX = pose.x;
+        pose = { ...pose, vy: 42 + pose.speed * 0.22 };
+      }
+      if (airborne && pose.y <= 0.4 && pose.x > launchX + 20) {
+        airborne = false;
+        bestJump = Math.max(bestJump, jumpDistance(launchX, pose.x));
+        if (onFarPad(pose.x, pose.z, pose.y)) {
+          pose = { ...pose, y: 2.2, pitch: 0, roll: 0, vy: 0 };
+          completed = true;
+        }
+      }
+      const stepped = stepPotatoes(potatoes, pose, tuneGeom(), dt);
+      potatoes = stepped.potatoes;
+      bowled = stepped.bowled;
+      viewport.stepStuntScene(dt, potatoes);
+      viewport.setCarLift(pose.y, pose.pitch, pose.roll);
+      if (crashFromPose(pose, tuneGeom())) {
+        crashed = true;
+        viewport.beginYardSale();
+      }
     }
-    if (braking) pose = sanitizePose({ ...pose, speed: pose.speed * 0.72 });
-    pose = sanitizePose(pose);
-    viewport.recordTracks(params, state.a);
-    if (courseShouldShow()) viewport.stepCourse(dt, pose.x, pose.z, pose.yaw);
     persist();
     paint();
   } finally {
     if (driving) driveHandle = requestAnimationFrame(driveLoop);
+  }
+}
+
+function stepLab(dt: number): void {
+  const result = evaluateLab(labLevers, tuneGeom());
+  viewport.stepLabScene(labSlow ? dt * 0.2 : dt, labLevers.rpm, labLevers.wind, labLevers.ballast);
+  if (labSlow) viewport.stepYardSale(dt * 0.2);
+  if (result.failed && !labSlow) {
+    labSlow = true;
+    viewport.beginYardSale({ firstPart: result.firstPartId, slow: true });
+    window.setTimeout(() => {
+      labCert = {
+        rpm: peakRpm(labLevers),
+        part: result.firstPart,
+        ejected: Math.max(viewport.labEjected(), potatoesEjected(labLevers, tuneGeom())),
+        ballast: Math.round(labLevers.ballast),
+        verdict: result.verdict,
+      };
+      paint();
+    }, 1000);
   }
 }
 
@@ -585,7 +566,7 @@ function paint(): void {
   );
   const checks = runChecks(motion, params, assembly);
   viewport.apply(car01, params, motion, state.step, {
-    installed: state.a,
+    installed: mode === 'build' ? state.a : ALL_INSTANCE_IDS,
     selected,
     justPlaced,
     hovered,
@@ -594,35 +575,27 @@ function paint(): void {
     inspected,
     mode,
   });
-  const advice = adviseExperiment(state.a, checks, params, state.s.steerInput);
-  viewport.setCarPose(pose.x, pose.z, pose.yaw, mode === 'drive' && !crashActive ? advice.lean : 0);
-  viewport.setCourseVisible(courseShouldShow());
+  viewport.setCarPose(pose.x, pose.z, pose.yaw, mode === 'stunt' ? pose.roll : 0);
+  if (mode === 'stunt') viewport.setCarLift(pose.y, pose.pitch, pose.roll);
   viewport.resize();
   const inspectedCopy = inspected
     ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
     : null;
-  syncChrome(
-    chromeHost,
-    state,
-    mode,
-    manualOpen,
-    manualStep,
-    inspectedCopy,
-    { steer: steerAngle, speed: pose.speed },
-    allInstalled(state.a),
-    {
-      placeLabel: selected ? placeGroupLabel(selected) : null,
-      placeable: selected ? canPlace(selected, state.a).ok : false,
-      cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
-      courseOn,
-      crashActive,
-      crashReport,
-      passengerIntegrity: crashReport ? passengerIntegrityPercent(state.p.wheelbase, state.p.wheelRadius) : undefined,
-    },
-  );
+  const next = selected ?? nextOpenPart(state.a);
+  syncChrome(chromeHost, state, mode, inspectedCopy, { steer: steerAngle, speed: pose.speed }, allInstalled(state.a), {
+    placeLabel: next ? partLabel(next) : null,
+    placeable: next ? canPlace(next, state.a).ok : false,
+    cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
+    unlocked: unlocked || allInstalled(state.a),
+    crashed,
+    completed,
+    bowled,
+    bestJump,
+    labCert,
+    labLevers,
+  });
   document.body.dataset.mode = mode;
   document.body.dataset.installed = String(state.a.length);
-  document.body.classList.toggle('manual-open', manualOpen);
   justPlaced = null;
 
   window.__KIT__ = {
@@ -635,26 +608,19 @@ function paint(): void {
     exporters: 0,
     pickPart,
     seatPart,
-    autoAssemble: () => {
-      enterBench();
-      selected = null;
-      justPlaced = null;
-      if (manualOpen) manualStep = manualStepFromInstalled(ALL_INSTANCE_IDS);
-      showHint('');
-      setInstalled(ALL_INSTANCE_IDS);
-      reframePending = true;
-      viewport.reframeOverview();
-    },
+    autoAssemble: () => instantBuild(),
     resetBench,
-    enterDrive,
-    enterBench,
+    enterDrive: () => enterStunt(),
+    enterStunt,
+    enterLab,
+    enterBench: () => enterBuild(),
+    enterBuild,
     enterTune,
-      setDriveInput: (nextThrottle: number, nextSteer: number) => {
+    setDriveInput: (nextThrottle: number, nextSteer: number) => {
       throttle = nextThrottle;
       steerAxis = nextSteer;
       steerDirect = false;
     },
-    openManual: (open: boolean) => setManual(open),
     getHint: () => hint,
     getNote: () => '',
     getMode: () => mode,
@@ -667,24 +633,17 @@ function paint(): void {
     getWheelSpinZ: (id?: string) => viewport.getWheelSpinZ(id),
     trackCount: () => viewport.trackCount(),
     unboxedCount: () => ALL_INSTANCE_IDS.length - state.a.length,
-      inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => viewport.inspect(kind, designParams(state)),
-      overhead: () => viewport.overhead(),
-      chassisScreenBox: () => viewport.chassisScreenBox(designParams(state), state.a.includes('chassis') && state.a.length > 1),
-      previewSteer: (deg: number) => {
-        state = clampState({ ...state, s: { ...state.s, steerInput: deg } });
-        paint();
-      },
+    inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => viewport.inspect(kind, designParams(state)),
+    overhead: () => viewport.overhead(),
+    chassisScreenBox: () => viewport.chassisScreenBox(designParams(state), state.a.includes('chassis') && state.a.length > 1),
+    previewSteer: (deg: number) => {
+      state = clampState({ ...state, s: { ...state.s, steerInput: deg } });
+      paint();
+    },
     closeup: () => viewport.closeup(),
     seatWorld: (id: string) => viewport.seatWorld(id),
-    seatSelected: () => {
-      if (!selected) return;
-      const target = mountTargets(selected)[0];
-      seatPart(selected, target?.id ?? null);
-    },
-    explainPart: (id: string) => {
-      if (!isInstanceId(id)) return '';
-      return partReadout(id);
-    },
+    seatSelected: () => placeSelected(),
+    explainPart: (id: string) => (isInstanceId(id) ? partReadout(id) : ''),
     getReadout: () => (inspected ? partReadout(inspected) : ''),
     inspectPart: (id: string) => {
       if (isInstanceId(id)) inspectPart(id);
@@ -692,18 +651,40 @@ function paint(): void {
     removeInspected,
     getInspected: () => inspected,
     getSteerAngle: () => steerAngle,
-      getLookTarget: () => viewport.getLookTarget(),
-      getCameraPosition: () => viewport.getCameraPosition(),
-      getCameraUp: () => viewport.getCameraUp(),
-    isManualOpen: () => manualOpen,
+    getLookTarget: () => viewport.getLookTarget(),
+    getCameraPosition: () => viewport.getCameraPosition(),
+    getCameraUp: () => viewport.getCameraUp(),
     courseVisible: () => viewport.courseVisible(),
     courseScreenLayout: () => viewport.courseScreenLayout(),
     carScreenPoint: () => viewport.carScreenPoint(),
-    crashActive: () => crashActive,
-    crashReport: () => crashReport,
-    crashLeftovers: () => viewport.crashLeftovers(),
-    startSafetyTest: () => startCrashTest(),
-    endCrashTest: () => endCrashTest(),
+    crashActive: () => crashed,
+    crashReport: () => Boolean(labCert),
+    crashLeftovers: () => viewport.leakedMeshes(),
+    scatteredCount: () => viewport.scatteredCount(),
+    intactCarScreenBox: () => viewport.intactCarScreenBox(),
+    stuntLandmarkScreen: () => viewport.stuntLandmarkScreen(),
+    labEjected: () => viewport.labEjected(),
+    startSafetyTest: () => enterLab(),
+    endCrashTest: () => enterStunt(),
+    instantBuild,
+    reassembleRetry,
+    setLabLevers: (next: LabLevers) => {
+      labLevers = next;
+      paint();
+    },
+    getLab: () => evaluateLab(labLevers, tuneGeom()),
+    getLabCert: () => labCert,
+    getStunt: () => ({ bowled, bestJump, crashed, completed }),
+    setHeroCapture: (on: boolean) => {
+      instantBuild();
+      viewport.setHeroCapture(on);
+      document.body.classList.toggle('hero-capture', on);
+    },
+    yardSale: () => {
+      crashed = true;
+      viewport.beginYardSale();
+      paint();
+    },
   };
 }
 
@@ -718,17 +699,12 @@ canvasHost.addEventListener('touchstart', (event) => event.preventDefault(), { p
 canvasHost.addEventListener(
   'pointerdown',
   (event) => {
-    if (mode !== 'bench') return;
+    if (mode !== 'build') return;
     reframePending = false;
     viewport.cancelCameraEase();
     const hit = viewport.pick(event.clientX, event.clientY);
     pointerDown = { x: event.clientX, y: event.clientY, id: hit.instanceId, at: performance.now() };
-    if (
-      !selected &&
-      hit.instanceId &&
-      isInstanceId(hit.instanceId) &&
-      !state.a.includes(hit.instanceId)
-    ) {
+    if (!selected && hit.instanceId && isInstanceId(hit.instanceId) && !state.a.includes(hit.instanceId)) {
       dragging = hit.instanceId;
       dragFromDock = false;
       viewport.setOrbitEnabled(false);
@@ -760,16 +736,13 @@ canvasHost.addEventListener('pointerup', (event) => {
   dragging = null;
   dragPoint = null;
   viewport.setOrbitEnabled(true);
-  if (mode !== 'bench') return;
+  if (mode !== 'build') return;
   const hit = viewport.pick(event.clientX, event.clientY);
   const moved = Math.hypot(dx, dy);
   const tap = moved < 10 && elapsed < 300;
   if (!tap) {
-    if (dragged && moved >= 10 && !selected) {
-      seatDraggedPart(dragged, event.clientX, event.clientY);
-    } else {
-      paint();
-    }
+    if (dragged && moved >= 10 && !selected) seatDraggedPart(dragged, event.clientX, event.clientY);
+    else paint();
     return;
   }
   if (selected) {
@@ -846,26 +819,13 @@ function seatDraggedPart(part: InstanceId, clientX: number, clientY: number): vo
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   keys.add(key);
-  if (event.key === 'Escape' && crashActive) {
+  if (mode === 'stunt' && (key === ' ' || key.startsWith('arrow') || key === 'r')) {
     event.preventDefault();
-    endCrashTest();
-    return;
+    if (key === 'r') reassembleRetry();
   }
-  if (crashActive && (key === ' ' || key.startsWith('arrow') || key === 'w' || key === 'a' || key === 's' || key === 'd')) {
+  if ((event.key === ' ' || event.key === 'Enter') && mode === 'build') {
     event.preventDefault();
-    return;
-  }
-  if (mode === 'drive' && (key === ' ' || key.startsWith('arrow') || key === 'r')) {
-    event.preventDefault();
-    if (key === 'r' && !crashActive) {
-      pose = allInstalled(state.a) ? driveSpawn() : { x: 0, z: 0, yaw: 0, travel: 0, speed: 0 };
-      viewport.clearTracks();
-    }
-  }
-  if ((event.key === ' ' || event.key === 'Enter') && mode === 'bench' && selected) {
-    event.preventDefault();
-    const target = mountTargets(selected)[0];
-    seatPart(selected, target?.id ?? null);
+    placeSelected();
   }
 });
 window.addEventListener('keyup', (event) => {
@@ -875,6 +835,7 @@ window.addEventListener('keyup', (event) => {
 window.addEventListener('hashchange', () => {
   const loaded = loadFromHash(window.location.hash);
   state = loaded.state;
+  unlocked = unlocked || allInstalled(state.a);
   if (loaded.notice) showNotice(loaded.notice);
   showRemix(loaded.shared);
   paint();
@@ -887,69 +848,22 @@ document.addEventListener('gesturestart', preventGesture as EventListener);
 document.addEventListener('gesturechange', preventGesture as EventListener);
 
 paint();
-if (!state.a.length && mode === 'bench') {
-  showHint('Select Chassis below to lay the deck');
-}
+if (selected) frameSelectedSeat();
 
 declare global {
   interface Window {
-    __KIT__?: {
-      getState: () => LabState;
-      setParam: (key: string, value: number) => void;
-      getChecks: () => ReturnType<typeof runChecks>;
-      getMotion: () => ReturnType<typeof solveMotion>;
-      encode: () => string;
-      canvas: () => HTMLCanvasElement;
-      exporters: number;
-      pickPart: (id: string) => void;
-      seatPart: (part: string, targetId: string | null) => void;
+    __KIT__?: Record<string, unknown> & {
       autoAssemble: () => void;
       resetBench: () => void;
       enterDrive: () => void;
       enterBench: () => void;
       enterTune: () => void;
-      setDriveInput: (throttle: number, steer: number) => void;
-      openManual: (open: boolean) => void;
-      getHint: () => string;
-      getNote: () => string;
+      enterStunt: () => void;
+      enterLab: () => void;
+      instantBuild: () => void;
+      setHeroCapture: (on: boolean) => void;
       getMode: () => LabMode;
-      isDriving: () => boolean;
-      portScreenPoint: (id: string) => { x: number; y: number } | null;
-      partScreenPoint: (id: string) => { x: number; y: number } | null;
-      getPose: () => DrivePose;
-      getNoseForward: () => { x: number; z: number };
-      getCarRotationY: () => number;
-      getWheelSpinZ: (id?: string) => number | null;
-      trackCount: () => number;
-      unboxedCount: () => number;
-      inspect: (kind: 'steering' | 'drive' | 'chassis' | 'seated' | 'assembly') => void;
-      overhead: () => void;
-      chassisScreenBox: () => { left: number; right: number; top: number; bottom: number };
-      closeup: () => void;
-      seatWorld: (id: string) => [number, number, number] | null;
-      seatSelected: () => void;
-      explainPart: (id: string) => string;
-      getReadout: () => string;
-      inspectPart: (id: string) => void;
-      removeInspected: () => void;
-      getInspected: () => string | null;
-      getSteerAngle: () => number;
-      getLookTarget: () => { x: number; y: number; z: number };
-      getCameraPosition: () => { x: number; y: number; z: number };
-      getCameraUp: () => { x: number; y: number; z: number };
-      isManualOpen: () => boolean;
-      previewSteer: (deg: number) => void;
-      courseVisible: () => boolean;
-      courseScreenLayout: () => {
-        cones: Array<{ x: number; y: number }>;
-        chalk: { left: number; right: number; top: number; bottom: number };
-      };
-      carScreenPoint: () => { x: number; y: number };
-      crashActive: () => boolean;
-      crashReport: () => boolean;
-      crashLeftovers: () => number;
-      startSafetyTest: () => void;
-      endCrashTest: () => void;
+      canvas: () => HTMLCanvasElement;
     };
   }
 }
