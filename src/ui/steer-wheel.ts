@@ -2,7 +2,27 @@ export const WHEEL_VISUAL_LOCK_DEG = 120;
 export const STEER_LOCK_DEG = 30;
 export const WHEEL_STEER_RATIO = WHEEL_VISUAL_LOCK_DEG / STEER_LOCK_DEG;
 export const WHEEL_SPRING_MS = 260;
-export const HORIZONTAL_PX_PER_VISUAL_DEG = 0.78;
+export const HORIZONTAL_LOCK_PX = 72;
+export const HUB_GRAB_RATIO = 0.48;
+export const HUB_CROSS_RATIO = 0.25;
+export const PENDING_LOCK_PX = 10;
+export const HORIZONTAL_SLIDE_RATIO = 2.2;
+
+export type WheelGestureMode = 'pending' | 'horizontal' | 'circular';
+
+export interface WheelGestureState {
+  mode: WheelGestureMode;
+  startX: number;
+  startY: number;
+  startWheelDeg: number;
+  centerX: number;
+  centerY: number;
+  radius: number;
+  lastAngle: number;
+  circularDeg: number;
+  hubCrossing: boolean;
+  wheelDeg: number;
+}
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -36,32 +56,91 @@ export function pointerAngle(dx: number, dy: number): number {
   return Math.atan2(dy, dx);
 }
 
-export function startsNearCenterOrTop(
-  startX: number,
-  startY: number,
-  centerX: number,
-  centerY: number,
-  radius: number,
-): boolean {
-  const dx = startX - centerX;
-  const dy = startY - centerY;
-  const dist = Math.hypot(dx, dy);
-  const nearCenter = dist < Math.max(16, radius * 0.34);
-  const nearTop = startY < centerY - radius * 0.22 && Math.abs(dx) < radius * 0.58;
-  return nearCenter || nearTop;
+export function horizontalWheelDeg(startWheelDeg: number, dx: number): number {
+  return clampVisualDeg(startWheelDeg + dx * (WHEEL_VISUAL_LOCK_DEG / HORIZONTAL_LOCK_PX));
 }
 
-export function blendWheelVisual(options: {
-  startVisual: number;
-  circularVisual: number;
-  horizontalDx: number;
-  orbitDeg: number;
-  forgive: boolean;
-}): number {
-  const horizontal = clampVisualDeg(options.startVisual + options.horizontalDx / HORIZONTAL_PX_PER_VISUAL_DEG);
-  if (!options.forgive) return clampVisualDeg(options.circularVisual);
-  const orbitWeight = clamp(Math.abs(options.orbitDeg) / 16, 0, 1);
-  return clampVisualDeg(horizontal * (1 - orbitWeight) + options.circularVisual * orbitWeight);
+export function beginWheelGesture(options: {
+  startX: number;
+  startY: number;
+  startWheelDeg: number;
+  centerX: number;
+  centerY: number;
+  radius: number;
+}): WheelGestureState {
+  const radius = Math.max(1, options.radius);
+  const startRadius = Math.hypot(options.startX - options.centerX, options.startY - options.centerY);
+  const hubGrab = startRadius < HUB_GRAB_RATIO * radius;
+  return {
+    mode: hubGrab ? 'horizontal' : 'pending',
+    startX: options.startX,
+    startY: options.startY,
+    startWheelDeg: options.startWheelDeg,
+    centerX: options.centerX,
+    centerY: options.centerY,
+    radius,
+    lastAngle: pointerAngle(options.startX - options.centerX, options.startY - options.centerY),
+    circularDeg: options.startWheelDeg,
+    hubCrossing: false,
+    wheelDeg: options.startWheelDeg,
+  };
+}
+
+export function moveWheelGesture(state: WheelGestureState, x: number, y: number): WheelGestureState {
+  const dx = x - state.startX;
+  const dy = y - state.startY;
+  const travel = Math.hypot(dx, dy);
+
+  if (state.mode === 'horizontal') {
+    return { ...state, wheelDeg: horizontalWheelDeg(state.startWheelDeg, x - state.startX) };
+  }
+
+  if (state.mode === 'pending') {
+    if (travel < PENDING_LOCK_PX) return { ...state, wheelDeg: state.startWheelDeg };
+    if (Math.abs(dx) >= HORIZONTAL_SLIDE_RATIO * Math.abs(dy)) {
+      return {
+        ...state,
+        mode: 'horizontal',
+        wheelDeg: horizontalWheelDeg(state.startWheelDeg, x - state.startX),
+      };
+    }
+    return applyCircularSample(
+      {
+        ...state,
+        mode: 'circular',
+        lastAngle: pointerAngle(state.startX - state.centerX, state.startY - state.centerY),
+        circularDeg: state.startWheelDeg,
+        hubCrossing: false,
+      },
+      x,
+      y,
+    );
+  }
+
+  return applyCircularSample(state, x, y);
+}
+
+export function simulateWheelGesture(
+  start: {
+    startX: number;
+    startY: number;
+    startWheelDeg?: number;
+    centerX: number;
+    centerY: number;
+    radius: number;
+  },
+  points: ReadonlyArray<{ x: number; y: number }>,
+): WheelGestureState {
+  let state = beginWheelGesture({
+    startX: start.startX,
+    startY: start.startY,
+    startWheelDeg: start.startWheelDeg ?? 0,
+    centerX: start.centerX,
+    centerY: start.centerY,
+    radius: start.radius,
+  });
+  for (const point of points) state = moveWheelGesture(state, point.x, point.y);
+  return state;
 }
 
 export function springVisualDeg(startVisual: number, elapsedMs: number, durationMs = WHEEL_SPRING_MS): number {
@@ -71,4 +150,28 @@ export function springVisualDeg(startVisual: number, elapsedMs: number, duration
   const eased = 1 - (1 - t) ** 3;
   const next = startVisual * (1 - eased);
   return Math.abs(next) < 0.08 ? 0 : next;
+}
+
+function applyCircularSample(state: WheelGestureState, x: number, y: number): WheelGestureState {
+  const radius = Math.hypot(x - state.centerX, y - state.centerY);
+  if (radius < HUB_CROSS_RATIO * state.radius) {
+    return { ...state, hubCrossing: true, wheelDeg: clampVisualDeg(state.circularDeg) };
+  }
+  const angle = pointerAngle(x - state.centerX, y - state.centerY);
+  if (state.hubCrossing) {
+    return {
+      ...state,
+      hubCrossing: false,
+      lastAngle: angle,
+      wheelDeg: clampVisualDeg(state.circularDeg),
+    };
+  }
+  const deltaDeg = (unwrapRadians(angle - state.lastAngle) * 180) / Math.PI;
+  const circularDeg = state.circularDeg + deltaDeg;
+  return {
+    ...state,
+    lastAngle: angle,
+    circularDeg,
+    wheelDeg: clampVisualDeg(circularDeg),
+  };
 }

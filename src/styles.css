@@ -605,8 +605,8 @@ a,
 }
 
 .steer-wheel-svg {
-  width: 124px;
-  height: 124px;
+  width: 104px;
+  height: 104px;
   overflow: visible;
   filter: drop-shadow(2px 6px 10px rgba(68, 50, 32, 0.16));
 }
@@ -1033,11 +1033,11 @@ body[data-mode="drive"] .mount-hint {
 
 @media (min-width: 761px) {
   .steer-wheel {
-    width: 134px;
+    width: 124px;
   }
 
   .steer-wheel-svg {
-    width: 134px;
-    height: 134px;
+    width: 112px;
+    height: 112px;
   }
 }

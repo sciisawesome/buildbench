@@ -96,6 +96,94 @@ async function dockDragAssemble(page) {
   return seated;
 }
 
+async function svgWheelBox(page) {
+  const box = await page.locator('.steer-wheel-svg').boundingBox();
+  if (!box) throw new Error('steering wheel SVG missing');
+  return box;
+}
+
+async function waitSteerSettled(page) {
+  await page.waitForFunction(
+    () =>
+      Math.abs(window.__KIT__.getSteerAngle()) < 0.6 &&
+      Math.abs(Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0')) < 2,
+    null,
+    { timeout: 2000 },
+  );
+}
+
+async function slideWheel(page, start, dx, dy = 0) {
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + dx, start.y + dy, { steps: 12 });
+  await page.waitForTimeout(60);
+  const held = await page.evaluate(() => ({
+    steer: window.__KIT__.getSteerAngle(),
+    wheelDeg: Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0'),
+  }));
+  await page.mouse.up();
+  await waitSteerSettled(page);
+  return held;
+}
+
+async function orbitWheel(page, clockwise) {
+  const svg = await svgWheelBox(page);
+  const cx = svg.x + svg.width / 2;
+  const cy = svg.y + svg.height / 2;
+  const radius = svg.width / 2 - 2;
+  const startAngle = 0;
+  await page.mouse.move(cx + radius, cy);
+  await page.mouse.down();
+  const steps = 18;
+  const sweep = ((clockwise ? 1 : -1) * 150 * Math.PI) / 180;
+  for (let i = 1; i <= steps; i += 1) {
+    const angle = startAngle + (sweep * i) / steps;
+    await page.mouse.move(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+  }
+  await page.waitForTimeout(60);
+  const held = await page.evaluate(() => ({
+    steer: window.__KIT__.getSteerAngle(),
+    wheelDeg: Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0'),
+  }));
+  await page.mouse.up();
+  await waitSteerSettled(page);
+  return held;
+}
+
+async function assertGestureSigns(page, label) {
+  const svg = await svgWheelBox(page);
+  const cx = svg.x + svg.width / 2;
+  const cy = svg.y + svg.height / 2;
+  const radius = svg.width / 2;
+  const hubLeft = await slideWheel(page, { x: cx, y: cy }, -72);
+  if (!(hubLeft.steer <= -25) || !(hubLeft.wheelDeg < 0)) {
+    throw new Error(`${label} hub left slide snapped wrong ${JSON.stringify(hubLeft)}`);
+  }
+  const belowLeft = await slideWheel(page, { x: cx, y: cy + 8 }, -72);
+  const belowRight = await slideWheel(page, { x: cx, y: cy + 8 }, 72);
+  if (!(belowLeft.steer < 0) || !(belowRight.steer > 0)) {
+    throw new Error(`${label} hub-below slides inverted ${JSON.stringify({ belowLeft, belowRight })}`);
+  }
+  const sixLeft = await slideWheel(page, { x: cx, y: cy + radius - 2 }, -72);
+  const sixRight = await slideWheel(page, { x: cx, y: cy + radius - 2 }, 72);
+  if (!(sixLeft.steer < 0) || !(sixRight.steer > 0)) {
+    throw new Error(`${label} 6 o'clock slides inverted ${JSON.stringify({ sixLeft, sixRight })}`);
+  }
+  const threeLeft = await slideWheel(page, { x: cx + radius - 2, y: cy }, -72);
+  const threeRight = await slideWheel(page, { x: cx + radius - 2, y: cy }, 72);
+  if (!(threeLeft.steer < 0) || !(threeRight.steer > 0)) {
+    throw new Error(`${label} 3 o'clock slides inverted ${JSON.stringify({ threeLeft, threeRight })}`);
+  }
+  const ccw = await orbitWheel(page, false);
+  const cw = await orbitWheel(page, true);
+  if (!(ccw.steer <= -25) || !(ccw.wheelDeg <= -100)) {
+    throw new Error(`${label} circular CCW missed lock ${JSON.stringify(ccw)}`);
+  }
+  if (!(cw.steer >= 25) || !(cw.wheelDeg >= 100)) {
+    throw new Error(`${label} circular CW missed lock ${JSON.stringify(cw)}`);
+  }
+}
+
 async function driveChrome(page) {
   return page.evaluate(() => {
     const hud = document.querySelector('#drive-hud');
@@ -207,38 +295,12 @@ try {
   if (desktopGap < 36) throw new Error(`desktop wheel/pedal gap ${desktopGap}`);
   results.push('desktop birch wheel, brake, and gas render');
 
-  const wheelBox = await desktop.locator('#steer-wheel').boundingBox();
-  if (!wheelBox) throw new Error('desktop wheel missing box');
-  const wheelCx = wheelBox.x + wheelBox.width / 2;
-  const wheelCy = wheelBox.y + 18;
-  await desktop.mouse.move(wheelCx, wheelCy);
-  await desktop.mouse.down();
-  await desktop.mouse.move(wheelCx + 78, wheelCy + 6, { steps: 12 });
-  await desktop.waitForTimeout(80);
-  const dragged = await desktop.evaluate(() => ({
-    steer: window.__KIT__.getSteerAngle(),
-    wheelDeg: Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0'),
-  }));
-  if (!(dragged.steer > 10)) throw new Error(`desktop wheel drag right steer ${dragged.steer}`);
-  if (!(dragged.wheelDeg > 40)) throw new Error(`desktop wheel did not rotate clockwise ${dragged.wheelDeg}`);
-  const ratio = dragged.wheelDeg / Math.max(0.001, dragged.steer);
-  if (ratio < 3.4 || ratio > 4.6) throw new Error(`desktop 4:1 ratio off ${JSON.stringify(dragged)} ratio ${ratio}`);
-  await desktop.mouse.up();
-  await desktop.waitForFunction(
-    () =>
-      Math.abs(window.__KIT__.getSteerAngle()) < 0.6 &&
-      Math.abs(Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0')) < 2,
-    null,
-    { timeout: 2000 },
-  );
-  const sprung = await desktop.evaluate(() => ({
-    steer: window.__KIT__.getSteerAngle(),
-    wheelDeg: Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0'),
-  }));
-  if (Math.abs(sprung.steer) > 0.6 || Math.abs(sprung.wheelDeg) > 2) {
-    throw new Error(`desktop spring-back missed center ${JSON.stringify(sprung)}`);
+  const desktopSvg = await svgWheelBox(desktop);
+  if (Math.abs(desktopSvg.width - 112) > 1.5 || Math.abs(desktopSvg.height - 112) > 1.5) {
+    throw new Error(`desktop SVG wheel size ${desktopSvg.width}x${desktopSvg.height}`);
   }
-  results.push(`desktop wheel drag ${dragged.steer.toFixed(1)}° and spring-back`);
+  await assertGestureSigns(desktop, 'desktop');
+  results.push('desktop hub/rim slides, circular lock, and 112px wheel');
 
   await desktop.keyboard.down('w');
   await desktop.keyboard.down('d');
@@ -339,6 +401,15 @@ try {
   );
   if (labelSpread > 3) throw new Error(`mobile micro-label baseline spread ${labelSpread}`);
   results.push('mobile wheel left, pedals right, telemetry above, no keyboard hint');
+
+  const mobileSvg = await svgWheelBox(mobile);
+  if (Math.abs(mobileSvg.width - 104) > 1.5 || Math.abs(mobileSvg.height - 104) > 1.5) {
+    throw new Error(`mobile SVG wheel size ${mobileSvg.width}x${mobileSvg.height}`);
+  }
+  const mobileHit = await mobile.locator('#steer-wheel').boundingBox();
+  if (!mobileHit || mobileHit.width < 120) throw new Error(`mobile wheel hit zone ${mobileHit?.width}`);
+  await assertGestureSigns(mobile, 'mobile');
+  results.push('mobile hub/rim slides, circular lock, and 104px wheel');
 
   const multi = await mobile.evaluate(async () => {
     const wheel = document.querySelector('#steer-wheel');

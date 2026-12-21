@@ -1,13 +1,11 @@
 import {
-  blendWheelVisual,
-  clampVisualDeg,
-  pointerAngle,
+  beginWheelGesture,
+  moveWheelGesture,
   springVisualDeg,
-  startsNearCenterOrTop,
   steerToVisualDeg,
-  unwrapRadians,
   visualToSteerAxis,
   WHEEL_SPRING_MS,
+  type WheelGestureState,
 } from './steer-wheel';
 
 export interface DriveConsoleHandlers {
@@ -22,15 +20,7 @@ const BRAKE_KEYS = new Set([' ', 's', 'arrowdown']);
 
 interface WheelGesture {
   pointerId: number;
-  startX: number;
-  startY: number;
-  lastAngle: number;
-  startVisual: number;
-  circularVisual: number;
-  orbitDeg: number;
-  forgive: boolean;
-  centerX: number;
-  centerY: number;
+  motion: WheelGestureState;
 }
 
 interface PedalHold {
@@ -52,17 +42,17 @@ export function driveConsoleMarkup(): string {
   return `
     <div class="drive-console" id="drive-console">
       <button type="button" class="steer-wheel" id="steer-wheel" aria-label="Steering wheel">
-        <svg class="steer-wheel-svg" viewBox="0 0 124 124" aria-hidden="true">
-          <line class="steer-tick" x1="62" y1="2.5" x2="62" y2="8" />
+        <svg class="steer-wheel-svg" viewBox="0 0 104 104" aria-hidden="true">
+          <line class="steer-tick" x1="52" y1="-5" x2="52" y2="-0.5" />
           <g class="steer-rotor" id="steer-rotor">
-            <circle class="steer-rim" cx="62" cy="62" r="52" />
-            <circle class="steer-rim-inner" cx="62" cy="62" r="43.5" />
-            <path class="steer-band" d="M46.5 16.8 A52 52 0 0 1 77.5 16.8" />
-            <path class="steer-spoke" d="M74.5 62 H104.2" />
-            <path class="steer-spoke" d="M49.5 62 H19.8" />
-            <path class="steer-spoke" d="M62 74.5 V104.2" />
-            <circle class="steer-hub" cx="62" cy="62" r="12.2" />
-            <circle class="steer-pin" cx="62" cy="62" r="3.4" />
+            <circle class="steer-rim" cx="52" cy="52" r="51" />
+            <circle class="steer-rim-inner" cx="52" cy="52" r="42.5" />
+            <path class="steer-band" d="M36.8 7.2 A51 51 0 0 1 67.2 7.2" />
+            <path class="steer-spoke" d="M64.1 45 L88.4 31" />
+            <path class="steer-spoke" d="M39.9 45 L15.6 31" />
+            <path class="steer-spoke" d="M52 66 V94" />
+            <circle class="steer-hub" cx="52" cy="52" r="12.2" />
+            <circle class="steer-pin" cx="52" cy="52" r="3.4" />
           </g>
         </svg>
         <span class="drive-micro">STEER</span>
@@ -156,20 +146,17 @@ function onWheelDown(event: PointerEvent, wheel: HTMLElement, handlers: DriveCon
   const svg = wheel.querySelector('.steer-wheel-svg')?.getBoundingClientRect() ?? box;
   const centerX = svg.left + svg.width / 2;
   const centerY = svg.top + svg.height / 2;
-  const radius = Math.min(svg.width, svg.height) * (52 / 124);
-  const dx = event.clientX - centerX;
-  const dy = event.clientY - centerY;
+  const radius = Math.min(svg.width, svg.height) / 2;
   wheelGesture = {
     pointerId: event.pointerId,
-    startX: event.clientX,
-    startY: event.clientY,
-    lastAngle: pointerAngle(dx, dy),
-    startVisual: wheelVisual,
-    circularVisual: wheelVisual,
-    orbitDeg: 0,
-    forgive: startsNearCenterOrTop(event.clientX, event.clientY, centerX, centerY, radius),
-    centerX,
-    centerY,
+    motion: beginWheelGesture({
+      startX: event.clientX,
+      startY: event.clientY,
+      startWheelDeg: wheelVisual,
+      centerX,
+      centerY,
+      radius,
+    }),
   };
 }
 
@@ -189,23 +176,8 @@ function onPedalDown(
 
 function onPointerMove(event: PointerEvent): void {
   if (!wheelGesture || event.pointerId !== wheelGesture.pointerId || !boundHandlers) return;
-  const dx = event.clientX - wheelGesture.centerX;
-  const dy = event.clientY - wheelGesture.centerY;
-  const radius = Math.hypot(dx, dy);
-  if (radius > 6) {
-    const angle = pointerAngle(dx, dy);
-    const deltaDeg = (unwrapRadians(angle - wheelGesture.lastAngle) * 180) / Math.PI;
-    wheelGesture.lastAngle = angle;
-    wheelGesture.circularVisual = clampVisualDeg(wheelGesture.circularVisual + deltaDeg);
-    wheelGesture.orbitDeg += deltaDeg;
-  }
-  wheelVisual = blendWheelVisual({
-    startVisual: wheelGesture.startVisual,
-    circularVisual: wheelGesture.circularVisual,
-    horizontalDx: event.clientX - wheelGesture.startX,
-    orbitDeg: wheelGesture.orbitDeg,
-    forgive: wheelGesture.forgive,
-  });
+  wheelGesture.motion = moveWheelGesture(wheelGesture.motion, event.clientX, event.clientY);
+  wheelVisual = wheelGesture.motion.wheelDeg;
   if (boundRoot) applyWheelVisual(boundRoot, wheelVisual);
   boundHandlers.onSteerDirect(true);
   boundHandlers.onSteer(visualToSteerAxis(wheelVisual));
@@ -297,7 +269,7 @@ function publishThrottle(handlers: DriveConsoleHandlers): void {
 function applyWheelVisual(root: HTMLElement, visualDeg: number): void {
   const rotor = root.querySelector<SVGGElement>('#steer-rotor');
   const wheel = root.querySelector<HTMLElement>('#steer-wheel');
-  if (rotor) rotor.setAttribute('transform', `rotate(${visualDeg.toFixed(2)} 62 62)`);
+  if (rotor) rotor.setAttribute('transform', `rotate(${visualDeg.toFixed(2)} 52 52)`);
   if (wheel) wheel.dataset.wheelDeg = visualDeg.toFixed(2);
 }
 
