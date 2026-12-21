@@ -126,18 +126,25 @@ async function slideWheel(page, start, dx, dy = 0) {
   return held;
 }
 
-async function orbitWheel(page, clockwise) {
+function clockPoint(cx, cy, radius, hours) {
+  const angle = ((hours % 12) / 12) * Math.PI * 2 - Math.PI / 2;
+  return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
+}
+
+async function orbitFrom(page, hours, degrees, clockwise) {
   const svg = await svgWheelBox(page);
   const cx = svg.x + svg.width / 2;
   const cy = svg.y + svg.height / 2;
   const radius = svg.width / 2 - 2;
-  const startAngle = 0;
-  await page.mouse.move(cx + radius, cy);
+  const start = clockPoint(cx, cy, radius, hours);
+  await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  const steps = 18;
-  const sweep = ((clockwise ? 1 : -1) * 150 * Math.PI) / 180;
+  const steps = Math.max(10, Math.round(degrees / 8));
+  const startTurn = ((hours % 12) / 12) * Math.PI * 2;
+  const sweep = ((clockwise ? 1 : -1) * degrees * Math.PI) / 180;
   for (let i = 1; i <= steps; i += 1) {
-    const angle = startAngle + (sweep * i) / steps;
+    const turn = startTurn + (sweep * i) / steps;
+    const angle = turn - Math.PI / 2;
     await page.mouse.move(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
   }
   await page.waitForTimeout(60);
@@ -150,37 +157,53 @@ async function orbitWheel(page, clockwise) {
   return held;
 }
 
+async function assertFullLock(label, held, sign) {
+  if (sign < 0) {
+    if (!(held.steer <= -25) || !(held.wheelDeg <= -100)) {
+      throw new Error(`${label} missed negative lock ${JSON.stringify(held)}`);
+    }
+  } else if (!(held.steer >= 25) || !(held.wheelDeg >= 100)) {
+    throw new Error(`${label} missed positive lock ${JSON.stringify(held)}`);
+  }
+}
+
 async function assertGestureSigns(page, label) {
   const svg = await svgWheelBox(page);
   const cx = svg.x + svg.width / 2;
   const cy = svg.y + svg.height / 2;
-  const radius = svg.width / 2;
-  const hubLeft = await slideWheel(page, { x: cx, y: cy }, -72);
-  if (!(hubLeft.steer <= -25) || !(hubLeft.wheelDeg < 0)) {
-    throw new Error(`${label} hub left slide snapped wrong ${JSON.stringify(hubLeft)}`);
+  const radius = svg.width / 2 - 2;
+  const slides = [
+    ['hub centre', { x: cx, y: cy }],
+    ['hub +6x', { x: cx + 6, y: cy }],
+    ['hub -6x', { x: cx - 6, y: cy }],
+    ['hub +8y', { x: cx, y: cy + 8 }],
+    ['12 o clock', clockPoint(cx, cy, radius, 12)],
+    ['3 o clock', clockPoint(cx, cy, radius, 3)],
+    ['9 o clock', clockPoint(cx, cy, radius, 9)],
+    ['6 o clock', clockPoint(cx, cy, radius, 6)],
+    ['4:30', clockPoint(cx, cy, radius, 4.5)],
+    ['7:30', clockPoint(cx, cy, radius, 7.5)],
+  ];
+  for (const [name, start] of slides) {
+    const left = await slideWheel(page, start, -72);
+    const right = await slideWheel(page, start, 72);
+    if (!(left.steer <= -25) || !(left.wheelDeg < 0) || !(right.steer >= 25) || !(right.wheelDeg > 0)) {
+      throw new Error(`${label} ${name} horizontal slide inverted ${JSON.stringify({ left, right })}`);
+    }
   }
-  const belowLeft = await slideWheel(page, { x: cx, y: cy + 8 }, -72);
-  const belowRight = await slideWheel(page, { x: cx, y: cy + 8 }, 72);
-  if (!(belowLeft.steer < 0) || !(belowRight.steer > 0)) {
-    throw new Error(`${label} hub-below slides inverted ${JSON.stringify({ belowLeft, belowRight })}`);
+
+  const sixCcw40 = await orbitFrom(page, 6, 40, false);
+  if (!(sixCcw40.steer <= -9) || !(sixCcw40.wheelDeg < 0)) {
+    throw new Error(`${label} 6 o'clock 40° CCW inverted ${JSON.stringify(sixCcw40)}`);
   }
-  const sixLeft = await slideWheel(page, { x: cx, y: cy + radius - 2 }, -72);
-  const sixRight = await slideWheel(page, { x: cx, y: cy + radius - 2 }, 72);
-  if (!(sixLeft.steer < 0) || !(sixRight.steer > 0)) {
-    throw new Error(`${label} 6 o'clock slides inverted ${JSON.stringify({ sixLeft, sixRight })}`);
-  }
-  const threeLeft = await slideWheel(page, { x: cx + radius - 2, y: cy }, -72);
-  const threeRight = await slideWheel(page, { x: cx + radius - 2, y: cy }, 72);
-  if (!(threeLeft.steer < 0) || !(threeRight.steer > 0)) {
-    throw new Error(`${label} 3 o'clock slides inverted ${JSON.stringify({ threeLeft, threeRight })}`);
-  }
-  const ccw = await orbitWheel(page, false);
-  const cw = await orbitWheel(page, true);
-  if (!(ccw.steer <= -25) || !(ccw.wheelDeg <= -100)) {
-    throw new Error(`${label} circular CCW missed lock ${JSON.stringify(ccw)}`);
-  }
-  if (!(cw.steer >= 25) || !(cw.wheelDeg >= 100)) {
-    throw new Error(`${label} circular CW missed lock ${JSON.stringify(cw)}`);
+  assertFullLock(`${label} 6 o'clock 120° CCW`, await orbitFrom(page, 6, 120, false), -1);
+  assertFullLock(`${label} 6 o'clock 120° CW`, await orbitFrom(page, 6, 120, true), 1);
+
+  for (const hours of [12, 3, 9]) {
+    assertFullLock(`${label} ${hours} o'clock 120° CCW`, await orbitFrom(page, hours, 120, false), -1);
+    assertFullLock(`${label} ${hours} o'clock 120° CW`, await orbitFrom(page, hours, 120, true), 1);
+    assertFullLock(`${label} ${hours} o'clock 400° CCW`, await orbitFrom(page, hours, 400, false), -1);
+    assertFullLock(`${label} ${hours} o'clock 400° CW`, await orbitFrom(page, hours, 400, true), 1);
   }
 }
 

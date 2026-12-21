@@ -38,6 +38,27 @@ function rimPoint(clockHours: number): { x: number; y: number } {
   };
 }
 
+function arcByDegrees(
+  fromHours: number,
+  degrees: number,
+  clockwise: boolean,
+  radius = CENTER.radius,
+): Array<{ x: number; y: number }> {
+  const steps = Math.max(8, Math.round(degrees / 5));
+  const start = ((fromHours % 12) / 12) * Math.PI * 2;
+  const sweep = ((clockwise ? 1 : -1) * degrees * Math.PI) / 180;
+  const points = [];
+  for (let i = 1; i <= steps; i += 1) {
+    const turn = start + (sweep * i) / steps;
+    const angle = turn - Math.PI / 2;
+    points.push({
+      x: CENTER.centerX + Math.cos(angle) * radius,
+      y: CENTER.centerY + Math.sin(angle) * radius,
+    });
+  }
+  return points;
+}
+
 function arcPoints(
   fromHours: number,
   toHours: number,
@@ -164,6 +185,40 @@ describe('steering wheel gesture state machine', () => {
     );
     assert.ok(wrap.wheelDeg < 0);
     assert.ok(Math.abs(wrap.wheelDeg) < 30);
+  });
+
+  it('keeps 6 o clock and 12 o clock circular arcs on the correct steering sign', () => {
+    const six = rimPoint(6);
+    const twelve = rimPoint(12);
+    const sixCcw40 = simulateWheelGesture({ startX: six.x, startY: six.y, ...CENTER }, arcByDegrees(6, 40, false));
+    const sixCcw120 = simulateWheelGesture({ startX: six.x, startY: six.y, ...CENTER }, arcByDegrees(6, 120, false));
+    const sixCw120 = simulateWheelGesture({ startX: six.x, startY: six.y, ...CENTER }, arcByDegrees(6, 120, true));
+    assert.equal(sixCcw40.mode, 'circular');
+    assert.ok(sixCcw40.wheelDeg <= -36);
+    assert.ok(visualToSteerDeg(sixCcw40.wheelDeg) <= -9);
+    assert.ok(Math.abs(sixCcw120.wheelDeg + 120) < 0.01);
+    assert.ok(Math.abs(sixCw120.wheelDeg - 120) < 0.01);
+
+    const twelveCcw120 = simulateWheelGesture({ startX: twelve.x, startY: twelve.y, ...CENTER }, arcByDegrees(12, 120, false));
+    const twelveCw120 = simulateWheelGesture({ startX: twelve.x, startY: twelve.y, ...CENTER }, arcByDegrees(12, 120, true));
+    const twelveCcw400 = simulateWheelGesture({ startX: twelve.x, startY: twelve.y, ...CENTER }, arcByDegrees(12, 400, false));
+    const twelveCw400 = simulateWheelGesture({ startX: twelve.x, startY: twelve.y, ...CENTER }, arcByDegrees(12, 400, true));
+    assert.ok(Math.abs(twelveCcw120.wheelDeg + 120) < 0.01);
+    assert.ok(Math.abs(twelveCw120.wheelDeg - 120) < 0.01);
+    assert.ok(Math.abs(twelveCcw400.wheelDeg + 120) < 0.01);
+    assert.ok(Math.abs(twelveCw400.wheelDeg - 120) < 0.01);
+  });
+
+  it('holds 3 o clock and 9 o clock circular arcs through 400° over-drag', () => {
+    for (const hour of [3, 9]) {
+      const start = rimPoint(hour);
+      const ccw = simulateWheelGesture({ startX: start.x, startY: start.y, ...CENTER }, arcByDegrees(hour, 400, false));
+      const cw = simulateWheelGesture({ startX: start.x, startY: start.y, ...CENTER }, arcByDegrees(hour, 400, true));
+      assert.equal(ccw.mode, 'circular');
+      assert.equal(cw.mode, 'circular');
+      assert.ok(Math.abs(ccw.wheelDeg + 120) < 0.01);
+      assert.ok(Math.abs(cw.wheelDeg - 120) < 0.01);
+    }
   });
 
   it('re-anchors circular tracking after a hub drift instead of jumping 180°', () => {

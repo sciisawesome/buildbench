@@ -4,14 +4,16 @@ export const WHEEL_STEER_RATIO = WHEEL_VISUAL_LOCK_DEG / STEER_LOCK_DEG;
 export const WHEEL_SPRING_MS = 260;
 export const HORIZONTAL_LOCK_PX = 72;
 export const HUB_GRAB_RATIO = 0.48;
-export const HUB_CROSS_RATIO = 0.25;
-export const PENDING_LOCK_PX = 10;
-export const HORIZONTAL_SLIDE_RATIO = 2.2;
+export const HUB_PROMOTE_RATIO = 0.42;
+export const ARC_PROMOTE_PX = 6;
+export const ARC_PROMOTE_DEG = 12;
 
-export type WheelGestureMode = 'pending' | 'horizontal' | 'circular';
+export type WheelGestureMode = 'horizontal' | 'circular';
 
 export interface WheelGestureState {
   mode: WheelGestureMode;
+  hubGrab: boolean;
+  lockedHorizontal: boolean;
   startX: number;
   startY: number;
   startWheelDeg: number;
@@ -19,7 +21,8 @@ export interface WheelGestureState {
   centerY: number;
   radius: number;
   lastAngle: number;
-  circularDeg: number;
+  circularTotalDeg: number;
+  minRadiusSeen: number;
   hubCrossing: boolean;
   wheelDeg: number;
 }
@@ -70,9 +73,10 @@ export function beginWheelGesture(options: {
 }): WheelGestureState {
   const radius = Math.max(1, options.radius);
   const startRadius = Math.hypot(options.startX - options.centerX, options.startY - options.centerY);
-  const hubGrab = startRadius < HUB_GRAB_RATIO * radius;
   return {
-    mode: hubGrab ? 'horizontal' : 'pending',
+    mode: 'horizontal',
+    hubGrab: startRadius < HUB_GRAB_RATIO * radius,
+    lockedHorizontal: false,
     startX: options.startX,
     startY: options.startY,
     startWheelDeg: options.startWheelDeg,
@@ -80,44 +84,52 @@ export function beginWheelGesture(options: {
     centerY: options.centerY,
     radius,
     lastAngle: pointerAngle(options.startX - options.centerX, options.startY - options.centerY),
-    circularDeg: options.startWheelDeg,
+    circularTotalDeg: 0,
+    minRadiusSeen: startRadius,
     hubCrossing: false,
     wheelDeg: options.startWheelDeg,
   };
 }
 
 export function moveWheelGesture(state: WheelGestureState, x: number, y: number): WheelGestureState {
-  const dx = x - state.startX;
-  const dy = y - state.startY;
-  const travel = Math.hypot(dx, dy);
-
-  if (state.mode === 'horizontal') {
-    return { ...state, wheelDeg: horizontalWheelDeg(state.startWheelDeg, x - state.startX) };
+  if (state.hubGrab) {
+    return { ...state, mode: 'horizontal', wheelDeg: horizontalWheelDeg(state.startWheelDeg, x - state.startX) };
   }
 
-  if (state.mode === 'pending') {
-    if (travel < PENDING_LOCK_PX) return { ...state, wheelDeg: state.startWheelDeg };
-    if (Math.abs(dx) >= HORIZONTAL_SLIDE_RATIO * Math.abs(dy)) {
-      return {
-        ...state,
-        mode: 'horizontal',
-        wheelDeg: horizontalWheelDeg(state.startWheelDeg, x - state.startX),
-      };
-    }
-    return applyCircularSample(
-      {
-        ...state,
-        mode: 'circular',
-        lastAngle: pointerAngle(state.startX - state.centerX, state.startY - state.centerY),
-        circularDeg: state.startWheelDeg,
-        hubCrossing: false,
-      },
-      x,
-      y,
-    );
+  const radius = Math.hypot(x - state.centerX, y - state.centerY);
+  const minRadiusSeen = Math.min(state.minRadiusSeen, radius);
+  const tracked = trackCircular(state, x, y, radius);
+
+  if (state.mode === 'circular') {
+    const circularTotalDeg = clampVisualDeg(tracked.circularTotalDeg);
+    return {
+      ...tracked,
+      minRadiusSeen,
+      mode: 'circular',
+      circularTotalDeg,
+      wheelDeg: clampVisualDeg(state.startWheelDeg + circularTotalDeg),
+    };
   }
 
-  return applyCircularSample(state, x, y);
+  const enteredHub = radius < HUB_PROMOTE_RATIO * state.radius;
+  const lockedHorizontal = state.lockedHorizontal || enteredHub;
+  const horizontal = {
+    ...tracked,
+    minRadiusSeen,
+    lockedHorizontal,
+    mode: 'horizontal' as const,
+    wheelDeg: horizontalWheelDeg(state.startWheelDeg, x - state.startX),
+  };
+  if (lockedHorizontal || minRadiusSeen < HUB_PROMOTE_RATIO * state.radius) return horizontal;
+  if (!shouldPromoteToCircular(horizontal, x, y)) return horizontal;
+
+  const circularTotalDeg = clampVisualDeg(horizontal.circularTotalDeg);
+  return {
+    ...horizontal,
+    mode: 'circular',
+    circularTotalDeg,
+    wheelDeg: clampVisualDeg(state.startWheelDeg + circularTotalDeg),
+  };
 }
 
 export function simulateWheelGesture(
@@ -152,26 +164,30 @@ export function springVisualDeg(startVisual: number, elapsedMs: number, duration
   return Math.abs(next) < 0.08 ? 0 : next;
 }
 
-function applyCircularSample(state: WheelGestureState, x: number, y: number): WheelGestureState {
-  const radius = Math.hypot(x - state.centerX, y - state.centerY);
-  if (radius < HUB_CROSS_RATIO * state.radius) {
-    return { ...state, hubCrossing: true, wheelDeg: clampVisualDeg(state.circularDeg) };
+function trackCircular(state: WheelGestureState, x: number, y: number, radius: number): WheelGestureState {
+  if (radius < HUB_PROMOTE_RATIO * state.radius) {
+    return { ...state, hubCrossing: true };
   }
   const angle = pointerAngle(x - state.centerX, y - state.centerY);
   if (state.hubCrossing) {
-    return {
-      ...state,
-      hubCrossing: false,
-      lastAngle: angle,
-      wheelDeg: clampVisualDeg(state.circularDeg),
-    };
+    return { ...state, hubCrossing: false, lastAngle: angle };
   }
   const deltaDeg = (unwrapRadians(angle - state.lastAngle) * 180) / Math.PI;
-  const circularDeg = state.circularDeg + deltaDeg;
   return {
     ...state,
     lastAngle: angle,
-    circularDeg,
-    wheelDeg: clampVisualDeg(circularDeg),
+    circularTotalDeg: state.circularTotalDeg + deltaDeg,
   };
+}
+
+function shouldPromoteToCircular(state: WheelGestureState, x: number, y: number): boolean {
+  const towardMidline =
+    state.startY > state.centerY
+      ? state.startY - y >= ARC_PROMOTE_PX
+      : state.startY < state.centerY
+        ? y - state.startY >= ARC_PROMOTE_PX
+        : false;
+  const topBottomArc = towardMidline && Math.abs(state.circularTotalDeg) >= ARC_PROMOTE_DEG;
+  const sideArc = Math.abs(y - state.startY) >= ARC_PROMOTE_PX && Math.abs(y - state.startY) > Math.abs(x - state.startX);
+  return topBottomArc || sideArc;
 }
