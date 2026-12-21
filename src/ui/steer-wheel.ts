@@ -2,7 +2,7 @@ export const WHEEL_VISUAL_LOCK_DEG = 120;
 export const STEER_LOCK_DEG = 30;
 export const WHEEL_STEER_RATIO = WHEEL_VISUAL_LOCK_DEG / STEER_LOCK_DEG;
 export const WHEEL_SPRING_MS = 260;
-export const HORIZONTAL_LOCK_PX = 55;
+export const HORIZONTAL_LOCK_PX = 38;
 
 export interface WheelGestureState {
   startX: number;
