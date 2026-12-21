@@ -88,7 +88,7 @@ export function manualMarkup(): string {
         <p class="manual-cue" id="manual-cue"></p>
         <p class="manual-complete" id="manual-complete" hidden>The pinion is meshed and the car is ready to drive.</p>
         <p class="studio-bridge" id="studio-bridge" hidden>
-          No. 1 from Multi Potato Studio — built by one human and six AI bots.
+          No. 1 from Multi Potato Heads — built by one human and six AI bots.
           <a href="https://nightlab.dev">See the studio →</a>
         </p>
       </div>

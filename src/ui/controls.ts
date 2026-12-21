@@ -47,7 +47,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <div class="edge-wash" aria-hidden="true"></div>
     <header class="top-bar">
       <div class="brand-lockup">
-        <a class="brand-link" href="https://nightlab.dev">← Multi Potato Studio</a>
+        <a class="brand-link" href="https://nightlab.dev">← Multi Potato Heads</a>
         <p class="brand-title"><em>No. 1</em>How to Build a Car</p>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
