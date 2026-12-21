@@ -62,6 +62,51 @@ async function assertCaption(page, label) {
   if (caption.sentences !== 1) fail(`${label} caption is not one sentence: ${caption.text}`);
 }
 
+async function canvasSignature(page) {
+  return page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const gl = canvas?.getContext('webgl2') || canvas?.getContext('webgl');
+    if (!canvas || !gl) return null;
+    const w = canvas.width;
+    const h = canvas.height;
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return Array.from(pixels);
+  });
+}
+
+function pixelDelta(a, b) {
+  if (!a || !b || a.length !== b.length) return 0;
+  let changed = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) changed += 1;
+  }
+  return changed;
+}
+
+async function assertRackPinionMotion(page, label, shotPath) {
+  await waitForAnim(page, 'rack-pinion', label);
+  await page.waitForTimeout(280);
+  const mid = await page.evaluate(() => {
+    const motion = window.__KIT__.getMotion();
+    return {
+      rack: motion.readouts.rackShiftMm,
+      pinion: motion.readouts.steerPinionDeg,
+      rackZ: motion.transforms.rack?.position?.[2] ?? 0,
+    };
+  });
+  if (Math.abs(mid.rack) < 0.15 || Math.abs(mid.pinion) < 1 || Math.abs(mid.rackZ) < 0.15) {
+    fail(`${label} rack-pinion animation idle ${JSON.stringify(mid)}`);
+  }
+  const midPixels = await canvasSignature(page);
+  if (shotPath) await page.screenshot({ path: shotPath });
+  await page.waitForFunction(() => window.__BUILDBENCH_DEBUG__?.getAnimation?.().active === false, null, { timeout: 2500 });
+  await page.waitForTimeout(80);
+  const settledPixels = await canvasSignature(page);
+  const changed = pixelDelta(midPixels, settledPixels);
+  if (changed < 40) fail(`${label} rack-pinion animation changed only ${changed} pixels`);
+}
+
 async function waitForAnim(page, name, label) {
   const mid = await page.waitForFunction(
     (expected) => {
@@ -149,7 +194,7 @@ async function desktop(browser) {
   await assertCraft(page, 'desktop-build');
 
   await placeUntil(page, 3);
-  await waitForAnim(page, 'rack-pinion', 'desktop');
+  await assertRackPinionMotion(page, 'desktop', `${SHOT}/qa-wrapup-p2-step3-rack-pinion-desktop.png`);
   await placeUntil(page, 8);
   await waitForAnim(page, 'steering-linkage', 'desktop');
   await page.screenshot({ path: `${SHOT}/qa-wrapup-build-anim-desktop.png` });
@@ -183,9 +228,22 @@ async function desktop(browser) {
   }
   if (bowled < 8) fail(`desktop straight run bowled ${bowled}`);
   await page.evaluate(() => window.__KIT__.setDriveInput(0, 0));
+  await page.evaluate(() => window.__KIT__.yardSale());
+  await page.waitForTimeout(200);
+  const crashStats = await page.evaluate(() => ({
+    text: document.querySelector('#stunt-stats')?.textContent ?? '',
+    bowled: window.__KIT__.getStunt().bowled,
+    hidden: document.querySelector('#stunt-bar')?.hidden,
+  }));
+  if (crashStats.hidden) fail('crash sheet missing after bowling');
+  if (crashStats.bowled < 8) fail(`crash sheet lost bowled count ${JSON.stringify(crashStats)}`);
+  if (!crashStats.text.includes(`Potatoes Bowled: ${crashStats.bowled} / 15`)) {
+    fail(`crash sheet readout ${crashStats.text}`);
+  }
+  await page.click('#reassemble');
+  await page.waitForTimeout(120);
 
   await page.evaluate(() => {
-    window.__KIT__.reassembleRetry();
     window.__KIT__.setDriveInput(1, 1);
   });
   const start = await page.evaluate(() => window.__KIT__.getPose());
@@ -229,6 +287,25 @@ async function mobile(browser) {
   await assertCaption(page, 'mobile-step-1');
   await assertHeaderRow(page, 'mobile-390');
   await page.screenshot({ path: `${SHOT}/qa-wrapup-build-mobile.png` });
+  await placeUntil(page, 3);
+  await assertRackPinionMotion(page, 'mobile', null);
+  const placeBtn = await page.evaluate(() => {
+    const btn = document.querySelector('#place-part');
+    const style = btn ? getComputedStyle(btn) : null;
+    return {
+      text: btn?.textContent?.trim() ?? '',
+      height: btn?.getBoundingClientRect().height ?? 0,
+      width: btn?.getBoundingClientRect().width ?? 0,
+      wrap: style?.whiteSpace ?? '',
+      lines: btn ? Math.round(btn.getBoundingClientRect().height / 18) : 0,
+    };
+  });
+  if (placeBtn.text !== 'Place Brass end-caps') fail(`mobile place label ${placeBtn.text}`);
+  if (placeBtn.wrap !== 'nowrap') fail(`mobile place wrap ${placeBtn.wrap}`);
+  if (placeBtn.height > 56) fail(`mobile place button wrapped ${JSON.stringify(placeBtn)}`);
+  await assertHeaderRow(page, 'mobile-step-4');
+  await page.screenshot({ path: `${SHOT}/qa-wrapup-p2-build-mobile.png` });
+  await page.evaluate(() => window.__KIT__.resetBench());
 
   await page.setViewportSize({ width: 360, height: 844 });
   await page.waitForTimeout(80);

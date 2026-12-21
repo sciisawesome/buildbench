@@ -91,6 +91,19 @@ describe('motion engine', () => {
     }
   });
 
+  it('moves the rack and pinion at step 3 before tie-rods are installed', () => {
+    const params = defaultBuildParams();
+    const motion = solveMotion(car01, params, { rollDistance: 0, steerInput: 22 }, undefined, [
+      'chassis',
+      'rack',
+      'steer-pinion',
+    ]);
+    assert.ok(Math.abs(motion.readouts.steerPinionDeg) > 1, `pinion ${motion.readouts.steerPinionDeg}`);
+    assert.ok(Math.abs(motion.readouts.rackShiftMm) > 0.2, `rack ${motion.readouts.rackShiftMm}`);
+    assert.equal(motion.transforms.rack?.position[2], motion.readouts.rackShiftMm);
+    assert.equal(motion.readouts.innerSteerDeg, 0);
+  });
+
   it('keeps readouts finite across the steer and roll range', () => {
     const params = defaultBuildParams();
     for (const steer of [-30, -15, 0, 15, 30]) {

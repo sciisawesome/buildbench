@@ -79,7 +79,7 @@ export function windForce(pose: StuntPose, tune: TuneGeom): number {
   const trackHelp = (tune.trackWidth - 55) / 35;
   const lockPenalty = Math.abs(tune.maxSteer - 28) / 20;
   const stability = clamp(0.55 + trackHelp * 0.45 - lockPenalty * 0.25, 0.28, 1.15);
-  return 38 / stability;
+  return 22 / stability;
 }
 
 export function potatoClearance(tune: TuneGeom): number {

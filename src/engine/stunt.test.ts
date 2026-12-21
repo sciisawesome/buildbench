@@ -52,7 +52,8 @@ describe('stunt gauntlet', () => {
     let run: StuntPose = { ...pose, x: 0, z: 0, speed: 0, vx: 0, vz: 0 };
     for (let i = 0; i < 240; i += 1) run = stepStuntPose(run, 1 / 60, 1, 0, tune, false);
     assert.ok(run.x > 300, `straight run x ${run.x}`);
-    assert.ok(Math.abs(run.z) < 70, `crosswind drift ${run.z}`);
+    assert.ok(Math.abs(run.z) > 8, `fan drift too small ${run.z}`);
+    assert.ok(Math.abs(run.z) < 40, `crosswind drift ${run.z}`);
   });
 
   it('bowls at least 8 potatoes on a straight center-lane hit', () => {

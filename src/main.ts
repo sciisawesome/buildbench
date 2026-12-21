@@ -84,6 +84,7 @@ let reframePending = false;
 let unlocked = allInstalled(state.a);
 let potatoes: StuntPotato[] = potatoRack();
 let bowled = 0;
+let crashBowled = 0;
 let bestJump = 0;
 let launchX = 0;
 let airborne = false;
@@ -289,6 +290,8 @@ function resetBench(): void {
   unlocked = false;
   crashed = false;
   completed = false;
+  bowled = 0;
+  crashBowled = 0;
   stopSubsystemAnim();
   viewport.clearTracks();
   viewport.restoreCarParts();
@@ -311,6 +314,7 @@ function enterDrive(): void {
   airborne = false;
   potatoes = potatoRack();
   bowled = 0;
+  crashBowled = 0;
   pose = spawnPose();
   stopSubsystemAnim();
   viewport.restoreCarParts();
@@ -349,6 +353,8 @@ function reassembleRetry(): void {
   airborne = false;
   pose = spawnPose();
   potatoes = potatoRack();
+  bowled = 0;
+  crashBowled = 0;
   paint();
 }
 
@@ -411,6 +417,7 @@ function driveLoop(now: number): void {
         viewport.setCarLift(pose.y, pose.pitch, pose.roll);
         if (crashFromPose(pose, tuneGeom())) {
           crashed = true;
+          crashBowled = bowled;
           viewport.beginYardSale();
           break;
         }
@@ -540,7 +547,7 @@ function paint(): void {
     unlocked: unlocked || allInstalled(state.a),
     crashed,
     completed,
-    bowled,
+    bowled: crashed ? crashBowled : bowled,
     bestJump,
   });
   document.body.dataset.mode = mode;
@@ -621,8 +628,8 @@ function paint(): void {
     stuntLandmarkScreen: () => viewport.stuntLandmarkScreen(),
     instantBuild,
     reassembleRetry,
-    getStunt: () => ({ bowled, bestJump, crashed, completed }),
-    getDrive: () => ({ bowled, bestJump, crashed, completed }),
+    getStunt: () => ({ bowled: crashed ? crashBowled : bowled, bestJump, crashed, completed }),
+    getDrive: () => ({ bowled: crashed ? crashBowled : bowled, bestJump, crashed, completed }),
     setHeroCapture: (on: boolean) => {
       instantBuild();
       viewport.setHeroCapture(on);
@@ -630,6 +637,7 @@ function paint(): void {
     },
     yardSale: () => {
       crashed = true;
+      crashBowled = bowled;
       viewport.beginYardSale();
       paint();
     },
