@@ -59,6 +59,7 @@ export class Viewport {
   private readonly lab: LabScene;
   private readonly driver: THREE.Group;
   private yardSale = false;
+  private yardSlow = false;
   private heroCapture = false;
   private contactShadows: THREE.Group | null = null;
   private crashCam = false;
@@ -278,7 +279,16 @@ export class Viewport {
   }
 
   crashLeftovers(): number {
-    return this.course.leftoverCrashObjects() + this.stunt.leftoverCount();
+    return this.scatteredCount();
+  }
+
+  scatteredCount(): number {
+    if (!this.yardSale) return this.stunt.leftoverCount();
+    let n = this.stunt.leftoverCount();
+    for (const item of this.instances.values()) {
+      if (item.root.parent !== this.carRoot) n += 1;
+    }
+    return n;
   }
 
   setCarLift(y: number, pitch: number, roll: number): void {
@@ -303,6 +313,7 @@ export class Viewport {
   stepLabScene(dt: number, rpm: number, wind: number, ballast: number): void {
     this.lab.setBallast(ballast);
     this.lab.step(dt, rpm, wind);
+    if (this.yardSale) this.lab.blastBallast(wind);
     const blur = Math.min(1, rpm / 12000);
     for (const id of ['wheel-rl', 'wheel-rr']) {
       const item = this.instances.get(id);
@@ -317,27 +328,59 @@ export class Viewport {
     this.restoreCarParts();
   }
 
-  beginYardSale(): void {
-    if (this.yardSale) return;
+  labEjected(): number {
+    return this.lab.ejectedCount();
+  }
+
+  beginYardSale(opts: { firstPart?: string; slow?: boolean } = {}): void {
+    if (this.yardSale && !opts.firstPart) return;
     this.yardSale = true;
+    this.yardSlow = Boolean(opts.slow);
     this.driver.visible = false;
-    const origin = this.carRoot.position.clone();
-    for (const item of this.instances.values()) {
-      if (!item.root.visible) continue;
-      const world = new THREE.Vector3();
-      item.root.getWorldPosition(world);
-      this.scene.attach(item.root);
-      item.root.position.copy(world);
-      item.root.userData.vx = (Math.random() - 0.5) * 80;
-      item.root.userData.vy = 30 + Math.random() * 40;
-      item.root.userData.vz = (Math.random() - 0.5) * 80;
-      item.root.userData.wx = (Math.random() - 0.5) * 6;
-      item.root.userData.wy = (Math.random() - 0.5) * 6;
+    if (this.contactShadows) this.contactShadows.visible = false;
+    const origin = this.carRoot.getWorldPosition(new THREE.Vector3());
+    const ids = [...this.instances.keys()];
+    const first = opts.firstPart && this.instances.has(opts.firstPart) ? [opts.firstPart] : ids;
+    for (const id of first) this.detachPart(id, origin, Boolean(opts.slow));
+    if (!opts.firstPart) this.detachDriver(origin, Boolean(opts.slow));
+    else {
+      window.setTimeout(() => {
+        if (!this.yardSale) return;
+        for (const id of ids) {
+          if (id !== opts.firstPart) this.detachPart(id, origin, true);
+        }
+        this.detachDriver(origin, true);
+      }, 200);
     }
-    const potato = makePotato(origin.x, origin.y + 18, origin.z, true);
-    potato.userData.vx = (Math.random() - 0.5) * 50;
-    potato.userData.vy = 46;
-    potato.userData.vz = (Math.random() - 0.5) * 50;
+  }
+
+  private detachPart(id: string, origin: THREE.Vector3, slow: boolean): void {
+    const item = this.instances.get(id);
+    if (!item || item.root.parent !== this.carRoot) return;
+    const world = new THREE.Vector3();
+    item.root.getWorldPosition(world);
+    this.scene.attach(item.root);
+    item.root.position.copy(world);
+    item.root.visible = true;
+    const dx = world.x - origin.x;
+    const dz = world.z - origin.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const kick = slow ? 28 : 70;
+    item.root.userData.vx = (dx / dist) * kick + 36 + Math.random() * 24;
+    item.root.userData.vy = (slow ? 18 : 34) + Math.random() * 28;
+    item.root.userData.vz = (dz / dist) * kick + (Math.random() - 0.5) * 40;
+    item.root.userData.wx = (Math.random() - 0.5) * 8;
+    item.root.userData.wy = (Math.random() - 0.5) * 8;
+  }
+
+  private detachDriver(origin: THREE.Vector3, slow: boolean): void {
+    if (this.stunt.leftoverCount() > 0) return;
+    const potato = makePotato(origin.x - 4, origin.y + 22, origin.z, true);
+    potato.userData.vx = 28 + Math.random() * 20;
+    potato.userData.vy = slow ? 22 : 46;
+    potato.userData.vz = (Math.random() - 0.5) * 36;
+    potato.userData.wx = (Math.random() - 0.5) * 6;
+    potato.userData.wy = (Math.random() - 0.5) * 6;
     this.stunt.addDebris(potato);
   }
 
@@ -362,14 +405,19 @@ export class Viewport {
 
   restoreCarParts(): void {
     this.yardSale = false;
+    this.yardSlow = false;
     this.stunt.clearDebris();
+    if (this.contactShadows) this.contactShadows.visible = true;
     for (const item of this.instances.values()) {
       this.carRoot.add(item.root);
       item.root.userData.vx = 0;
       item.root.userData.vy = 0;
       item.root.userData.vz = 0;
+      item.root.userData.wx = 0;
+      item.root.userData.wy = 0;
     }
     this.driver.visible = this.mode === 'stunt' || this.mode === 'lab';
+    this.seatDriver();
   }
 
   yardSaleActive(): boolean {
@@ -377,11 +425,12 @@ export class Viewport {
   }
 
   leakedMeshes(): number {
-    let leaked = 0;
+    if (this.yardSale) return this.scatteredCount();
+    let leaked = this.stunt.leftoverCount();
     for (const item of this.instances.values()) {
-      if (item.root.parent !== this.carRoot && item.root.parent !== this.scene) leaked += 1;
+      if (item.root.parent !== this.carRoot) leaked += 1;
     }
-    return leaked + this.stunt.leftoverCount();
+    return leaked;
   }
 
   setHeroCapture(on: boolean): void {
@@ -408,22 +457,84 @@ export class Viewport {
   private alignStuntCamera(x: number, z: number): void {
     this.camera.up.set(0, 1, 0);
     const aspect = this.camera.aspect || 1;
-    if (aspect < 1) {
-      this.controls.target.set(x + 40, 14, z);
-      this.camera.position.set(x - 70, 118, z + 150);
-      this.camera.lookAt(x + 40, 14, z);
-      return;
-    }
-    this.controls.target.set(x + 150, 16, z);
-    this.camera.position.set(x - 12, 156, z + 188);
-    this.camera.lookAt(x + 150, 16, z);
+    const portrait = aspect < 1;
+    const back = portrait ? 560 : 310;
+    const height = portrait ? 290 : 188;
+    const side = portrait ? 70 : 168;
+    this.controls.target.set(x + (portrait ? 170 : 280), 12, z);
+    this.camera.position.set(x - back, height, z + side);
+    this.camera.lookAt(x + (portrait ? 170 : 280), 12, z);
   }
 
   private alignLabCamera(): void {
     this.camera.up.set(0, 1, 0);
-    this.controls.target.set(0, 14, 0);
-    this.camera.position.set(128, 72, 148);
-    this.camera.lookAt(0, 14, 0);
+    const aspect = this.camera.aspect || 1;
+    const portrait = aspect < 1;
+    this.controls.target.set(0, portrait ? 28 : 22, 0);
+    this.camera.position.set(portrait ? 168 : 150, portrait ? 118 : 96, portrait ? 210 : 176);
+    this.camera.lookAt(0, portrait ? 28 : 22, 0);
+  }
+
+  carScreenBox(): { left: number; right: number; top: number; bottom: number } {
+    const box = new THREE.Box3().setFromObject(this.yardSale ? this.scene : this.carRoot);
+    const corners = [
+      [box.min.x, box.min.y, box.min.z],
+      [box.min.x, box.min.y, box.max.z],
+      [box.min.x, box.max.y, box.min.z],
+      [box.min.x, box.max.y, box.max.z],
+      [box.max.x, box.min.y, box.min.z],
+      [box.max.x, box.min.y, box.max.z],
+      [box.max.x, box.max.y, box.min.z],
+      [box.max.x, box.max.y, box.max.z],
+    ] as const;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const corner of corners) {
+      const projected = new THREE.Vector3(corner[0], corner[1], corner[2]).project(this.camera);
+      const x = rect.left + ((projected.x + 1) / 2) * rect.width;
+      const y = rect.top + ((1 - projected.y) / 2) * rect.height;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { left, right, top, bottom };
+  }
+
+  intactCarScreenBox(): { left: number; right: number; top: number; bottom: number } {
+    const box = new THREE.Box3().setFromObject(this.carRoot);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const corners = [
+      new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+      new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+      new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+      new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+    ];
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const corner of corners) {
+      const projected = corner.project(this.camera);
+      const x = rect.left + ((projected.x + 1) / 2) * rect.width;
+      const y = rect.top + ((1 - projected.y) / 2) * rect.height;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { left, right, top, bottom };
+  }
+
+  stuntLandmarkScreen(): { fan: { x: number; y: number }; potatoes: { x: number; y: number }; ramp: { x: number; y: number } } {
+    return {
+      fan: this.worldToScreen(220, 28, -78),
+      potatoes: this.worldToScreen(420, 12, 0),
+      ramp: this.worldToScreen(686, 16, 0),
+    };
   }
 
   private alignCrashCamera(x: number, z: number): void {
@@ -521,6 +632,10 @@ export class Viewport {
         item.root.visible = view.mode === 'build' ? onCar || dragging || preview : onCar;
       if (!item.root.visible) continue;
 
+      if (this.yardSale) {
+        item.root.visible = onCar;
+        continue;
+      }
       if (onCar && !dragging) {
         if (item.root.parent !== this.carRoot) this.carRoot.add(item.root);
         const pose = state.transforms[inst.id];
@@ -1196,7 +1311,7 @@ export class Viewport {
       const ring = cue.getObjectByName('seat-ring');
       if (ring) ring.quaternion.copy(this.camera.quaternion);
     }
-    if (this.yardSale) this.stepYardSale(1 / 60);
+    if (this.yardSale) this.stepYardSale(this.yardSlow ? 0.2 / 60 : 1 / 60);
     if (!this.heroCapture) this.renderer.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
   }

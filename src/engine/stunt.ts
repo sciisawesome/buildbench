@@ -89,23 +89,54 @@ export function stepPotatoes(
   tune: TuneGeom,
   dt: number,
 ): { potatoes: StuntPotato[]; bowled: number } {
-  const reach = 22 + tune.trackWidth * 0.12;
+  const reach = 46 + tune.trackWidth * 0.18;
   const clear = potatoClearance(tune);
-  let bowled = 0;
-  const next = potatoes.map((potato) => {
+  const knocked = potatoes.map((potato) => {
     const dx = potato.x - pose.x;
     const dz = potato.z - pose.z;
     const dist = Math.hypot(dx, dz);
-    let { x, y, z, vx, vy, vz, wx, wz, standing } = potato;
-    if (standing && dist < reach && pose.y < clear + 8) {
-      standing = false;
-      const inv = dist > 0.001 ? 1 / dist : 1;
-      vx = dx * inv * (40 + Math.abs(pose.speed) * 0.35);
-      vz = dz * inv * (40 + Math.abs(pose.speed) * 0.35);
-      vy = 28;
-      wx = vz * 0.04;
-      wz = -vx * 0.04;
+    return { potato, dist, dx, dz };
+  });
+  for (const hit of knocked) {
+    if (!hit.potato.standing) continue;
+    if (hit.dist < reach && pose.y < clear + 10) {
+      hit.potato.standing = false;
+      const inv = hit.dist > 0.001 ? 1 / hit.dist : 1;
+      hit.potato.vx = hit.dx * inv * (52 + Math.abs(pose.speed) * 0.45) + Math.abs(pose.speed) * 0.35;
+      hit.potato.vz = hit.dz * inv * (52 + Math.abs(pose.speed) * 0.45);
+      hit.potato.vy = 32;
+      hit.potato.wx = hit.potato.vz * 0.04;
+      hit.potato.wz = -hit.potato.vx * 0.04;
     }
+  }
+  for (const a of knocked) {
+    if (a.potato.standing) continue;
+    for (const b of knocked) {
+      if (!b.potato.standing) {
+        const dx = b.potato.x - a.potato.x;
+        const dz = b.potato.z - a.potato.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.2 && dist < 18) {
+          b.potato.vx += (dx / dist) * 18;
+          b.potato.vz += (dz / dist) * 18;
+        }
+        continue;
+      }
+      const dx = b.potato.x - a.potato.x;
+      const dz = b.potato.z - a.potato.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 20) {
+        b.potato.standing = false;
+        const inv = dist > 0.001 ? 1 / dist : 1;
+        b.potato.vx = dx * inv * 46;
+        b.potato.vz = dz * inv * 46;
+        b.potato.vy = 26;
+      }
+    }
+  }
+  let bowled = 0;
+  const next = potatoes.map((potato) => {
+    let { x, y, z, vx, vy, vz, wx, wz, standing } = potato;
     if (!standing) {
       vy -= 180 * dt;
       x += vx * dt;
@@ -160,7 +191,7 @@ export function stepStuntPose(
   const wind = windForce(pose, tune);
   let speed = pose.speed;
   if (!airborne) {
-    speed += throttle * 86 * dt;
+    speed += throttle * 140 * dt;
     speed *= throttle === 0 ? 0.985 : 0.997;
     if (throttle < 0) speed *= 0.82;
   }
@@ -192,6 +223,13 @@ export function stepStuntPose(
   if (x > RAMP_X + RAMP_LENGTH - 2 && !airborne && speed > 28) {
     vy = 42 + speed * 0.22;
     y = Math.max(y, rampHeight(RAMP_X + RAMP_LENGTH) + 2);
+  }
+
+  if (!airborne && onFarPad(x, z, y)) {
+    y = 2.2;
+    pitch = 0;
+    roll = 0;
+    vy = 0;
   }
 
   return {

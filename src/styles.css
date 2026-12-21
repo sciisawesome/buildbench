@@ -1264,7 +1264,18 @@ body[data-mode="drive"] .mount-hint {
   bottom: 28px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+}
+
+.stunt-bar button,
+.stunt-complete button {
+  white-space: nowrap;
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 1;
 }
 
 .stunt-bar p,
@@ -1278,21 +1289,29 @@ body[data-mode="drive"] .mount-hint {
 }
 
 .lab-panel {
-  right: 28px;
-  left: auto;
-  top: 120px;
-  transform: none;
-  width: min(280px, calc(100vw - 32px));
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 32px));
   display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 12px;
 }
 
+.lab-panel .lab-kicker {
+  grid-column: 1 / -1;
+}
+
 .lab-cert {
-  top: 50%;
-  transform: translate(-50%, -50%);
+  top: auto;
+  bottom: 22px;
+  transform: translateX(-50%);
   width: min(420px, calc(100vw - 32px));
   display: grid;
   gap: 10px;
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .cert-kicker {
@@ -1327,10 +1346,19 @@ body.hero-capture .skip-link {
   }
 
   .lab-panel {
-    right: 12px;
-    left: 12px;
+    right: auto;
+    left: 50%;
     top: auto;
-    bottom: 18px;
+    bottom: 12px;
+    width: calc(100vw - 24px);
+    grid-template-columns: 1fr;
+  }
+
+  .stunt-bar,
+  .stunt-complete {
+    left: 12px;
+    right: 12px;
     width: auto;
+    transform: none;
   }
 }

@@ -11,6 +11,8 @@ export class LabScene {
   readonly engineer = makeEngineer();
   visible = false;
   private rollerSpin = 0;
+  private ballastCount = 0;
+  private ejected = 0;
 
   constructor() {
     this.root.name = 'destruction-lab';
@@ -28,8 +30,11 @@ export class LabScene {
   }
 
   setBallast(count: number): void {
-    this.clear(this.ballast);
     const n = Math.max(1, Math.min(30, Math.round(count)));
+    if (n === this.ballastCount && this.ballast.children.length === n) return;
+    this.ballastCount = n;
+    this.ejected = 0;
+    this.clear(this.ballast);
     for (let i = 0; i < n; i += 1) {
       const potato = makePotato(0, 0, 0, false);
       const layer = Math.floor(i / 6);
@@ -42,15 +47,33 @@ export class LabScene {
 
   ejectPotato(index: number, wind: number): void {
     const potato = this.ballast.children[index];
-    if (!potato) return;
-    potato.position.x -= 8 + wind * 18;
-    potato.position.y += 2;
+    if (!potato || potato.userData.ejected) return;
+    potato.userData.ejected = true;
+    potato.userData.vx = -(40 + wind * 80);
+    potato.userData.vy = 12 + wind * 10;
+    this.ejected += 1;
+  }
+
+  ejectedCount(): number {
+    return this.ejected;
+  }
+
+  blastBallast(wind: number): void {
+    if (wind < 0.2) return;
+    const n = Math.min(this.ballast.children.length, Math.max(1, Math.round(this.ballast.children.length * wind)));
+    for (let i = 0; i < n; i += 1) this.ejectPotato(i, wind);
   }
 
   step(dt: number, rpm: number, wind: number): void {
     this.rollerSpin += (rpm / 12000) * dt * 28;
     for (const child of this.rollers.children) child.rotation.z = this.rollerSpin;
     this.nozzle.position.x = -78 + Math.min(1, wind + 0.15) * 10;
+    for (const potato of this.ballast.children) {
+      if (!potato.userData.ejected) continue;
+      potato.position.x += Number(potato.userData.vx ?? 0) * dt;
+      potato.position.y += Number(potato.userData.vy ?? 0) * dt;
+      potato.userData.vy = Number(potato.userData.vy ?? 0) - 80 * dt;
+    }
     if (rpm > 2000 && Math.random() < 0.18) this.puff();
     for (let i = this.sawdust.children.length - 1; i >= 0; i -= 1) {
       const bit = this.sawdust.children[i];
@@ -71,6 +94,8 @@ export class LabScene {
 
   reset(): void {
     this.clear(this.sawdust);
+    this.ballastCount = 0;
+    this.ejected = 0;
     this.setBallast(1);
   }
 

@@ -440,6 +440,7 @@ function driveLoop(now: number): void {
     }
     if (crashed) {
       viewport.stepYardSale(dt);
+      viewport.setCarPose(pose.x, pose.z, pose.yaw, 0);
       paint();
       return;
     }
@@ -467,6 +468,7 @@ function driveLoop(now: number): void {
         airborne = false;
         bestJump = Math.max(bestJump, jumpDistance(launchX, pose.x));
         if (onFarPad(pose.x, pose.z, pose.y)) {
+          pose = { ...pose, y: 2.2, pitch: 0, roll: 0, vy: 0 };
           completed = true;
         }
       }
@@ -490,19 +492,20 @@ function driveLoop(now: number): void {
 function stepLab(dt: number): void {
   const result = evaluateLab(labLevers, tuneGeom());
   viewport.stepLabScene(labSlow ? dt * 0.2 : dt, labLevers.rpm, labLevers.wind, labLevers.ballast);
-  if (result.failed && !labCert) {
+  if (labSlow) viewport.stepYardSale(dt * 0.2);
+  if (result.failed && !labSlow) {
     labSlow = true;
-    viewport.beginYardSale();
+    viewport.beginYardSale({ firstPart: result.firstPartId, slow: true });
     window.setTimeout(() => {
       labCert = {
         rpm: peakRpm(labLevers),
         part: result.firstPart,
-        ejected: potatoesEjected(labLevers, tuneGeom()),
+        ejected: Math.max(viewport.labEjected(), potatoesEjected(labLevers, tuneGeom())),
         ballast: Math.round(labLevers.ballast),
         verdict: result.verdict,
       };
       paint();
-    }, 900);
+    }, 1000);
   }
 }
 
@@ -657,6 +660,10 @@ function paint(): void {
     crashActive: () => crashed,
     crashReport: () => Boolean(labCert),
     crashLeftovers: () => viewport.leakedMeshes(),
+    scatteredCount: () => viewport.scatteredCount(),
+    intactCarScreenBox: () => viewport.intactCarScreenBox(),
+    stuntLandmarkScreen: () => viewport.stuntLandmarkScreen(),
+    labEjected: () => viewport.labEjected(),
     startSafetyTest: () => enterLab(),
     endCrashTest: () => enterStunt(),
     instantBuild,

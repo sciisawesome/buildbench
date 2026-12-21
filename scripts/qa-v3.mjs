@@ -80,8 +80,21 @@ async function desktop(browser) {
 
   await page.click('#mode-stunt');
   await page.waitForTimeout(300);
+  await assertStuntSpawn(page, 'desktop');
+  await page.screenshot({ path: `${SHOT}/qa-v3-p2-stunt-spawn-desktop.png` });
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 0));
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(2200);
+  const throttleSpeed = await page.evaluate(() => Math.abs(window.__KIT__.getPose().speed) / 32);
+  if (throttleSpeed < 2) fail(`desktop full-throttle speed ${throttleSpeed}`);
+  const deadline = Date.now() + 20000;
+  let bowled = 0;
+  while (Date.now() < deadline) {
+    const state = await page.evaluate(() => ({ x: window.__KIT__.getPose().x, bowled: window.__KIT__.getStunt().bowled }));
+    bowled = state.bowled;
+    if (state.x > 470 || bowled >= 8) break;
+    await page.waitForTimeout(250);
+  }
+  if (bowled < 8) fail(`desktop straight run bowled ${bowled}`);
   await page.evaluate(() => window.__KIT__.setDriveInput(0, 0));
   await page.screenshot({ path: `${SHOT}/qa-v3-stunt-desktop.png` });
 
@@ -94,12 +107,13 @@ async function desktop(browser) {
   await page.mouse.up();
 
   await page.evaluate(() => window.__KIT__.yardSale());
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(250);
   const crashUi = await page.evaluate(() => ({
     bar: !document.querySelector('#stunt-bar')?.hidden,
-    leaked: window.__KIT__.crashLeftovers(),
+    scattered: window.__KIT__.scatteredCount(),
   }));
   if (!crashUi.bar) fail('yard-sale bar missing');
+  if (crashUi.scattered < 18) fail(`desktop crash scattered ${crashUi.scattered}`);
   await page.click('#reassemble');
   await page.waitForTimeout(150);
   const restored = await page.evaluate(() => window.__KIT__.crashLeftovers());
@@ -107,9 +121,13 @@ async function desktop(browser) {
 
   await page.click('#mode-lab');
   await page.waitForTimeout(250);
+  await assertLabPanelClear(page, 'desktop');
   await page.screenshot({ path: `${SHOT}/qa-v3-lab-desktop.png` });
   await page.evaluate(() => window.__KIT__.setLabLevers({ rpm: 11800, wind: 0.95, ballast: 24 }));
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(700);
+  const labScatter = await page.evaluate(() => window.__KIT__.scatteredCount());
+  if (labScatter < 18) fail(`desktop lab scattered ${labScatter}`);
+  await page.waitForTimeout(700);
   const cert = await page.evaluate(() => ({
     hidden: document.querySelector('#lab-cert')?.hidden,
     header: document.querySelector('.cert-kicker')?.textContent ?? '',
@@ -118,6 +136,7 @@ async function desktop(browser) {
   if (cert.hidden) fail('destruction certificate missing');
   if (!cert.header.includes('MULTI POTATO HEADS · DESTRUCTION CERTIFICATE')) fail(`cert header ${cert.header}`);
   await page.screenshot({ path: `${SHOT}/qa-v3-lab-cert.png` });
+  await page.screenshot({ path: `${SHOT}/qa-v3-p2-lab-cert-desktop.png` });
   await page.click('#lab-rebuild');
   await page.waitForTimeout(150);
 
@@ -155,9 +174,57 @@ async function mobile(browser) {
   if (layout.overflow) fail('mobile overflow');
   if (!layout.wheel || layout.wheel.left < 8) fail(`mobile wheel inset ${JSON.stringify(layout.wheel)}`);
   if (layout.wheel && layout.gas && layout.wheel.right > layout.gas.left - 4) fail('wheel overlaps pedals');
+  await assertStuntSpawn(page, 'mobile');
   await page.screenshot({ path: `${SHOT}/qa-v3-stunt-mobile.png` });
+  await page.screenshot({ path: `${SHOT}/qa-v3-p2-stunt-spawn-mobile.png` });
+  await page.evaluate(() => window.__KIT__.yardSale());
+  await page.waitForTimeout(250);
+  const mobileCrash = await page.evaluate(() => {
+    const bar = document.querySelector('#stunt-bar');
+    const buttons = [...(bar?.querySelectorAll('button') ?? [])].map((btn) => {
+      const box = btn.getBoundingClientRect();
+      return { text: btn.textContent, overflow: btn.scrollWidth > btn.clientWidth + 1, width: box.width };
+    });
+    return { scattered: window.__KIT__.scatteredCount(), buttons, barHidden: bar?.hidden };
+  });
+  if (mobileCrash.scattered < 18) fail(`mobile crash scattered ${mobileCrash.scattered}`);
+  if (mobileCrash.buttons.some((btn) => btn.overflow)) fail(`mobile crash button overflow ${JSON.stringify(mobileCrash.buttons)}`);
+  await page.screenshot({ path: `${SHOT}/qa-v3-p2-stunt-crash-mobile.png` });
+  await page.click('#reassemble');
+  await page.click('#mode-lab');
+  await page.waitForTimeout(250);
+  await assertLabPanelClear(page, 'mobile');
   await assertClean(page, errors, 'mobile');
   await page.close();
+}
+
+async function assertStuntSpawn(page, label) {
+  const frame = await page.evaluate(() => {
+    const box = window.__KIT__.intactCarScreenBox();
+    const marks = window.__KIT__.stuntLandmarkScreen();
+    return { box, marks, w: window.innerWidth, h: window.innerHeight };
+  });
+  const pad = 4;
+  if (frame.box.left < pad || frame.box.top < pad || frame.box.right > frame.w - pad || frame.box.bottom > frame.h - pad) {
+    fail(`${label} stunt car cropped ${JSON.stringify(frame.box)}`);
+  }
+  for (const [name, point] of Object.entries(frame.marks)) {
+    if (point.x < 0 || point.y < 0 || point.x > frame.w || point.y > frame.h) {
+      fail(`${label} ${name} offscreen ${JSON.stringify(point)}`);
+    }
+  }
+}
+
+async function assertLabPanelClear(page, label) {
+  const overlap = await page.evaluate(() => {
+    const panel = document.querySelector('#lab-panel')?.getBoundingClientRect();
+    const car = window.__KIT__.intactCarScreenBox();
+    if (!panel) return { missing: true };
+    const hit = !(car.right < panel.left || car.left > panel.right || car.bottom < panel.top || car.top > panel.bottom);
+    return { hit, panel, car };
+  });
+  if (overlap.missing) fail(`${label} lab panel missing`);
+  if (overlap.hit) fail(`${label} lab panel overlaps car ${JSON.stringify(overlap)}`);
 }
 
 const browser = await launch();

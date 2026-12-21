@@ -43,4 +43,14 @@ describe('stunt gauntlet', () => {
     assert.ok(hit.bowled >= 1);
     assert.equal(hit.potatoes[0]?.standing, false);
   });
+
+  it('bowls at least 8 potatoes on a straight center-lane hit', () => {
+    let rack = potatoRack();
+    const tune = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadius: 18 };
+    for (let x = 390; x <= 470; x += 8) {
+      rack = stepPotatoes(rack, { ...pose, x, z: 0, y: 0, speed: 90 }, tune, 0.05).potatoes;
+    }
+    const bowled = rack.filter((potato) => !potato.standing).length;
+    assert.ok(bowled >= 8, `straight run bowled ${bowled}`);
+  });
 });

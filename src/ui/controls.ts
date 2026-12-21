@@ -383,7 +383,7 @@ export function syncChrome(
   }
 
   const status = root.querySelector('#drive-status');
-  if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 1000).toFixed(1)} m/s`;
+  if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`;
   if (mode !== 'stunt' || !ready || extras.crashed || extras.completed) resetDriveConsole(root);
   else syncDriveConsole(root, drive, readDriveKeys());
 
