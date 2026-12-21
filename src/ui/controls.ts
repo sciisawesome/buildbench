@@ -1,5 +1,6 @@
 import type { LabState } from '../state/url';
 import { TRAY_GROUPS, nextInGroup, partLabel, remainingInGroup } from '../engine/build-flow';
+import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
 import { manualMarkup, renderManualStep } from './manual';
 
 export type ChromeMode = 'bench' | 'tune' | 'drive';
@@ -19,6 +20,7 @@ export interface ControlHandlers {
   onUndo: () => void;
   onReadyDrive: () => void;
   onSteer: (value: number) => void;
+  onSteerDirect: (direct: boolean) => void;
   onThrottle: (value: number) => void;
   onPlace: () => void;
   onReframe: () => void;
@@ -94,18 +96,9 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
     </div>
     <div class="drive-hud" id="drive-hud" hidden>
-      <div class="steer-track">
-        <i class="steer-center" aria-hidden="true"></i>
-        <input class="steer-bar" id="steer-bar" type="range" min="-1" max="1" step="0.01" value="0" />
-      </div>
       <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
-      <p class="drive-hints">W A S D or Arrow keys · Space to brake</p>
-      <div class="drive-touch">
-        <button type="button" id="drive-left">←</button>
-        <button type="button" id="drive-go">Drive</button>
-        <button type="button" id="drive-brake">Brake</button>
-        <button type="button" id="drive-right">→</button>
-      </div>
+      ${driveConsoleMarkup()}
+      <p class="drive-hints">Drag wheel &amp; press pedals — or use W A S D · Space to brake</p>
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
     <p class="copy-status" id="copy-status" hidden></p>
@@ -155,42 +148,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   for (const input of root.querySelectorAll<HTMLInputElement>('#tune-sheet input')) {
     input.addEventListener('input', () => handlers.onParam(input.dataset.param ?? '', Number(input.value)));
   }
-  const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
-  steerBar?.addEventListener('input', () => handlers.onSteer(Number(steerBar.value)));
-  steerBar?.addEventListener('pointerup', () => handlers.onSteer(0));
-
-  const hold = (id: string, steer: number, throttle: number) => {
-    const button = root.querySelector(id);
-    if (!button) return;
-    const stop = () => {
-      handlers.onSteer(0);
-      handlers.onThrottle(0);
-    };
-    button.addEventListener('pointerdown', (event) => {
-      const pointer = event as PointerEvent;
-      pointer.preventDefault();
-      if (button instanceof HTMLElement) {
-        try {
-          button.setPointerCapture(pointer.pointerId);
-        } catch {
-          // Synthetic or already-captured pointers can reject capture; steering still starts.
-        }
-      }
-      if (steer) handlers.onSteer(steer);
-      if (throttle) handlers.onThrottle(throttle);
-    });
-    button.addEventListener('pointerup', stop);
-    button.addEventListener('pointercancel', stop);
-    button.addEventListener('lostpointercapture', stop);
-    guardTouchTarget(button, { preventHold: true });
-  };
-  hold('#drive-left', -1, 0);
-  hold('#drive-right', 1, 0);
-  hold('#drive-go', 0, 1);
-  hold('#drive-brake', 0, -1);
-
+  bindDriveConsole(root, handlers);
   guardTouchTree(root);
-  guardTouchTarget(steerBar, { preventHold: false });
 }
 
 function bindDockGestures(root: HTMLElement, handlers: ControlHandlers): void {
@@ -285,9 +244,9 @@ function guardTouchTarget(el: Element | null, options: { preventHold?: boolean }
 }
 
 function guardTouchTree(root: HTMLElement): void {
-  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-track, .steer-bar, .drive-touch, .parts-row');
+  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-wheel, .drive-pedal, .drive-console, .parts-row');
   for (const node of nodes) {
-    const holdButton = node.id === 'drive-left' || node.id === 'drive-right' || node.id === 'drive-go' || node.id === 'drive-brake';
+    const holdButton = node.id === 'steer-wheel' || node.id === 'drive-gas' || node.id === 'drive-brake';
     guardTouchTarget(node, { preventHold: holdButton });
   }
 }
@@ -327,12 +286,12 @@ export function syncChrome(
   const driveReady = ready;
   const driveStatus = root.querySelector<HTMLElement>('#drive-status');
   const driveHints = root.querySelector<HTMLElement>('.drive-hints');
-  const driveTouch = root.querySelector<HTMLElement>('.drive-touch');
-  const steerTrack = root.querySelector<HTMLElement>('.steer-track');
-  if (driveStatus) driveStatus.hidden = mode === 'drive' && !driveReady;
-  if (driveHints) driveHints.hidden = mode === 'drive' && !driveReady;
-  if (driveTouch) driveTouch.hidden = mode === 'drive' && !driveReady;
-  if (steerTrack) steerTrack.hidden = mode === 'drive' && !driveReady;
+  const driveConsole = root.querySelector<HTMLElement>('#drive-console');
+  const hideDriveChrome = mode === 'drive' && !driveReady;
+  if (driveStatus) driveStatus.hidden = hideDriveChrome;
+  if (driveConsole) driveConsole.hidden = hideDriveChrome;
+  const touchDrive = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 760;
+  if (driveHints) driveHints.hidden = hideDriveChrome || touchDrive;
   if (readyBtn) readyBtn.hidden = !(mode === 'bench' && ready);
 
   for (const group of TRAY_GROUPS) {
@@ -401,16 +360,12 @@ export function syncChrome(
   if (status) {
     status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 1000).toFixed(1)} m/s`;
   }
-  const steerBar = root.querySelector<HTMLInputElement>('#steer-bar');
-  if (steerBar && document.activeElement !== steerBar) {
-    const next = String(Math.max(-1, Math.min(1, drive.steer / 45)));
-    if (steerBar.value !== next) steerBar.value = next;
-  }
   const hints = root.querySelector('#drive-hints, .drive-hints');
   if (hints) {
-    const touchDrive = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 640;
-    hints.textContent = touchDrive ? 'Hold to steer or drive' : 'W A S D or Arrow keys · Space to brake';
+    hints.textContent = 'Drag wheel & press pedals — or use W A S D · Space to brake';
   }
+  if (mode !== 'drive' || !driveReady) resetDriveConsole(root);
+  else syncDriveConsole(root, drive, readDriveKeys());
   const place = root.querySelector<HTMLElement>('#place-fallback');
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
   const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
@@ -425,6 +380,25 @@ export function syncChrome(
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');
   if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode !== 'drive');
 }
+
+function readDriveKeys(): { gas: boolean; brake: boolean } {
+  return {
+    gas: keyIsDown('w') || keyIsDown('ArrowUp') || keyIsDown('arrowup'),
+    brake: keyIsDown(' ') || keyIsDown('s') || keyIsDown('ArrowDown') || keyIsDown('arrowdown'),
+  };
+}
+
+function keyIsDown(key: string): boolean {
+  return heldUiKeys.has(key.toLowerCase()) || heldUiKeys.has(key);
+}
+
+const heldUiKeys = new Set<string>();
+window.addEventListener('keydown', (event) => {
+  heldUiKeys.add(event.key.toLowerCase());
+});
+window.addEventListener('keyup', (event) => {
+  heldUiKeys.delete(event.key.toLowerCase());
+});
 
 export function groupPickId(groupId: string, installed: readonly string[]): string | null {
   const group = TRAY_GROUPS.find((item) => item.id === groupId);
