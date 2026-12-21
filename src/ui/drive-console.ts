@@ -28,7 +28,6 @@ interface PedalHold {
 }
 
 let wheelVisual = 0;
-let wheelSettling = false;
 let wheelGesture: WheelGesture | null = null;
 let springHandle = 0;
 let springStarted = 0;
@@ -37,6 +36,7 @@ let gasHold: PedalHold | null = null;
 let brakeHold: PedalHold | null = null;
 let boundRoot: HTMLElement | null = null;
 let boundHandlers: DriveConsoleHandlers | null = null;
+let driveConsoleBound = false;
 
 export function driveConsoleMarkup(): string {
   return `
@@ -95,15 +95,23 @@ export function bindDriveConsole(root: HTMLElement, handlers: DriveConsoleHandle
   gas.addEventListener('pointerdown', (event) => onPedalDown(event, gas, 'gas', handlers));
   brake.addEventListener('pointerdown', (event) => onPedalDown(event, brake, 'brake', handlers));
 
-  window.addEventListener('pointermove', onPointerMove);
-  window.addEventListener('pointerup', onPointerUp);
-  window.addEventListener('pointercancel', onPointerUp);
-  window.addEventListener('keydown', onDriveKeyDown);
-  window.addEventListener('keyup', onDriveKeyUp);
-
   for (const node of [wheel, gas, brake]) {
+    node.addEventListener('lostpointercapture', onLostPointerCapture);
     node.addEventListener('contextmenu', (event) => event.preventDefault());
     node.addEventListener('selectstart', (event) => event.preventDefault());
+  }
+
+  if (!driveConsoleBound) {
+    driveConsoleBound = true;
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('keydown', onDriveKeyDown);
+    window.addEventListener('keyup', onDriveKeyUp);
+    window.addEventListener('blur', releaseAllDrivePointers);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releaseAllDrivePointers();
+    });
   }
 }
 
@@ -112,21 +120,15 @@ export function syncDriveConsole(
   drive: { steer: number },
   keys: { gas: boolean; brake: boolean },
 ): void {
-  if (!wheelGesture && !springHandle && !wheelSettling) {
-    wheelVisual = steerToVisualDeg(drive.steer);
-  }
-  if (wheelSettling && Math.abs(drive.steer) < 0.5) wheelSettling = false;
+  wheelVisual = steerToVisualDeg(Number.isFinite(drive.steer) ? drive.steer : 0);
   applyWheelVisual(root, wheelVisual);
   setPedalPressed(root.querySelector('#drive-gas'), Boolean(gasHold) || keys.gas);
   setPedalPressed(root.querySelector('#drive-brake'), Boolean(brakeHold) || keys.brake);
 }
 
 export function resetDriveConsole(root: HTMLElement, handlers?: DriveConsoleHandlers): void {
+  releaseAllDrivePointers();
   cancelSpring();
-  wheelGesture = null;
-  wheelSettling = false;
-  gasHold = null;
-  brakeHold = null;
   wheelVisual = 0;
   applyWheelVisual(root, 0);
   setPedalPressed(root.querySelector('#drive-gas'), false);
@@ -138,9 +140,8 @@ export function resetDriveConsole(root: HTMLElement, handlers?: DriveConsoleHand
 
 function onWheelDown(event: PointerEvent, wheel: HTMLElement, handlers: DriveConsoleHandlers): void {
   event.preventDefault();
-  capturePointer(wheel, event.pointerId);
+  takeOverPointer(wheel, event.pointerId, wheelGesture?.pointerId);
   cancelSpring();
-  wheelSettling = false;
   handlers.onSteerDirect(true);
   const box = wheel.getBoundingClientRect();
   const svg = wheel.querySelector('.steer-wheel-svg')?.getBoundingClientRect() ?? box;
@@ -167,7 +168,8 @@ function onPedalDown(
   handlers: DriveConsoleHandlers,
 ): void {
   event.preventDefault();
-  capturePointer(pedal, event.pointerId);
+  const previous = kind === 'gas' ? gasHold?.pointerId : brakeHold?.pointerId;
+  takeOverPointer(pedal, event.pointerId, previous);
   if (kind === 'gas') gasHold = { pointerId: event.pointerId };
   else brakeHold = { pointerId: event.pointerId };
   setPedalPressed(pedal, true);
@@ -184,19 +186,37 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
+  releasePointerId(event.pointerId);
+}
+
+function onLostPointerCapture(event: PointerEvent): void {
+  releasePointerId(event.pointerId);
+}
+
+function releasePointerId(pointerId: number): void {
   if (!boundHandlers || !boundRoot) return;
-  if (wheelGesture && event.pointerId === wheelGesture.pointerId) {
+  if (wheelGesture && pointerId === wheelGesture.pointerId) {
     wheelGesture = null;
     startSpring(boundRoot, boundHandlers);
   }
-  if (gasHold && event.pointerId === gasHold.pointerId) {
+  if (gasHold && pointerId === gasHold.pointerId) {
     gasHold = null;
     publishThrottle(boundHandlers);
   }
-  if (brakeHold && event.pointerId === brakeHold.pointerId) {
+  if (brakeHold && pointerId === brakeHold.pointerId) {
     brakeHold = null;
     publishThrottle(boundHandlers);
   }
+}
+
+function releaseAllDrivePointers(): void {
+  if (wheelGesture) releasePointerId(wheelGesture.pointerId);
+  if (gasHold) releasePointerId(gasHold.pointerId);
+  if (brakeHold) releasePointerId(brakeHold.pointerId);
+  wheelGesture = null;
+  gasHold = null;
+  brakeHold = null;
+  if (boundHandlers) publishThrottle(boundHandlers);
 }
 
 function onDriveKeyDown(event: KeyboardEvent): void {
@@ -205,7 +225,6 @@ function onDriveKeyDown(event: KeyboardEvent): void {
   if (STEER_KEYS.has(key) && (springHandle || wheelGesture)) {
     if (!wheelGesture) {
       cancelSpring();
-      wheelSettling = false;
       boundHandlers.onSteerDirect(false);
     }
   }
@@ -250,7 +269,6 @@ function startSpring(root: HTMLElement, handlers: DriveConsoleHandlers): void {
     applyWheelVisual(root, 0);
     handlers.onSteer(0);
     handlers.onSteerDirect(true);
-    wheelSettling = true;
   };
   springHandle = requestAnimationFrame(tick);
 }
@@ -279,7 +297,14 @@ function setPedalPressed(pedal: Element | null, pressed: boolean): void {
   pedal.classList.toggle('is-pressed', pressed);
 }
 
-function capturePointer(target: HTMLElement, pointerId: number): void {
+function takeOverPointer(target: HTMLElement, pointerId: number, previousId?: number): void {
+  if (previousId !== undefined && previousId !== pointerId) {
+    try {
+      target.releasePointerCapture(previousId);
+    } catch {
+      /* stale capture */
+    }
+  }
   try {
     target.setPointerCapture(pointerId);
   } catch {

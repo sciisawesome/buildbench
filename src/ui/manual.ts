@@ -1,6 +1,6 @@
-const SUMI = '#1C1A17';
-const RUSSET = '#9C6234';
-const PAPER = '#FCF8F2';
+const SUMI = '#111315';
+const ACCENT = '#2F6690';
+const PAPER = '#FFFFFF';
 const BIRCH = '#E5CBA7';
 const METAL = '#D8A64A';
 const TIRE = '#E5CBA7';
@@ -86,6 +86,11 @@ export function manualMarkup(): string {
         <div class="parts-needed" id="manual-parts"></div>
         <div class="diagram-band" id="manual-diagram"></div>
         <p class="manual-cue" id="manual-cue"></p>
+        <p class="manual-complete" id="manual-complete" hidden>The pinion is meshed and the car is ready to drive.</p>
+        <p class="studio-bridge" id="studio-bridge" hidden>
+          No. 1 from Multi Potato Studio — built by one human and six AI bots.
+          <a href="https://nightlab.dev">See the studio →</a>
+        </p>
       </div>
       <footer class="manual-foot">
         <button type="button" id="manual-prev">← Step 1</button>
@@ -103,9 +108,13 @@ export function renderManualStep(root: HTMLElement, stepIndex: number): void {
   const cue = root.querySelector('#manual-cue');
   const parts = root.querySelector('#manual-parts');
   const diagram = root.querySelector('#manual-diagram');
+  const complete = root.querySelector<HTMLElement>('#manual-complete');
+  const bridge = root.querySelector<HTMLElement>('#studio-bridge');
   if (num) num.textContent = `Step ${step.n} of 6`;
   if (title) title.textContent = step.title;
   if (cue) cue.textContent = step.cue;
+  if (complete) complete.hidden = step.n !== 6;
+  if (bridge) bridge.hidden = step.n !== 6;
   if (parts) {
     parts.innerHTML = step.parts
       .map((part) => `<button type="button" data-dock="${part.id}">${part.label}</button>`)
@@ -167,7 +176,7 @@ function wheel(step: number, x: number, z: number, stroke: string, width: number
     const t = (i / 26) * Math.PI * 2;
     outer.push(iso(step, x, 16 + Math.sin(t) * 16, z + Math.cos(t) * 16));
   }
-  return `${poly(outer, stroke, width, fill)}${ring(step, x, 16, z, 4.4, stroke, 0.9, '#FCF8F2')}`;
+  return `${poly(outer, stroke, width, fill)}${ring(step, x, 16, z, 4.4, stroke, 0.9, '#FFFFFF')}`;
 }
 
 function arrow(step: number, from: [number, number, number], to: [number, number, number]): string {
@@ -180,18 +189,18 @@ function arrow(step: number, from: [number, number, number], to: [number, number
   const uy = dy / len;
   const left = { x: b.x - ux * 7 - uy * 3.4, y: b.y - uy * 7 + ux * 3.4 };
   const right = { x: b.x - ux * 7 + uy * 3.4, y: b.y - uy * 7 - ux * 3.4 };
-  return `${line(a, b, RUSSET, 1.5)}${line(b, left, RUSSET, 1.5)}${line(b, right, RUSSET, 1.5)}`;
+  return `${line(a, b, ACCENT, 1.5)}${line(b, left, ACCENT, 1.5)}${line(b, right, ACCENT, 1.5)}`;
 }
 
 function drawing(step: number): string {
-  const ink = (n: number) => (step === n ? RUSSET : SUMI);
+  const ink = (n: number) => (step === n ? ACCENT : SUMI);
   const outer = (n: number) => (step === n ? 1.75 : 1.5);
   const parts: string[] = [];
   if (step >= 1) {
     const deck = [iso(step, -52, 8, -20), iso(step, 52, 8, -20), iso(step, 52, 8, 20), iso(step, -52, 8, 20)];
     const top = [iso(step, -52, 12, -20), iso(step, 52, 12, -20), iso(step, 52, 12, 20), iso(step, -52, 12, 20)];
-    parts.push(poly(deck, ink(1), outer(1), step === 1 ? RUSSET : BIRCH));
-    parts.push(poly(top, ink(1), 1.5, step === 1 ? '#9C6234' : BIRCH));
+    parts.push(poly(deck, ink(1), outer(1), step === 1 ? ACCENT : BIRCH));
+    parts.push(poly(top, ink(1), 1.5, step === 1 ? '#2F6690' : BIRCH));
     parts.push(ring(step, -40, 16, -16, 5.2, ink(1), 0.9, METAL));
     parts.push(ring(step, -40, 16, 16, 5.2, ink(1), 0.9, METAL));
     if (step === 1) parts.push(arrow(step, [0, 28, 0], [0, 16, 0]));
@@ -199,8 +208,8 @@ function drawing(step: number): string {
   if (step >= 2) {
     const z0 = step === 2 ? -36 : -28;
     parts.push(line(iso(step, -40, 16, z0), iso(step, -40, 16, 28), ink(2), outer(2)));
-    parts.push(wheel(step, -40, step === 2 ? -38 : -30, ink(2), outer(2), step === 2 ? RUSSET : TIRE));
-    parts.push(wheel(step, -40, step === 2 ? 38 : 30, ink(2), outer(2), step === 2 ? RUSSET : TIRE));
+    parts.push(wheel(step, -40, step === 2 ? -38 : -30, ink(2), outer(2), step === 2 ? ACCENT : TIRE));
+    parts.push(wheel(step, -40, step === 2 ? 38 : 30, ink(2), outer(2), step === 2 ? ACCENT : TIRE));
     if (step === 2) {
       parts.push(arrow(step, [-40, 16, -52], [-40, 16, -40]));
       parts.push(arrow(step, [-40, 16, 52], [-40, 16, 40]));
@@ -212,8 +221,8 @@ function drawing(step: number): string {
     parts.push(ring(step, 36, 13, 16, 4.8, ink(3), 1.5, METAL));
     parts.push(line(iso(step, 36, 12 + dy, -16), iso(step, 36, 30 + dy, -16), ink(3), 1.75));
     parts.push(line(iso(step, 36, 12 + dy, 16), iso(step, 36, 30 + dy, 16), ink(3), 1.75));
-    parts.push(poly([iso(step, 30, 14 + dy, -20), iso(step, 42, 14 + dy, -20), iso(step, 42, 22 + dy, -12), iso(step, 30, 22 + dy, -12)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
-    parts.push(poly([iso(step, 30, 14 + dy, 12), iso(step, 42, 14 + dy, 12), iso(step, 42, 22 + dy, 20), iso(step, 30, 22 + dy, 20)], ink(3), outer(3), step === 3 ? RUSSET : METAL));
+    parts.push(poly([iso(step, 30, 14 + dy, -20), iso(step, 42, 14 + dy, -20), iso(step, 42, 22 + dy, -12), iso(step, 30, 22 + dy, -12)], ink(3), outer(3), step === 3 ? ACCENT : METAL));
+    parts.push(poly([iso(step, 30, 14 + dy, 12), iso(step, 42, 14 + dy, 12), iso(step, 42, 22 + dy, 20), iso(step, 30, 22 + dy, 20)], ink(3), outer(3), step === 3 ? ACCENT : METAL));
     parts.push(line(iso(step, 36, 18 + dy, -16), iso(step, 28, 18 + dy, -28), ink(3), 1.5));
     parts.push(line(iso(step, 36, 18 + dy, 16), iso(step, 28, 18 + dy, 28), ink(3), 1.5));
     if (step === 3) {
@@ -223,22 +232,22 @@ function drawing(step: number): string {
   }
   if (step >= 4) {
     const dz = step === 4 ? 10 : 0;
-    parts.push(wheel(step, 36, -30 - dz, ink(4), outer(4), step === 4 ? RUSSET : TIRE));
-    parts.push(wheel(step, 36, 30 + dz, ink(4), outer(4), step === 4 ? RUSSET : TIRE));
+    parts.push(wheel(step, 36, -30 - dz, ink(4), outer(4), step === 4 ? ACCENT : TIRE));
+    parts.push(wheel(step, 36, 30 + dz, ink(4), outer(4), step === 4 ? ACCENT : TIRE));
     if (step === 4) parts.push(arrow(step, [36, 16, -50], [36, 16, -34]));
   }
   if (step >= 5) {
     const dx = step === 5 ? -12 : 0;
-    parts.push(poly([iso(step, 24 + dx, 15, -12), iso(step, 34 + dx, 15, -12), iso(step, 34 + dx, 15, 12), iso(step, 24 + dx, 15, 12)], ink(5), outer(5), step === 5 ? RUSSET : METAL));
+    parts.push(poly([iso(step, 24 + dx, 15, -12), iso(step, 34 + dx, 15, -12), iso(step, 34 + dx, 15, 12), iso(step, 24 + dx, 15, 12)], ink(5), outer(5), step === 5 ? ACCENT : METAL));
     parts.push(line(iso(step, 29 + dx, 18, -12), iso(step, 40, 18, -16), ink(5), 1.5));
     parts.push(line(iso(step, 29 + dx, 18, 12), iso(step, 40, 18, 16), ink(5), 1.5));
     if (step === 5) parts.push(arrow(step, [6, 16, 0], [22, 16, 0]));
   }
   if (step >= 6) {
     const dy = step === 6 ? 14 : 0;
-    parts.push(ring(step, 32, 20 + dy, 0, 4.6, ink(6), outer(6), step === 6 ? RUSSET : METAL));
+    parts.push(ring(step, 32, 20 + dy, 0, 4.6, ink(6), outer(6), step === 6 ? ACCENT : METAL));
     parts.push(line(iso(step, 32, 20 + dy, 0), iso(step, 32, 34 + dy, 0), ink(6), 1.5));
-    parts.push(ring(step, 32, 36 + dy, 0, 5.4, ink(6), outer(6), step === 6 ? RUSSET : METAL));
+    parts.push(ring(step, 32, 36 + dy, 0, 5.4, ink(6), outer(6), step === 6 ? ACCENT : METAL));
     if (step === 6) parts.push(arrow(step, [32, 52, 0], [32, 38, 0]));
   }
   return `<svg class="iso-frame" viewBox="0 0 300 210" aria-hidden="true" style="background:${PAPER}">${parts.join('')}</svg>`;

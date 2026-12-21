@@ -11,6 +11,7 @@ import { isInstanceId, mountTargets, type InstanceId } from '../engine/build-flo
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
 import { headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { PALETTE } from './palette';
+import { CourseScene } from './course-scene';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
 export type LabMode = 'bench' | 'tune' | 'drive';
@@ -49,6 +50,9 @@ export class Viewport {
   private readonly floor: THREE.Mesh;
   private readonly driveMarks: THREE.Group;
   private readonly windowWash: THREE.Mesh;
+  private readonly course: CourseScene;
+  private crashCam = false;
+  private crashShake = 0;
   private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -10);
   private settle = new Map<string, number>();
   private hoverLift = new Map<string, number>();
@@ -80,14 +84,14 @@ export class Viewport {
 
   constructor(host: HTMLElement) {
     this.host = host;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(PALETTE.tableMid, 1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMapping = THREE.LinearToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     host.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1800);
@@ -105,11 +109,13 @@ export class Viewport {
     this.controls.addEventListener('start', () => this.cancelCameraEase());
 
     this.scene.background = new THREE.Color(PALETTE.tableMid);
-    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 460, 980);
+    this.scene.fog = new THREE.Fog(PALETTE.tableMid, 920, 1800);
 
-    const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 0.95);
+    const ambient = new THREE.AmbientLight(PALETTE.skyFill, 0.72);
+    this.scene.add(ambient);
+    const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 1.28);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.85);
+    const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.18);
     key.position.set(-120, 180, 100);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -128,7 +134,9 @@ export class Viewport {
       new THREE.MeshStandardMaterial({
         map: makeTableTexture(),
         color: 0xffffff,
-        roughness: 0.94,
+        emissive: new THREE.Color(PALETTE.tableMid),
+        emissiveIntensity: 0.42,
+        roughness: 0.96,
         metalness: 0,
       }),
     );
@@ -148,11 +156,15 @@ export class Viewport {
     this.windowWash.rotation.x = -Math.PI / 2;
     this.windowWash.position.set(-90, 0.45, -30);
     this.windowWash.scale.set(1.35, 1.35, 1);
+    this.windowWash.visible = false;
     this.scene.add(this.windowWash);
 
     this.driveMarks = makeDriveMarks();
     this.driveMarks.visible = false;
     this.scene.add(this.driveMarks);
+
+    this.course = new CourseScene();
+    this.scene.add(this.course.root);
 
     this.carRoot.name = 'car-root';
     this.scene.add(this.carRoot);
@@ -187,7 +199,71 @@ export class Viewport {
     this.follow = mode === 'drive';
     this.controls.enabled = mode !== 'drive';
     this.driveMarks.visible = mode === 'drive';
+    if (mode !== 'drive') this.setCourseVisible(false);
     this.applyModeCamera(mode, true);
+  }
+
+  setCourseVisible(on: boolean): void {
+    this.course.setVisible(on);
+  }
+
+  courseVisible(): boolean {
+    return this.course.visible && this.course.cones.visible;
+  }
+
+  stepCourse(dt: number, carX: number, carZ: number, yaw: number): void {
+    const heading = headingFromYaw(yaw);
+    this.course.bumpCones(carX, carZ, heading.x, heading.z);
+    this.course.step(dt);
+  }
+
+  beginCrashStage(): void {
+    this.course.setVisible(false);
+    this.course.setCrashVisible(true);
+    this.crashCam = true;
+    this.follow = false;
+    this.controls.enabled = false;
+  }
+
+  updateCrashStage(opts: {
+    barrier: number;
+    potatoDrop: number;
+    carX: number;
+    carZ: number;
+    yaw: number;
+    launchPotato: boolean;
+    shake: number;
+    dt: number;
+  }): void {
+    this.course.raiseBarrier(opts.barrier);
+    if (opts.launchPotato) {
+      const potato = this.course.potatoWorld();
+      this.course.launchPotato(potato?.x ?? opts.carX + 18, potato?.y ?? 18, potato?.z ?? opts.carZ);
+    } else if (opts.potatoDrop > 0 && !this.course.potatoHasLaunched()) {
+      this.course.dropPotato(opts.carX, opts.carZ, opts.yaw, opts.potatoDrop);
+    }
+    this.course.step(opts.dt);
+    this.crashShake = opts.shake;
+    this.alignCrashCamera(opts.carX, opts.carZ);
+  }
+
+  endCrashStage(): void {
+    this.crashCam = false;
+    this.crashShake = 0;
+    this.course.clearCrash();
+    this.camera.up.set(0, 1, 0);
+  }
+
+  crashLeftovers(): number {
+    return this.course.leftoverCrashObjects();
+  }
+
+  private alignCrashCamera(x: number, z: number): void {
+    const shake = this.crashShake;
+    this.camera.up.set(0, 1, 0);
+    this.controls.target.set(x + 70, 16, z);
+    this.camera.position.set(x - 36 + shake * 4, 118 + shake * 2, z + 248);
+    this.camera.lookAt(x + 78, 14, z);
   }
 
   setPreset(preset: ViewPreset): void {
@@ -324,15 +400,62 @@ export class Viewport {
     this.carRoot.rotation.set(lean, rotationY, 0);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
-    if (this.follow) this.alignDriveCamera(x, z, yaw);
+    if (this.crashCam) this.alignCrashCamera(x, z);
+    else if (this.follow) this.alignDriveCamera(x, z, yaw);
+  }
+
+  private driveCameraHeight(): number {
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 800;
+    const aspect = w / Math.max(1, h);
+    if (aspect >= 1) return 430;
+    return Math.max(1080, 430 / Math.max(aspect, 0.42));
   }
 
   private alignDriveCamera(x: number, z: number, yaw: number): void {
     const heading = headingFromYaw(yaw);
+    const height = this.driveCameraHeight();
     this.camera.up.set(heading.x, 0, heading.z);
     this.controls.target.set(x, 8, z);
-    this.camera.position.set(x - heading.x * 22, 430, z - heading.z * 22);
+    this.camera.position.set(x - heading.x * 22, height, z - heading.z * 22);
     this.camera.lookAt(x, 8, z);
+  }
+
+  carScreenPoint(): { x: number; y: number } {
+    return this.worldToScreen(this.carRoot.position.x, 12, this.carRoot.position.z);
+  }
+
+  courseScreenLayout(): {
+    cones: Array<{ x: number; y: number }>;
+    chalk: { left: number; right: number; top: number; bottom: number };
+  } {
+    const cones = this.course.cones.children.map((cone) => this.worldToScreen(cone.position.x, 8, cone.position.z));
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i <= 48; i += 1) {
+      const t = (i / 48) * Math.PI * 2;
+      const a = 168;
+      const s = Math.sin(t);
+      const c = Math.cos(t);
+      const d = 1 + s * s;
+      const point = this.worldToScreen((a * c) / d, 0.35, (a * s * c) / d);
+      left = Math.min(left, point.x);
+      right = Math.max(right, point.x);
+      top = Math.min(top, point.y);
+      bottom = Math.max(bottom, point.y);
+    }
+    return { cones, chalk: { left, right, top, bottom } };
+  }
+
+  private worldToScreen(x: number, y: number, z: number): { x: number; y: number } {
+    const projected = new THREE.Vector3(x, y, z).project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + ((projected.x + 1) / 2) * rect.width,
+      y: rect.top + ((-projected.y + 1) / 2) * rect.height,
+    };
   }
 
   getNoseForward(): { x: number; z: number } {
@@ -502,7 +625,9 @@ export class Viewport {
     this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
-    if ((w !== this.framedWidth || h !== this.framedHeight) && this.mode !== 'drive' && !this.follow) {
+    if ((this.mode === 'drive' || this.follow) && !this.crashCam) {
+      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y);
+    } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'drive') {
       this.applyModeCamera(this.mode, false);
     }
   }
@@ -617,11 +742,15 @@ export class Viewport {
     this.ripples.add(ring);
   }
 
-  private applyModeCamera(mode: LabMode, animate: boolean): void {
+  private applyModeCamera(mode: LabMode, animate: boolean, ms = 500): void {
     this.camera.up.set(0, 1, 0);
     if (mode === 'drive') {
+      const w = this.host.clientWidth || 800;
+      const h = this.host.clientHeight || 800;
+      this.camera.fov = this.framedFov(w, h);
+      this.camera.updateProjectionMatrix();
       this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, 0);
-      this.controls.maxDistance = 560;
+      this.controls.maxDistance = 980;
       this.animatingCam = false;
       return;
     }
@@ -647,7 +776,7 @@ export class Viewport {
     this.applyManualOffset();
     this.defaultCam.copy(this.targetCam);
     this.defaultLook.copy(this.targetLook);
-    if (animate) this.beginCameraAnim(500);
+    if (animate) this.beginCameraAnim(ms);
     else {
       this.camera.position.copy(this.targetCam);
       this.controls.target.copy(this.targetLook);
@@ -678,8 +807,13 @@ export class Viewport {
     return { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z };
   }
 
-  reframe(): void {
-    this.applyModeCamera(this.mode, true);
+  reframe(ms = 500): void {
+    this.applyModeCamera(this.mode, true, ms);
+  }
+
+  reframeOverview(): void {
+    this.follow = false;
+    this.applyModeCamera(this.mode === 'drive' ? 'bench' : this.mode, true, 350);
   }
 
   cancelCameraEase(): void {
@@ -826,7 +960,7 @@ export class Viewport {
       const saved = this.lastApply;
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
     }
-    if (this.animatingCam && !this.follow) {
+    if (this.animatingCam && !this.follow && !this.crashCam) {
       const t = Math.min(1, (now - this.camAnimStart) / this.camAnimMs);
       const eased = cubicBezier(t);
       this.camera.position.lerpVectors(this.camFrom, this.targetCam, eased);
@@ -895,13 +1029,13 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
       new THREE.Vector3(-hx, y, hz),
     ]),
     new THREE.LineBasicMaterial({
-      color: PALETTE.russet,
+      color: PALETTE.accent,
       transparent: true,
       opacity: 0.6,
     }),
   );
   const dashMat = new THREE.LineDashedMaterial({
-    color: PALETTE.russet,
+    color: PALETTE.accent,
     dashSize: 2.2,
     gapSize: 1.4,
     transparent: true,
@@ -965,36 +1099,12 @@ function makeTableTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return new THREE.CanvasTexture(canvas);
-  const gradient = ctx.createRadialGradient(size * 0.32, size * 0.28, size * 0.08, size * 0.55, size * 0.58, size * 0.72);
+  const gradient = ctx.createRadialGradient(size * 0.5, size * 0.48, size * 0.04, size * 0.5, size * 0.5, size * 0.72);
   gradient.addColorStop(0, PALETTE.tableLight);
-  gradient.addColorStop(0.45, PALETTE.tableMid);
+  gradient.addColorStop(0.42, PALETTE.tableMid);
   gradient.addColorStop(1, PALETTE.tableShade);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, size, size);
-  const image = ctx.getImageData(0, 0, size, size);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const n = ((i * 17) % 13) - 6;
-    image.data[i] = Math.max(0, Math.min(255, (image.data[i] ?? 0) + n));
-    image.data[i + 1] = Math.max(0, Math.min(255, (image.data[i + 1] ?? 0) + n));
-    image.data[i + 2] = Math.max(0, Math.min(255, (image.data[i + 2] ?? 0) + n));
-  }
-  ctx.putImageData(image, 0, 0);
-  ctx.save();
-  ctx.globalAlpha = 0.1;
-  ctx.fillStyle = PALETTE.shadow;
-  for (let i = 0; i < 5; i += 1) {
-    ctx.save();
-    ctx.translate(40 + i * 78, -40);
-    ctx.rotate(-0.62);
-    ctx.fillRect(0, 0, 22, 1200);
-    ctx.restore();
-  }
-  ctx.save();
-  ctx.translate(-20, 180);
-  ctx.rotate(-0.62);
-  ctx.fillRect(0, 0, 900, 18);
-  ctx.restore();
-  ctx.restore();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -1009,7 +1119,7 @@ function makeWindowWash(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (!ctx) return new THREE.CanvasTexture(canvas);
   ctx.clearRect(0, 0, 512, 512);
-  ctx.fillStyle = 'rgba(140, 114, 88, 0.55)';
+  ctx.fillStyle = 'rgba(138, 144, 152, 0.18)';
   for (let i = 0; i < 4; i += 1) {
     ctx.save();
     ctx.translate(40 + i * 70, -20);

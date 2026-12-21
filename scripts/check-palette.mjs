@@ -6,17 +6,16 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const DIST = join(ROOT, 'dist');
 const HEX = /#([0-9a-fA-F]{6})\b/g;
 
+const REQUIRED = ['F7F8FA', 'FFFFFF', 'EEF1F4', '111315', '4E555E', '666D75', '2F6690'];
+
 const ALLOWED = new Set([
-  'F5EDE4',
-  'EFE6DA',
-  'E6DACB',
-  'FCF8F2',
-  'F7EFE4',
-  '1C1A17',
-  '544D44',
-  '70675B',
-  '8C8274',
-  '9C6234',
+  'FFFFFF',
+  'F7F8FA',
+  'EEF1F4',
+  '111315',
+  '4E555E',
+  '666D75',
+  '2F6690',
   'E4B248',
   '6E4924',
   'D8A64A',
@@ -24,11 +23,12 @@ const ALLOWED = new Set([
   '8A6542',
   'B88746',
   'DEC098',
-  '8C7258',
-  'FFF4E2',
-  'FDF7EE',
-  'D8C7B2',
-  'FFFFFF',
+  '9C6234',
+  '8C8274',
+  'D6D9DE',
+  '8A9098',
+  'C49A6C',
+  'EDE0B8',
   '000000',
 ]);
 
@@ -68,6 +68,7 @@ const files = [
 ];
 
 const errors = [];
+const seen = new Set();
 for (const file of files) {
   if (!/\.(css|ts|html|js|mjs)$/.test(file)) continue;
   const text = readFileSync(file, 'utf8');
@@ -76,6 +77,7 @@ for (const file of files) {
     const hex = match[1];
     if (!hex) continue;
     const upper = hex.toUpperCase();
+    seen.add(upper);
     const { h, s } = hsl(hex);
     if ((h >= 340 || h <= 20) && s > 0.35) {
       errors.push(`${file}: forbidden red/vermilion #${hex} (h=${h.toFixed(1)}, s=${s.toFixed(2)})`);
@@ -84,6 +86,23 @@ for (const file of files) {
       errors.push(`${file}: color #${hex} is outside the locked tokens`);
     }
   }
+}
+
+for (const token of REQUIRED) {
+  if (!seen.has(token) && !files.some((file) => {
+    if (!/\.(css|ts|html)$/.test(file) || file.includes('/dist/')) return false;
+    return readFileSync(file, 'utf8').toUpperCase().includes(`#${token}`);
+  })) {
+    errors.push(`missing Pure Daylight White token #${token}`);
+  }
+}
+
+const paletteSrc = readFileSync(join(ROOT, 'src/view/palette.ts'), 'utf8');
+if (!paletteSrc.includes('#F7F8FA') || !paletteSrc.includes('#FFFFFF') || !paletteSrc.includes('#EEF1F4')) {
+  errors.push('palette.ts must lock Pure Daylight White table tokens');
+}
+if (/#EFE6DA|#E6DACB|#F5EDE4|#FCF8F2|#FFF4E2/i.test(paletteSrc)) {
+  errors.push('palette.ts still contains sepia/plaster table tokens');
 }
 
 if (errors.length) {

@@ -18,4 +18,19 @@ describe('steering ramp damping', () => {
     for (let i = 0; i < 40; i += 1) angle = stepSteerAngle(angle, 0, 30, 0.05);
     assert.equal(angle, 0);
   });
+
+  it('hard-clamps past full lock without flipping sign', () => {
+    let left = 0;
+    let right = 0;
+    for (let i = 0; i < 40; i += 1) {
+      left = stepSteerAngle(left, -1, 30, 0.05);
+      right = stepSteerAngle(right, 1, 30, 0.05);
+      assert.ok(left <= 0);
+      assert.ok(right >= 0);
+    }
+    assert.equal(left, -30);
+    assert.equal(right, 30);
+    assert.equal(stepSteerAngle(-30, -1, 30, 0.05), -30);
+    assert.equal(stepSteerAngle(30, 1, 30, 0.05), 30);
+  });
 });
