@@ -279,3 +279,40 @@ export function buildWhisper(installed: readonly string[]): string {
   if (!next) return `${ALL_INSTANCE_IDS.length} / ${ALL_INSTANCE_IDS.length} · Roadster complete`;
   return `${n} / ${ALL_INSTANCE_IDS.length} · ${partLabel(next)}`;
 }
+
+export function currentLessonStep(installed: readonly string[]): (typeof CAR_LESSON)[number] | null {
+  const next = nextOpenPart(installed);
+  if (!next) return CAR_LESSON[CAR_LESSON.length - 1] ?? null;
+  return CAR_LESSON.find((step) => step.add.includes(next)) ?? null;
+}
+
+export function stepCaption(installed: readonly string[]): string {
+  return currentLessonStep(installed)?.caption ?? '';
+}
+
+export type SubsystemAnim = 'rack-pinion' | 'steering-linkage' | 'steering-column' | 'wheels';
+
+export function subsystemCompletedBy(part: InstanceId, installed: readonly string[]): SubsystemAnim | null {
+  const have = new Set(installed);
+  if (part === 'steer-pinion' && have.has('rack') && have.has('steer-pinion')) return 'rack-pinion';
+  if (
+    (part === 'knuckle-l' || part === 'knuckle-r') &&
+    have.has('link-l') &&
+    have.has('link-r') &&
+    have.has('knuckle-l') &&
+    have.has('knuckle-r')
+  ) {
+    return 'steering-linkage';
+  }
+  if (part === 'steer-wheel' && have.has('column') && have.has('steer-wheel')) return 'steering-column';
+  if (
+    (part === 'wheel-fl' || part === 'wheel-fr' || part === 'wheel-rl' || part === 'wheel-rr') &&
+    have.has('wheel-fl') &&
+    have.has('wheel-fr') &&
+    have.has('wheel-rl') &&
+    have.has('wheel-rr')
+  ) {
+    return 'wheels';
+  }
+  return null;
+}

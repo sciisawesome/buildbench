@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/engine/motion.test.ts src/engine/checks.test.ts src/engine/build-flow.test.ts src/engine/experiment.test.ts src/engine/drive.test.ts src/engine/steer.test.ts src/engine/inspect.test.ts src/engine/stunt.test.ts src/engine/lab.test.ts src/state/url.test.ts src/ui/steer-wheel.test.ts src/ui/drive-console.test.ts",
+    "test": "tsx --test src/engine/motion.test.ts src/engine/checks.test.ts src/engine/build-flow.test.ts src/engine/experiment.test.ts src/engine/drive.test.ts src/engine/steer.test.ts src/engine/inspect.test.ts src/engine/stunt.test.ts src/engine/bicycle.test.ts src/state/url.test.ts src/ui/steer-wheel.test.ts src/ui/drive-console.test.ts",
     "qa:v3": "node scripts/qa-v3.mjs",
     "qa": "node scripts/qa-overhaul.mjs",
     "verify:kits": "tsx scripts/verify-kits.ts",

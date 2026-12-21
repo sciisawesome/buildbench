@@ -177,8 +177,11 @@ export function solveMotion(
   const asm = assembly ?? solveAssembly(build, params);
   const radius = wheelRadius(params);
   const have = installed ? new Set(installed) : null;
-  const steered = !have || (have.has('steer-pinion') && have.has('rack') && have.has('link-l') && have.has('link-r'));
-  const steerInput = steered ? input.steerInput : 0;
+  const rackReady = !have || (have.has('steer-pinion') && have.has('rack'));
+  const linkageReady = rackReady && (!have || (have.has('link-l') && have.has('link-r')));
+  const knuckleReady = linkageReady && (!have || (have.has('knuckle-l') && have.has('knuckle-r')));
+  const rackInput = rackReady ? input.steerInput : 0;
+  const steerInput = linkageReady ? rackInput : 0;
   const rollDistance = input.rollDistance;
   const wheelRotationDeg = radius > 0 ? (rollDistance / radius) * RAD : 0;
   const linkage = solveLinkage(params, steerInput);
@@ -200,16 +203,18 @@ export function solveMotion(
       ? Math.abs(linkage.rightSteerDeg)
       : 0;
   const ackermannErrorDeg = Math.abs(bicycle) < 0.05 ? 0 : innerSteerDeg - idealActual.inner;
-  const rackShiftMm = linkage.rackShift;
-  const steerPinionDeg = steered ? (rackShiftMm / Math.max(0.4, steerPinionPitchRadius())) * RAD : 0;
+  const rackShiftMm = linkageReady ? linkage.rackShift : rackShiftFromSteer(params, rackInput);
+  const steerPinionDeg = rackReady ? (rackShiftMm / Math.max(0.4, steerPinionPitchRadius())) * RAD : 0;
   const drivePinionDeg = 0;
 
   const transforms: MotionState['transforms'] = {};
   const roll = rollQuat(rollDistance, radius);
   const rollRearL = rollQuat(rearTravel.left, radius);
   const rollRearR = rollQuat(rearTravel.right, radius);
-  const leftSteer = steerQuat(linkage.leftSteerDeg);
-  const rightSteer = steerQuat(linkage.rightSteerDeg);
+  const leftSteerDeg = knuckleReady ? linkage.leftSteerDeg : 0;
+  const rightSteerDeg = knuckleReady ? linkage.rightSteerDeg : 0;
+  const leftSteer = steerQuat(leftSteerDeg);
+  const rightSteer = steerQuat(rightSteerDeg);
 
   for (const inst of build.parts) {
     const rest = asm.poses[inst.id];
@@ -227,15 +232,15 @@ export function solveMotion(
       rotation = quatMul(rightSteer, rest.rotation);
     } else if (inst.id === 'wheel-fl') {
       const king = kingpinPos(params, 'l');
-      position = rotateAroundY(rest.position, king, linkage.leftSteerDeg * DEG);
+      position = rotateAroundY(rest.position, king, leftSteerDeg * DEG);
       rotation = quatMul(leftSteer, quatMul(roll, rest.rotation));
     } else if (inst.id === 'wheel-fr') {
       const king = kingpinPos(params, 'r');
-      position = rotateAroundY(rest.position, king, linkage.rightSteerDeg * DEG);
+      position = rotateAroundY(rest.position, king, rightSteerDeg * DEG);
       rotation = quatMul(rightSteer, quatMul(roll, rest.rotation));
     } else if (inst.id === 'rack' || inst.id === 'caps' || inst.id === 'pins') {
       const lift = inst.id === 'pins' ? 1.4 : 0;
-      position = [rackRestX(params), rackBodyY(params) + lift, linkage.rackShift];
+      position = [rackRestX(params), rackBodyY(params) + lift, rackShiftMm];
       rotation = quatIdentity();
     } else if (inst.id === 'steer-pinion') {
       const spin = quatFromAxisAngle([0, 1, 0], (steerPinionDeg * Math.PI) / 180);
@@ -243,7 +248,7 @@ export function solveMotion(
     } else if (inst.id === 'column' || inst.id === 'steer-wheel') {
       const spin = quatFromAxisAngle([0, 1, 0], (steerPinionDeg * Math.PI) / 180);
       rotation = quatMul(rest.rotation, spin);
-    } else if (inst.id === 'link-l' || inst.id === 'link-r') {
+    } else if ((inst.id === 'link-l' || inst.id === 'link-r') && linkageReady) {
       const rackPin = inst.id === 'link-l' ? linkage.leftRackPin : linkage.rightRackPin;
       const armPin = inst.id === 'link-l' ? linkage.leftPin : linkage.rightPin;
       position = [

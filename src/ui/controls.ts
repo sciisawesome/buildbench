@@ -7,19 +7,16 @@ import {
   nextOpenPart,
   partLabel,
   remainingInGroup,
+  stepCaption,
 } from '../engine/build-flow';
 import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
 
-export type ChromeMode = 'build' | 'tune' | 'stunt' | 'lab';
+export type ChromeMode = 'build' | 'drive';
 
 export interface ControlHandlers {
-  onParam: (key: string, value: number) => void;
   onResetBench: () => void;
-  onResetTune: () => void;
-  onStunt: () => void;
+  onDrive: () => void;
   onBuild: () => void;
-  onTune: () => void;
-  onLab: () => void;
   onInstant: () => void;
   onPickGroup: (groupId: string) => void;
   onDockPointerDown: (groupId: string, event: PointerEvent) => void;
@@ -32,8 +29,6 @@ export interface ControlHandlers {
   onReframe: () => void;
   onReassemble: () => void;
   onRunAgain: () => void;
-  onLabLever: (key: 'rpm' | 'wind' | 'ballast', value: number) => void;
-  onLabRebuild: () => void;
 }
 
 const ICONS: Record<string, string> = {
@@ -63,9 +58,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-build" aria-pressed="true">Build</button>
-        <button type="button" id="mode-tune" aria-pressed="false">Tune</button>
-        <button type="button" id="mode-stunt" aria-pressed="false" disabled>Stunt</button>
-        <button type="button" id="mode-lab" aria-pressed="false" disabled>Lab</button>
+        <button type="button" id="mode-drive" aria-pressed="false" disabled>Drive</button>
       </div>
       <div class="top-actions">
         <button type="button" class="quiet-btn btn-secondary reframe-link" id="reframe-cam" hidden>Reframe</button>
@@ -73,21 +66,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" class="quiet-btn btn-secondary" id="reset-bench">Reset</button>
       </div>
     </header>
-    <aside class="tune-sheet" id="tune-sheet" hidden>
-      <button type="button" class="sheet-close btn-secondary" id="tune-close">Close</button>
-      <div class="tune-body">
-        <p class="sheet-kicker">Tune</p>
-        <h2>Set the rolling fit</h2>
-        ${hairline('wheelbase', 'Wheelbase', 70, 120, 1, 90)}
-        ${hairline('trackWidth', 'Track Width', 55, 90, 1, 68)}
-        ${hairline('maxSteer', 'Steering Lock', 15, 40, 1, 30)}
-        ${hairline('wheelRadius', 'Wheel Size', 12, 24, 0.5, 18)}
-      </div>
-      <footer class="tune-foot">
-        <button type="button" class="btn-secondary" id="tune-reset">Reset defaults</button>
-        <button type="button" class="btn-primary" id="tune-stunt">Test in Stunt →</button>
-      </footer>
-    </aside>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
     <div class="spec-chip" id="spec-chip" hidden>
@@ -99,7 +77,10 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
     </div>
     <div class="build-whisper" id="build-whisper">
-      <p id="build-step">1 / 20 · Chassis floor</p>
+      <div class="build-copy">
+        <p id="build-step">1 / 20 · Chassis floor</p>
+        <p id="build-caption">The chassis floor is the birch plate that holds every axle mount and sets how far apart the wheels sit.</p>
+      </div>
       <button type="button" class="place-cta btn-primary" id="place-part">Place Chassis floor</button>
     </div>
     <div class="parts-edge" id="parts-edge">
@@ -111,31 +92,12 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <div class="stunt-bar" id="stunt-bar" hidden>
       <button type="button" class="btn-primary" id="reassemble">Reassemble & Retry</button>
-      <button type="button" class="btn-secondary" id="stunt-tune">Tune Car</button>
       <p id="stunt-stats">Potatoes Bowled: 0 / 15 · Best Jump: 0.0m</p>
     </div>
     <div class="stunt-complete" id="stunt-complete" hidden>
       <p id="stunt-complete-copy">Desk Survived · 0/15 Potatoes Bowled</p>
       <button type="button" class="btn-primary" id="run-again">Run Again</button>
-      <button type="button" class="btn-secondary" id="try-lab">Try Destruction Lab →</button>
     </div>
-    <aside class="lab-panel" id="lab-panel" hidden>
-      <p class="lab-kicker">CERTIFICATION BENCH · PUSH UNTIL FAILURE</p>
-      ${hairline('rpm', 'Rollers', 0, 12000, 50, 0)}
-      ${hairline('wind', 'Wind', 0, 1, 0.01, 0)}
-      ${hairline('ballast', 'Ballast', 1, 30, 1, 1)}
-    </aside>
-    <aside class="lab-cert" id="lab-cert" hidden>
-      <p class="cert-kicker">MULTI POTATO HEADS · DESTRUCTION CERTIFICATE</p>
-      <div class="crash-row"><span>Peak speed</span><strong id="cert-rpm">0 RPM</strong></div>
-      <div class="crash-row"><span>First part to fail</span><strong id="cert-part">—</strong></div>
-      <div class="crash-row"><span>Potatoes ejected</span><strong id="cert-eject">0 / 1</strong></div>
-      <p class="cert-verdict" id="cert-verdict">Chassis still inside birch tolerance.</p>
-      <div class="crash-actions">
-        <button type="button" class="btn-primary" id="lab-rebuild">Rebuild & Test Again</button>
-        <button type="button" class="btn-secondary" id="lab-tune">Tune Car</button>
-      </div>
-    </aside>
     <p class="mount-hint" id="mount-hint" hidden></p>
   `;
 
@@ -151,35 +113,17 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   }
 
   root.querySelector('#mode-build')?.addEventListener('click', () => handlers.onBuild());
-  root.querySelector('#mode-tune')?.addEventListener('click', () => handlers.onTune());
-  root.querySelector('#mode-stunt')?.addEventListener('click', () => handlers.onStunt());
-  root.querySelector('#mode-lab')?.addEventListener('click', () => handlers.onLab());
+  root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstant());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
   root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
-  root.querySelector('#tune-close')?.addEventListener('click', () => handlers.onBuild());
-  root.querySelector('#tune-stunt')?.addEventListener('click', () => handlers.onStunt());
-  root.querySelector('#tune-reset')?.addEventListener('click', () => handlers.onResetTune());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
   root.querySelector('#reassemble')?.addEventListener('click', () => handlers.onReassemble());
-  root.querySelector('#stunt-tune')?.addEventListener('click', () => handlers.onTune());
   root.querySelector('#run-again')?.addEventListener('click', () => handlers.onRunAgain());
-  root.querySelector('#try-lab')?.addEventListener('click', () => handlers.onLab());
-  root.querySelector('#lab-rebuild')?.addEventListener('click', () => handlers.onLabRebuild());
-  root.querySelector('#lab-tune')?.addEventListener('click', () => handlers.onTune());
 
   bindDockGestures(root, handlers);
-  for (const input of root.querySelectorAll<HTMLInputElement>('#tune-sheet input')) {
-    input.addEventListener('input', () => handlers.onParam(input.dataset.param ?? '', Number(input.value)));
-  }
-  for (const input of root.querySelectorAll<HTMLInputElement>('#lab-panel input')) {
-    input.addEventListener('input', () => {
-      const key = input.dataset.param;
-      if (key === 'rpm' || key === 'wind' || key === 'ballast') handlers.onLabLever(key, Number(input.value));
-    });
-  }
   bindDriveConsole(root, handlers);
   guardTouchTree(root);
 }
@@ -283,16 +227,6 @@ function guardTouchTree(root: HTMLElement): void {
   }
 }
 
-function hairline(key: string, label: string, min: number, max: number, step: number, value: number): string {
-  return `
-    <label class="hairline-slider">
-      <span>${label}</span>
-      <strong data-value-for="${key}">${value}</strong>
-      <input type="range" data-param="${key}" min="${min}" max="${max}" step="${step}" value="${value}" />
-    </label>
-  `;
-}
-
 export function syncChrome(
   root: HTMLElement,
   state: LabState,
@@ -309,37 +243,23 @@ export function syncChrome(
     completed?: boolean;
     bowled?: number;
     bestJump?: number;
-    labCert?: {
-      rpm: number;
-      part: string;
-      ejected: number;
-      ballast: number;
-      verdict: string;
-    } | null;
-    labLevers?: { rpm: number; wind: number; ballast: number };
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
     const id = button.id.replace('mode-', '');
     button.setAttribute('aria-pressed', String(id === mode));
-    if (id === 'stunt' || id === 'lab') button.disabled = !extras.unlocked;
+    if (id === 'drive') button.disabled = !extras.unlocked;
   }
   const parts = root.querySelector<HTMLElement>('#parts-edge');
   const whisper = root.querySelector<HTMLElement>('#build-whisper');
-  const tune = root.querySelector<HTMLElement>('#tune-sheet');
   const hud = root.querySelector<HTMLElement>('#drive-hud');
   const stuntBar = root.querySelector<HTMLElement>('#stunt-bar');
   const complete = root.querySelector<HTMLElement>('#stunt-complete');
-  const labPanel = root.querySelector<HTMLElement>('#lab-panel');
-  const cert = root.querySelector<HTMLElement>('#lab-cert');
   if (parts) parts.hidden = mode !== 'build';
   if (whisper) whisper.hidden = mode !== 'build';
-  if (tune) tune.hidden = mode !== 'tune';
-  if (hud) hud.hidden = mode !== 'stunt' || Boolean(extras.crashed) || Boolean(extras.completed);
-  if (stuntBar) stuntBar.hidden = !(mode === 'stunt' && extras.crashed);
-  if (complete) complete.hidden = !(mode === 'stunt' && extras.completed);
-  if (labPanel) labPanel.hidden = mode !== 'lab' || Boolean(extras.labCert);
-  if (cert) cert.hidden = !(mode === 'lab' && extras.labCert);
+  if (hud) hud.hidden = mode !== 'drive' || Boolean(extras.crashed) || Boolean(extras.completed);
+  if (stuntBar) stuntBar.hidden = !(mode === 'drive' && extras.crashed);
+  if (complete) complete.hidden = !(mode === 'drive' && extras.completed);
 
   for (const group of TRAY_GROUPS) {
     const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
@@ -348,19 +268,6 @@ export function syncChrome(
     slot.dataset.fitted = remaining.length ? 'false' : 'true';
     const label = slot.querySelector('span');
     if (label) label.innerHTML = `${group.label}${remaining.length === 0 ? '<i class="fit-mark"> ✓</i>' : ''}`;
-  }
-
-  for (const [key, value] of Object.entries(state.p)) {
-    paintSlider(root, key, value);
-  }
-  if (extras.labLevers) {
-    paintSlider(root, 'rpm', extras.labLevers.rpm);
-    paintSlider(root, 'wind', extras.labLevers.wind);
-    paintSlider(root, 'ballast', extras.labLevers.ballast);
-    const windLabel = root.querySelector('[data-value-for="wind"]');
-    if (windLabel) windLabel.textContent = extras.labLevers.wind < 0.34 ? 'Breeze' : extras.labLevers.wind > 0.8 ? 'Mach 0.3' : extras.labLevers.wind.toFixed(2);
-    const rpmLabel = root.querySelector('[data-value-for="rpm"]');
-    if (rpmLabel) rpmLabel.textContent = `${Math.round(extras.labLevers.rpm).toLocaleString('en-US')} RPM`;
   }
 
   const chip = root.querySelector<HTMLElement>('#spec-chip');
@@ -374,6 +281,8 @@ export function syncChrome(
 
   const step = root.querySelector('#build-step');
   if (step) step.textContent = buildWhisper(state.a);
+  const caption = root.querySelector('#build-caption');
+  if (caption) caption.textContent = stepCaption(state.a);
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
   const next = nextOpenPart(state.a);
   if (placeBtn) {
@@ -384,7 +293,7 @@ export function syncChrome(
 
   const status = root.querySelector('#drive-status');
   if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`;
-  if (mode !== 'stunt' || !ready || extras.crashed || extras.completed) resetDriveConsole(root);
+  if (mode !== 'drive' || !ready || extras.crashed || extras.completed) resetDriveConsole(root);
   else syncDriveConsole(root, drive, readDriveKeys());
 
   const stats = root.querySelector('#stunt-stats');
@@ -392,39 +301,10 @@ export function syncChrome(
   const done = root.querySelector('#stunt-complete-copy');
   if (done) done.textContent = `Desk Survived · ${extras.bowled ?? 0}/15 Potatoes Bowled`;
 
-  if (extras.labCert) {
-    const rpm = root.querySelector('#cert-rpm');
-    const part = root.querySelector('#cert-part');
-    const eject = root.querySelector('#cert-eject');
-    const verdict = root.querySelector('#cert-verdict');
-    if (rpm) rpm.textContent = `${extras.labCert.rpm.toLocaleString('en-US')} RPM`;
-    if (part) part.textContent = extras.labCert.part;
-    if (eject) eject.textContent = `${extras.labCert.ejected} / ${extras.labCert.ballast}`;
-    if (verdict) verdict.textContent = extras.labCert.verdict;
-  }
-
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');
   const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
   if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode === 'build');
   void ALL_INSTANCE_IDS;
-}
-
-function paintSlider(root: HTMLElement, key: string, value: number): void {
-  const input = root.querySelector<HTMLInputElement>(`input[data-param="${key}"]`);
-  if (input && Number(input.value) !== value) input.value = String(value);
-  if (input) {
-    const min = Number(input.min);
-    const max = Number(input.max);
-    const pct = ((Number(input.value) - min) / Math.max(0.0001, max - min)) * 100;
-    input.style.background = `linear-gradient(90deg, #2F6690 0%, #2F6690 ${pct}%, rgba(17,19,21,0.18) ${pct}%, rgba(17,19,21,0.18) 100%)`;
-    input.style.backgroundSize = '100% 1px';
-    input.style.backgroundRepeat = 'no-repeat';
-    input.style.backgroundPosition = 'center';
-  }
-  const label = root.querySelector(`[data-value-for="${key}"]`);
-  if (label && key !== 'rpm' && key !== 'wind') {
-    label.textContent = key === 'wheelRadius' ? value.toFixed(1) : String(value);
-  }
 }
 
 function readDriveKeys(): { gas: boolean; brake: boolean } {

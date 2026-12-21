@@ -233,13 +233,3 @@ export function makePotato(x: number, y: number, z: number, helmet = false): THR
   return group;
 }
 
-export function makeEngineer(): THREE.Group {
-  const group = makePotato(0, 0, 0, false);
-  const clip = new THREE.Mesh(
-    new THREE.BoxGeometry(5.4, 7.2, 0.5),
-    new THREE.MeshStandardMaterial({ color: PALETTE.clipboard, roughness: 0.7, metalness: 0 }),
-  );
-  clip.position.set(6.2, 1.4, 3.4);
-  group.add(clip);
-  return group;
-}

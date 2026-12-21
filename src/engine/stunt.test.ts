@@ -5,6 +5,7 @@ import {
   POTATO_COUNT,
   potatoRack,
   stepPotatoes,
+  stepStuntPose,
   windForce,
   type StuntPose,
 } from './stunt';
@@ -19,6 +20,8 @@ const pose: StuntPose = {
   travel: 0,
   speed: 60,
   vy: 0,
+  vx: 60,
+  vz: 0,
 };
 
 describe('stunt gauntlet', () => {
@@ -42,6 +45,15 @@ describe('stunt gauntlet', () => {
     }, 0.05);
     assert.ok(hit.bowled >= 1);
     assert.equal(hit.potatoes[0]?.standing, false);
+  });
+
+  it('keeps a straight full-throttle run inside the potato lane after the fan', () => {
+    const tune = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadius: 18 };
+    let run: StuntPose = { ...pose, x: 0, z: 0, speed: 0, vx: 0, vz: 0 };
+    for (let i = 0; i < 240; i += 1) run = stepStuntPose(run, 1 / 60, 1, 0, tune, false);
+    assert.ok(run.x > 300, `straight run x ${run.x}`);
+    assert.ok(Math.abs(run.z) > 8, `fan drift too small ${run.z}`);
+    assert.ok(Math.abs(run.z) < 40, `crosswind drift ${run.z}`);
   });
 
   it('bowls at least 8 potatoes on a straight center-lane hit', () => {

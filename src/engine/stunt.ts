@@ -1,3 +1,4 @@
+import { alignVelocity, bicycleYawRate } from './bicycle';
 import { clamp } from './math';
 
 export const STUNT_SPAWN = { x: 0, z: 0, yaw: 0 } as const;
@@ -43,6 +44,8 @@ export interface StuntPose {
   travel: number;
   speed: number;
   vy: number;
+  vx: number;
+  vz: number;
 }
 
 export function potatoRack(): StuntPotato[] {
@@ -76,7 +79,7 @@ export function windForce(pose: StuntPose, tune: TuneGeom): number {
   const trackHelp = (tune.trackWidth - 55) / 35;
   const lockPenalty = Math.abs(tune.maxSteer - 28) / 20;
   const stability = clamp(0.55 + trackHelp * 0.45 - lockPenalty * 0.25, 0.28, 1.15);
-  return 38 / stability;
+  return 22 / stability;
 }
 
 export function potatoClearance(tune: TuneGeom): number {
@@ -196,12 +199,13 @@ export function stepStuntPose(
     if (throttle < 0) speed *= 0.82;
   }
   speed = clamp(speed, -40, 160);
-  const yawRate = airborne ? 0 : (steerDeg * Math.PI) / 180 * (speed / Math.max(40, tune.wheelbase));
-  const yaw = pose.yaw + yawRate * dt * 18;
-  const headingX = Math.cos(yaw);
-  const headingZ = Math.sin(yaw);
-  let x = pose.x + headingX * speed * dt;
-  let z = pose.z + headingZ * speed * dt + wind * dt;
+  const yawRate = airborne ? 0 : bicycleYawRate(speed, steerDeg, tune.wheelbase);
+  const yaw = pose.yaw + yawRate * dt;
+  const aligned = alignVelocity(pose.vx ?? 0, pose.vz ?? 0, yaw, speed, dt);
+  const vx = aligned.vx;
+  const vz = aligned.vz;
+  let x = pose.x + vx * dt;
+  let z = pose.z + vz * dt + (airborne ? 0 : wind * dt);
   let y = pose.y;
   let vy = pose.vy;
   let pitch = 0;
@@ -242,6 +246,8 @@ export function stepStuntPose(
     travel: pose.travel + Math.abs(speed) * dt,
     speed,
     vy,
+    vx,
+    vz,
   };
 }
 

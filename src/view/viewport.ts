@@ -9,16 +9,15 @@ import { solveAssembly } from '../engine/assembly';
 import { seatSlideOffset } from '../engine/bench';
 import { isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
-import { headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
+import { chaseCameraOffset, headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { figureEightPoint } from '../engine/course';
 import { PALETTE } from './palette';
 import { CourseScene } from './course-scene';
 import { StuntScene, makePotato } from './stunt-scene';
-import { LabScene } from './lab-scene';
 import type { StuntPotato } from '../engine/stunt';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
-export type LabMode = 'build' | 'tune' | 'stunt' | 'lab';
+export type LabMode = 'build' | 'drive';
 
 export interface ViewportBuildView {
   installed: readonly string[];
@@ -56,7 +55,6 @@ export class Viewport {
   private readonly windowWash: THREE.Mesh;
   private readonly course: CourseScene;
   private readonly stunt: StuntScene;
-  private readonly lab: LabScene;
   private readonly driver: THREE.Group;
   private yardSale = false;
   private yardSlow = false;
@@ -77,6 +75,8 @@ export class Viewport {
   private camFrom = new THREE.Vector3();
   private lookFrom = new THREE.Vector3();
   private follow = false;
+  private chaseReady = false;
+  private lastChaseTick = 0;
   private trackPoints = new Map<string, THREE.Vector3[]>();
   private trackLines = new Map<string, THREE.Mesh>();
   private manualPanPx = 0;
@@ -178,8 +178,6 @@ export class Viewport {
     this.scene.add(this.course.root);
     this.stunt = new StuntScene();
     this.scene.add(this.stunt.root);
-    this.lab = new LabScene();
-    this.scene.add(this.lab.root);
     this.driver = makePotato(0, 0, 0, true);
     this.driver.visible = false;
     this.carRoot.add(this.driver);
@@ -214,16 +212,15 @@ export class Viewport {
 
   setMode(mode: LabMode): void {
     this.mode = mode;
-    this.follow = mode === 'stunt';
-    this.controls.enabled = mode !== 'stunt' && mode !== 'lab';
+    this.follow = mode === 'drive';
+    this.chaseReady = false;
+    this.controls.enabled = mode !== 'drive';
     this.driveMarks.visible = false;
     this.setCourseVisible(false);
-    this.stunt.setVisible(mode === 'stunt');
-    this.lab.setVisible(mode === 'lab');
-    this.driver.visible = mode === 'stunt' || mode === 'lab';
+    this.stunt.setVisible(mode === 'drive');
+    this.driver.visible = mode === 'drive';
     this.seatDriver();
-    if (mode === 'stunt') this.stunt.resetPotatoes();
-    if (mode === 'lab') this.lab.reset();
+    if (mode === 'drive') this.stunt.resetPotatoes();
     this.applyModeCamera(mode, true);
   }
 
@@ -310,28 +307,6 @@ export class Viewport {
     this.restoreCarParts();
   }
 
-  stepLabScene(dt: number, rpm: number, wind: number, ballast: number): void {
-    this.lab.setBallast(ballast);
-    this.lab.step(dt, rpm, wind);
-    if (this.yardSale) this.lab.blastBallast(wind);
-    const blur = Math.min(1, rpm / 12000);
-    for (const id of ['wheel-rl', 'wheel-rr']) {
-      const item = this.instances.get(id);
-      if (item) item.root.rotation.z += blur * dt * 40;
-    }
-    const rack = this.instances.get('rack');
-    if (rack) rack.root.position.y += Math.sin(performance.now() / 40) * blur * 0.15;
-  }
-
-  resetLabScene(): void {
-    this.lab.reset();
-    this.restoreCarParts();
-  }
-
-  labEjected(): number {
-    return this.lab.ejectedCount();
-  }
-
   beginYardSale(opts: { firstPart?: string; slow?: boolean } = {}): void {
     if (this.yardSale && !opts.firstPart) return;
     this.yardSale = true;
@@ -416,7 +391,7 @@ export class Viewport {
       item.root.userData.wx = 0;
       item.root.userData.wy = 0;
     }
-    this.driver.visible = this.mode === 'stunt' || this.mode === 'lab';
+    this.driver.visible = this.mode === 'drive';
     this.seatDriver();
   }
 
@@ -438,7 +413,6 @@ export class Viewport {
     this.follow = false;
     this.controls.enabled = !on;
     this.stunt.setVisible(false);
-    this.lab.setVisible(false);
     this.driver.visible = on;
     this.seatDriver();
     if (on) {
@@ -454,25 +428,30 @@ export class Viewport {
     }
   }
 
-  private alignStuntCamera(x: number, z: number): void {
+  private alignChaseCamera(x: number, z: number, yaw: number, snap = false): void {
     this.camera.up.set(0, 1, 0);
     const aspect = this.camera.aspect || 1;
     const portrait = aspect < 1;
-    const back = portrait ? 560 : 310;
-    const height = portrait ? 290 : 188;
-    const side = portrait ? 70 : 168;
-    this.controls.target.set(x + (portrait ? 170 : 280), 12, z);
-    this.camera.position.set(x - back, height, z + side);
-    this.camera.lookAt(x + (portrait ? 170 : 280), 12, z);
-  }
-
-  private alignLabCamera(): void {
-    this.camera.up.set(0, 1, 0);
-    const aspect = this.camera.aspect || 1;
-    const portrait = aspect < 1;
-    this.controls.target.set(0, portrait ? 28 : 22, 0);
-    this.camera.position.set(portrait ? 168 : 150, portrait ? 118 : 96, portrait ? 210 : 176);
-    this.camera.lookAt(0, portrait ? 28 : 22, 0);
+    const back = portrait ? 455 : 412;
+    const height = portrait ? 228 : 198;
+    const ahead = portrait ? 168 : 168;
+    const offset = chaseCameraOffset(yaw, back);
+    const heading = headingFromYaw(yaw);
+    const desiredCam = new THREE.Vector3(x + offset.x, height, z + offset.z);
+    const desiredLook = new THREE.Vector3(x + heading.x * ahead, 18, z + heading.z * ahead);
+    const now = performance.now();
+    const dt = this.lastChaseTick ? Math.min(0.05, (now - this.lastChaseTick) / 1000) : 0.016;
+    this.lastChaseTick = now;
+    if (snap || !this.chaseReady) {
+      this.camera.position.copy(desiredCam);
+      this.controls.target.copy(desiredLook);
+      this.chaseReady = true;
+    } else {
+      const blend = 1 - Math.exp(-7.5 * dt);
+      this.camera.position.lerp(desiredCam, blend);
+      this.controls.target.lerp(desiredLook, blend);
+    }
+    this.camera.lookAt(this.controls.target);
   }
 
   carScreenBox(): { left: number; right: number; top: number; bottom: number } {
@@ -565,7 +544,7 @@ export class Viewport {
     } else if (preset === 'front') {
       this.targetCam.set(170, 42, 0);
       this.targetLook.set(10, 14, 0);
-    } else if (this.mode === 'stunt') {
+    } else if (this.mode === 'drive') {
       this.targetCam.set(0, 260, 48);
       this.targetLook.set(0, 8, 0);
     } else {
@@ -688,10 +667,10 @@ export class Viewport {
     if (view.mode === 'build') {
       this.controls.target.y = Math.max(10, chassisCenterY(params) + 2);
     }
-    this.driver.visible = ((view.mode === 'stunt' || view.mode === 'lab') && !this.yardSale) || this.heroCapture;
+    this.driver.visible = (view.mode === 'drive' && !this.yardSale) || this.heroCapture;
     this.seatDriver(params);
     this.syncContactShadows(params, view.installed);
-    this.driver.rotation.z = view.mode === 'stunt' ? THREE.MathUtils.clamp((view as { lean?: number }).lean ?? 0, -0.25, 0.25) : 0;
+    this.driver.rotation.z = view.mode === 'drive' ? THREE.MathUtils.clamp((view as { lean?: number }).lean ?? 0, -0.25, 0.25) : 0;
   }
 
   private seatDriver(params?: ParamValues): void {
@@ -739,13 +718,12 @@ export class Viewport {
 
   setCarPose(x: number, z: number, yaw: number, lean = 0): void {
     const rotationY = threeRotationYFromYaw(yaw);
-    this.carRoot.position.set(x, this.mode === 'stunt' ? (this.carRoot.userData.lift ?? 0) : 0, z);
+    this.carRoot.position.set(x, this.mode === 'drive' ? (this.carRoot.userData.lift ?? 0) : 0, z);
     this.carRoot.rotation.set(lean, rotationY, this.carRoot.userData.roll ?? 0);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
     if (this.crashCam) this.alignCrashCamera(x, z);
-    else if (this.follow) this.alignStuntCamera(x, z);
-    else if (this.mode === 'lab') this.alignLabCamera();
+    else if (this.follow) this.alignChaseCamera(x, z, yaw);
   }
 
   carScreenPoint(): { x: number; y: number } {
@@ -948,11 +926,9 @@ export class Viewport {
     this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
-    if ((this.mode === 'stunt' || this.follow) && !this.crashCam) {
-      this.alignStuntCamera(this.carRoot.position.x, this.carRoot.position.z);
-    } else if (this.mode === 'lab') {
-      this.alignLabCamera();
-    } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'stunt') {
+    if ((this.mode === 'drive' || this.follow) && !this.crashCam) {
+      this.alignChaseCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y, true);
+    } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'drive') {
       this.applyModeCamera(this.mode, false);
     }
   }
@@ -991,7 +967,7 @@ export class Viewport {
   }
 
   setOrbitEnabled(on: boolean): void {
-    this.controls.enabled = on && this.mode !== 'stunt' && this.mode !== 'lab';
+    this.controls.enabled = on && this.mode !== 'drive';
   }
 
   pulsePart(_id: string): void {
@@ -1069,18 +1045,13 @@ export class Viewport {
 
   private applyModeCamera(mode: LabMode, animate: boolean, ms = 500): void {
     this.camera.up.set(0, 1, 0);
-    if (mode === 'stunt') {
+    if (mode === 'drive') {
       const w = this.host.clientWidth || 800;
       const h = this.host.clientHeight || 800;
       this.camera.fov = this.framedFov(w, h);
       this.camera.updateProjectionMatrix();
-      this.alignStuntCamera(this.carRoot.position.x, this.carRoot.position.z);
+      this.alignChaseCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y, true);
       this.controls.maxDistance = 980;
-      this.animatingCam = false;
-      return;
-    }
-    if (mode === 'lab') {
-      this.alignLabCamera();
       this.animatingCam = false;
       return;
     }
@@ -1092,11 +1063,7 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
     this.framedWidth = w;
     this.framedHeight = h;
-    if (mode === 'tune') {
-      if (portrait) this.targetCam.set(236, 176, 332);
-      else this.targetCam.set(168, 96, 188);
-      this.targetLook.set(0, portrait ? 14 : 12, 0);
-    } else if (portrait) {
+    if (portrait) {
       this.targetCam.set(292, 178, 328);
       this.targetLook.set(0, 12, 0);
     } else {
@@ -1116,7 +1083,7 @@ export class Viewport {
   }
 
   frameSeat(world: [number, number, number]): void {
-    if (this.mode === 'stunt' || this.mode === 'lab') return;
+    if (this.mode === 'drive') return;
     this.follow = false;
     const portrait = (this.host.clientWidth || 800) < 760;
     const side = world[2] < -4 ? -1 : 1;
@@ -1147,7 +1114,7 @@ export class Viewport {
 
   reframeOverview(): void {
     this.follow = false;
-    this.applyModeCamera(this.mode === 'stunt' || this.mode === 'lab' ? 'build' : this.mode, true, 350);
+    this.applyModeCamera(this.mode === 'drive' ? 'build' : this.mode, true, 350);
   }
 
   cancelCameraEase(): void {
