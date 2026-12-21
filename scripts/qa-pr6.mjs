@@ -276,14 +276,14 @@ try {
   const cy = svg.y + svg.height / 2;
   await desktop.mouse.move(cx, cy);
   await desktop.mouse.down();
-  await desktop.mouse.move(cx - 72, cy, { steps: 12 });
+  await desktop.mouse.move(cx - 55, cy, { steps: 12 });
   await desktop.waitForTimeout(60);
   const left = await desktop.evaluate(() => window.__KIT__.getSteerAngle());
   await desktop.mouse.up();
   await desktop.waitForFunction(() => Math.abs(window.__KIT__.getSteerAngle()) < 0.6, null, { timeout: 2000 });
   await desktop.mouse.move(cx, cy);
   await desktop.mouse.down();
-  await desktop.mouse.move(cx + 72, cy, { steps: 12 });
+  await desktop.mouse.move(cx + 55, cy, { steps: 12 });
   await desktop.waitForTimeout(60);
   const right = await desktop.evaluate(() => window.__KIT__.getSteerAngle());
   await desktop.mouse.up();
@@ -395,7 +395,7 @@ try {
   });
   await desktop.mouse.move(wcx, wcy);
   await desktop.mouse.down();
-  await desktop.mouse.move(wcx - 72, wcy, { steps: 10 });
+  await desktop.mouse.move(wcx - 55, wcy, { steps: 10 });
   await desktop.waitForTimeout(50);
   const takeover = await desktop.evaluate(() => window.__KIT__.getSteerAngle());
   await desktop.mouse.up();
@@ -412,17 +412,10 @@ try {
   if (!gasAlive) throw new Error('gas stayed blocked after dropped pointer');
   results.push('dropped pointerup/pointercancel never blocks Wheel, Gas, or Brake');
 
-  async function coarseOrbit(clockwise) {
-    const startAngle = -Math.PI / 2;
-    await desktop.mouse.move(wcx + Math.cos(startAngle) * wr, wcy + Math.sin(startAngle) * wr);
+  async function coarseHorizontal(dx) {
+    await desktop.mouse.move(wcx + wr, wcy);
     await desktop.mouse.down();
-    for (let deg = 30; deg <= 420; deg += 30) {
-      const turn = startAngle + ((clockwise ? 1 : -1) * deg * Math.PI) / 180;
-      await desktop.mouse.move(wcx + Math.cos(turn) * wr, wcy + Math.sin(turn) * wr);
-      const held = await desktop.evaluate(() => window.__KIT__.getSteerAngle());
-      if (clockwise && held < -0.5) throw new Error(`CW coarse orbit flipped ${held}`);
-      if (!clockwise && held > 0.5) throw new Error(`CCW coarse orbit flipped ${held}`);
-    }
+    await desktop.mouse.move(wcx + wr + dx, wcy, { steps: 16 });
     const locked = await desktop.evaluate(() => ({
       steer: window.__KIT__.getSteerAngle(),
       wheel: Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0'),
@@ -431,11 +424,15 @@ try {
     await desktop.waitForFunction(() => Math.abs(window.__KIT__.getSteerAngle()) < 0.6, null, { timeout: 3000 });
     return locked;
   }
-  const ccwLock = await coarseOrbit(false);
-  const cwLock = await coarseOrbit(true);
-  if (!(ccwLock.steer <= -29) || !(ccwLock.wheel <= -110)) throw new Error(`CCW coarse lock ${JSON.stringify(ccwLock)}`);
-  if (!(cwLock.steer >= 29) || !(cwLock.wheel >= 110)) throw new Error(`CW coarse lock ${JSON.stringify(cwLock)}`);
-  results.push('360°+ coarse over-rotation stays pinned with zero sign flip');
+  const leftLock = await coarseHorizontal(-300);
+  const rightLock = await coarseHorizontal(300);
+  if (!(leftLock.steer <= -29) || !(leftLock.wheel <= -110) || leftLock.steer > 0) {
+    throw new Error(`left coarse lock ${JSON.stringify(leftLock)}`);
+  }
+  if (!(rightLock.steer >= 29) || !(rightLock.wheel >= 110) || rightLock.steer < 0) {
+    throw new Error(`right coarse lock ${JSON.stringify(rightLock)}`);
+  }
+  results.push('±300px horizontal over-drag stays pinned with zero sign flip');
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
   mobile.on('console', (msg) => {

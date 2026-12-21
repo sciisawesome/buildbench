@@ -33,6 +33,7 @@ interface InstanceView {
 }
 
 const SNAP_PX = 24;
+const DRIVE_CAMERA_UP = new THREE.Vector3(-1, 0, 0);
 
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
@@ -261,9 +262,22 @@ export class Viewport {
   private alignCrashCamera(x: number, z: number): void {
     const shake = this.crashShake;
     this.camera.up.set(0, 1, 0);
+    const lookX = x + 78;
+    const lookY = 14;
+    const lookZ = z;
     this.controls.target.set(x + 70, 16, z);
-    this.camera.position.set(x - 36 + shake * 4, 118 + shake * 2, z + 248);
-    this.camera.lookAt(x + 78, 14, z);
+    let camX = x - 36 + shake * 4;
+    let camY = 118 + shake * 2;
+    let camZ = z + 248;
+    const aspect = this.camera.aspect || 1;
+    if (aspect < 1) {
+      const pull = Math.min(2.7, 1.18 / Math.max(aspect, 0.42));
+      camX = lookX + (camX - lookX) * pull;
+      camY = lookY + (camY - lookY) * pull;
+      camZ = lookZ + (camZ - lookZ) * pull;
+    }
+    this.camera.position.set(camX, camY, camZ);
+    this.camera.lookAt(lookX, lookY, lookZ);
   }
 
   setPreset(preset: ViewPreset): void {
@@ -401,23 +415,22 @@ export class Viewport {
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
     if (this.crashCam) this.alignCrashCamera(x, z);
-    else if (this.follow) this.alignDriveCamera(x, z, yaw);
+    else if (this.follow) this.alignDriveCamera(x, z);
   }
 
   private driveCameraHeight(): number {
     const w = this.host.clientWidth || 800;
     const h = this.host.clientHeight || 800;
     const aspect = w / Math.max(1, h);
-    if (aspect >= 1) return 430;
-    return Math.max(1080, 430 / Math.max(aspect, 0.42));
+    if (aspect >= 1) return 1000;
+    return 1080;
   }
 
-  private alignDriveCamera(x: number, z: number, yaw: number): void {
-    const heading = headingFromYaw(yaw);
+  private alignDriveCamera(x: number, z: number): void {
     const height = this.driveCameraHeight();
-    this.camera.up.set(heading.x, 0, heading.z);
+    this.camera.up.copy(DRIVE_CAMERA_UP);
     this.controls.target.set(x, 8, z);
-    this.camera.position.set(x - heading.x * 22, height, z - heading.z * 22);
+    this.camera.position.set(x, height, z);
     this.camera.lookAt(x, 8, z);
   }
 
@@ -626,7 +639,7 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
     if ((this.mode === 'drive' || this.follow) && !this.crashCam) {
-      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y);
+      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z);
     } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'drive') {
       this.applyModeCamera(this.mode, false);
     }
@@ -749,7 +762,7 @@ export class Viewport {
       const h = this.host.clientHeight || 800;
       this.camera.fov = this.framedFov(w, h);
       this.camera.updateProjectionMatrix();
-      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z, 0);
+      this.alignDriveCamera(this.carRoot.position.x, this.carRoot.position.z);
       this.controls.maxDistance = 980;
       this.animatingCam = false;
       return;
@@ -805,6 +818,10 @@ export class Viewport {
 
   getCameraPosition(): { x: number; y: number; z: number } {
     return { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z };
+  }
+
+  getCameraUp(): { x: number; y: number; z: number } {
+    return { x: this.camera.up.x, y: this.camera.up.y, z: this.camera.up.z };
   }
 
   reframe(ms = 500): void {

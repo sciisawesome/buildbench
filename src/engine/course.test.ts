@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  BARRIER_THICKNESS_MM,
+  BARRIER_X,
   CONE_A,
   CONE_B,
   CONE_SPACING_MM,
   COURSE_SPAWN,
   coneSpacingRatio,
+  crashImpactX,
   figureEightPoint,
   passengerIntegrityPercent,
 } from './course';
@@ -29,6 +32,16 @@ describe('daylight drive course', () => {
     assert.ok(Math.hypot(start.x - end.x, start.z - end.z) < 1e-9);
     assert.ok(start.x > 100);
     assert.ok(mid.x < -100);
+  });
+
+  it('stops the Safety Test car flush on the barrier face', () => {
+    const impact = crashImpactX(90, 18);
+    const face = BARRIER_X - BARRIER_THICKNESS_MM / 2;
+    assert.equal(impact, 148);
+    assert.equal(impact + 90 / 2 + 18, face);
+    assert.ok(impact + (90 + 24) / 2 <= face);
+    const longNose = crashImpactX(120, 12);
+    assert.equal(longNose + (120 + 24) / 2, face);
   });
 
   it('keeps default passenger integrity at 14% and within 11–19%', () => {

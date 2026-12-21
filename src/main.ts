@@ -33,6 +33,7 @@ import {
   CRASH_LAUNCH_S,
   CRASH_SETUP_S,
   CRASH_SLOWMO,
+  crashImpactX,
   passengerIntegrityPercent,
 } from './engine/course';
 import { groupPickId, mountChrome, syncChrome } from './ui/controls';
@@ -422,7 +423,7 @@ function endCrashTest(): void {
 
 function stepCrash(now: number, dt: number): void {
   const elapsed = (now - crashStarted) / 1000;
-  const contactX = 154;
+  const contactX = crashImpactX(state.p.wheelbase, state.p.wheelRadius);
   let barrier = 0;
   let potatoDrop = 0;
   let shake = 0;
@@ -692,7 +693,8 @@ function paint(): void {
     getInspected: () => inspected,
     getSteerAngle: () => steerAngle,
       getLookTarget: () => viewport.getLookTarget(),
-    getCameraPosition: () => viewport.getCameraPosition(),
+      getCameraPosition: () => viewport.getCameraPosition(),
+      getCameraUp: () => viewport.getCameraUp(),
     isManualOpen: () => manualOpen,
     courseVisible: () => viewport.courseVisible(),
     courseScreenLayout: () => viewport.courseScreenLayout(),
@@ -934,6 +936,7 @@ declare global {
       getSteerAngle: () => number;
       getLookTarget: () => { x: number; y: number; z: number };
       getCameraPosition: () => { x: number; y: number; z: number };
+      getCameraUp: () => { x: number; y: number; z: number };
       isManualOpen: () => boolean;
       previewSteer: (deg: number) => void;
       courseVisible: () => boolean;

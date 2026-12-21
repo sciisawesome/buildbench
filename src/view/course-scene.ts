@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  BARRIER_THICKNESS_MM,
   BARRIER_X,
   CONE_A,
   CONE_B,
@@ -264,7 +265,7 @@ function makeBarrier(): THREE.Group {
   const group = new THREE.Group();
   const blockW = 28;
   const blockH = 16;
-  const blockD = 18;
+  const blockD = BARRIER_THICKNESS_MM;
   const cols = 5;
   const rows = 4;
   const mortar = 1.4;
@@ -297,9 +298,6 @@ function makeBarrier(): THREE.Group {
   target.position.set(-blockD / 2 - 0.25, height * 0.55, 0);
   target.rotation.y = -Math.PI / 2;
   group.add(target);
-  const sideTarget = makeTargetDecal();
-  sideTarget.position.set(0, height * 0.55, width / 2 + 0.25);
-  group.add(sideTarget);
   return group;
 }
 
