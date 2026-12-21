@@ -24,6 +24,10 @@ export interface ControlHandlers {
   onThrottle: (value: number) => void;
   onPlace: () => void;
   onReframe: () => void;
+  onCourse: (on: boolean) => void;
+  onSafetyTest: () => void;
+  onCrashAgain: () => void;
+  onCrashBack: () => void;
 }
 
 const ICONS: Record<string, string> = {
@@ -35,7 +39,7 @@ const ICONS: Record<string, string> = {
   rack: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="18" width="36" height="7" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/><path d="M12 18 V14 H16 V18 M22 18 V14 H26 V18 M32 18 V14 H36 V18" fill="none" stroke="#6E4924"/></svg>`,
   links: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="12" cy="21" r="4" fill="none" stroke="#6E4924"/><circle cx="40" cy="21" r="4" fill="none" stroke="#6E4924"/><path d="M16 21 H36" stroke="#D8A64A" stroke-width="2.4"/></svg>`,
   steer: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="14" r="7" fill="#D8A64A" stroke="#6E4924"/><rect x="24" y="20" width="4" height="14" fill="#D8A64A"/></svg>`,
-  caps: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="8" fill="#E4B248" stroke="#6E4924"/><circle cx="26" cy="21" r="3" fill="#FCF8F2"/></svg>`,
+  caps: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="8" fill="#E4B248" stroke="#6E4924"/><circle cx="26" cy="21" r="3" fill="#FFFFFF"/></svg>`,
 };
 
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {
@@ -53,6 +57,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
       <div class="top-actions">
         <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
+        <button type="button" class="quiet-btn drive-only" id="course-toggle" hidden aria-pressed="true">Course</button>
+        <button type="button" class="quiet-btn drive-only" id="safety-test" hidden>Safety Test</button>
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
         <button type="button" class="manual-toggle" id="manual-toggle" aria-pressed="false">Manual</button>
       </div>
@@ -102,6 +108,18 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
     <p class="copy-status" id="copy-status" hidden></p>
+    <aside class="crash-report" id="crash-report" hidden>
+      <p class="crash-kicker">EURO NCAP · MULTI POTATO SAFETY PROTOCOL</p>
+      <h2>Tuber Survival Report</h2>
+      <div class="crash-row"><span>Chassis integrity</span><strong>100% (birch intact)</strong></div>
+      <div class="crash-row"><span>Passenger integrity</span><strong id="crash-passenger">14% (mashed)</strong></div>
+      <div class="crash-row"><span>Recommended next step</span><strong>Add butter and salt</strong></div>
+      <p class="crash-rating">★★★★★ Chassis · ★☆☆☆☆ Potato</p>
+      <div class="crash-actions">
+        <button type="button" id="crash-again">Run again</button>
+        <button type="button" id="crash-back">Back to Drive</button>
+      </div>
+    </aside>
   `;
 
   const dock = root.querySelector('#parts-dock');
@@ -120,6 +138,13 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
+  root.querySelector('#course-toggle')?.addEventListener('click', () => {
+    const btn = root.querySelector<HTMLButtonElement>('#course-toggle');
+    handlers.onCourse(btn?.getAttribute('aria-pressed') !== 'true');
+  });
+  root.querySelector('#safety-test')?.addEventListener('click', () => handlers.onSafetyTest());
+  root.querySelector('#crash-again')?.addEventListener('click', () => handlers.onCrashAgain());
+  root.querySelector('#crash-back')?.addEventListener('click', () => handlers.onCrashBack());
   root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#manual-toggle')?.addEventListener('click', () => {
     const sheet = root.querySelector<HTMLElement>('#manual-sheet');
@@ -270,7 +295,15 @@ export function syncChrome(
   inspected: { name: string; note: string } | null,
   drive: { steer: number; speed: number },
   ready: boolean,
-  extras: { placeLabel?: string | null; cameraMoved?: boolean; placeable?: boolean } = {},
+  extras: {
+    placeLabel?: string | null;
+    cameraMoved?: boolean;
+    placeable?: boolean;
+    courseOn?: boolean;
+    crashActive?: boolean;
+    crashReport?: boolean;
+    passengerIntegrity?: number;
+  } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
     const id = button.id.replace('mode-', '');
@@ -311,7 +344,7 @@ export function syncChrome(
       const min = Number(input.min);
       const max = Number(input.max);
       const pct = ((Number(input.value) - min) / Math.max(0.0001, max - min)) * 100;
-      input.style.background = `linear-gradient(90deg, #9C6234 0%, #9C6234 ${pct}%, rgba(28,26,23,0.18) ${pct}%, rgba(28,26,23,0.18) 100%)`;
+      input.style.background = `linear-gradient(90deg, #2F6690 0%, #2F6690 ${pct}%, rgba(17,19,21,0.18) ${pct}%, rgba(17,19,21,0.18) 100%)`;
       input.style.backgroundSize = '100% 1px';
       input.style.backgroundRepeat = 'no-repeat';
       input.style.backgroundPosition = 'center';
@@ -379,6 +412,21 @@ export function syncChrome(
   }
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');
   if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode !== 'drive');
+  const driveBuilt = mode === 'drive' && ready;
+  const courseBtn = root.querySelector<HTMLButtonElement>('#course-toggle');
+  const safetyBtn = root.querySelector<HTMLButtonElement>('#safety-test');
+  if (courseBtn) {
+    courseBtn.hidden = !driveBuilt || Boolean(extras.crashActive);
+    courseBtn.setAttribute('aria-pressed', String(Boolean(extras.courseOn)));
+    courseBtn.classList.toggle('is-active', Boolean(extras.courseOn));
+  }
+  if (safetyBtn) safetyBtn.hidden = !driveBuilt || Boolean(extras.crashActive);
+  const report = root.querySelector<HTMLElement>('#crash-report');
+  if (report) report.hidden = !extras.crashReport;
+  const passenger = root.querySelector('#crash-passenger');
+  if (passenger && extras.passengerIntegrity !== undefined) {
+    passenger.textContent = `${extras.passengerIntegrity}% (mashed)`;
+  }
 }
 
 function readDriveKeys(): { gas: boolean; brake: boolean } {

@@ -5,6 +5,7 @@ export const WHEEL_SPRING_MS = 260;
 export const HORIZONTAL_LOCK_PX = 72;
 export const HUB_GRAB_RATIO = 0.48;
 export const HUB_PAUSE_PX = 6;
+export const MAX_CIRCULAR_STEP_DEG = 90;
 
 export type WheelGestureMode = 'horizontal' | 'circular';
 
@@ -17,6 +18,7 @@ export interface WheelGestureState {
   centerY: number;
   radius: number;
   lastAngle: number;
+  lastDeltaDeg: number;
   circularTotalDeg: number;
   hubCrossing: boolean;
   wheelDeg: number;
@@ -78,10 +80,29 @@ export function beginWheelGesture(options: {
     centerY: options.centerY,
     radius,
     lastAngle: pointerAngle(options.startX - options.centerX, options.startY - options.centerY),
+    lastDeltaDeg: 0,
     circularTotalDeg: 0,
     hubCrossing: false,
-    wheelDeg: options.startWheelDeg,
+    wheelDeg: clampVisualDeg(options.startWheelDeg),
   };
+}
+
+/** Keep coarse atan2 samples from wrapping past ±180° into the opposite steer sign. */
+export function stabilizeCircularDelta(deltaDeg: number, lastDeltaDeg: number, wheelDeg: number): number {
+  let delta = deltaDeg;
+  if (!Number.isFinite(delta)) return 0;
+  if (Math.abs(delta) > 180) delta = Math.sign(delta) * (Math.abs(delta) % 360);
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  const reversing = lastDeltaDeg !== 0 && Math.sign(delta) !== 0 && Math.sign(delta) !== Math.sign(lastDeltaDeg);
+  if (reversing && Math.abs(delta) > MAX_CIRCULAR_STEP_DEG) {
+    delta = Math.sign(lastDeltaDeg) * Math.min(Math.abs(delta), MAX_CIRCULAR_STEP_DEG);
+  } else if (Math.abs(delta) > MAX_CIRCULAR_STEP_DEG) {
+    delta = Math.sign(delta) * MAX_CIRCULAR_STEP_DEG;
+  }
+  if (wheelDeg <= -WHEEL_VISUAL_LOCK_DEG && delta < 0) return 0;
+  if (wheelDeg >= WHEEL_VISUAL_LOCK_DEG && delta > 0) return 0;
+  return delta;
 }
 
 export function moveWheelGesture(state: WheelGestureState, x: number, y: number): WheelGestureState {
@@ -102,13 +123,16 @@ export function moveWheelGesture(state: WheelGestureState, x: number, y: number)
       wheelDeg: clampVisualDeg(state.startWheelDeg + state.circularTotalDeg),
     };
   }
-  const deltaDeg = (unwrapRadians(angle - state.lastAngle) * 180) / Math.PI;
+  const rawDeltaDeg = (unwrapRadians(angle - state.lastAngle) * 180) / Math.PI;
+  const deltaDeg = stabilizeCircularDelta(rawDeltaDeg, state.lastDeltaDeg, state.wheelDeg);
   const circularTotalDeg = clampVisualDeg(state.circularTotalDeg + deltaDeg);
+  const wheelDeg = clampVisualDeg(state.startWheelDeg + circularTotalDeg);
   return {
     ...state,
     lastAngle: angle,
+    lastDeltaDeg: deltaDeg === 0 ? state.lastDeltaDeg : deltaDeg,
     circularTotalDeg,
-    wheelDeg: clampVisualDeg(state.startWheelDeg + circularTotalDeg),
+    wheelDeg,
   };
 }
 

@@ -7,6 +7,7 @@ import {
   pointerAngle,
   simulateWheelGesture,
   springVisualDeg,
+  stabilizeCircularDelta,
   steerToVisualDeg,
   unwrapRadians,
   visualToSteerAxis,
@@ -214,6 +215,54 @@ describe('steering wheel gesture state machine', () => {
         assert.ok(Math.abs(visualToSteerDeg(cw.wheelDeg) - 30) < 0.01);
       }
     }
+  });
+
+  it('pins 360°+ over-rotation at full lock for fine and coarse pointer steps', () => {
+    for (const step of [5, 30, 60, 90]) {
+      for (const hour of [12, 3, 6, 9]) {
+        const start = rimPoint(hour);
+        const ccwPoints = [];
+        const cwPoints = [];
+        for (let turned = step; turned <= 420; turned += step) {
+          const ccw = ((hour % 12) / 12) * Math.PI * 2 - (turned * Math.PI) / 180;
+          const cw = ((hour % 12) / 12) * Math.PI * 2 + (turned * Math.PI) / 180;
+          ccwPoints.push({
+            x: CENTER.centerX + Math.cos(ccw - Math.PI / 2) * CENTER.radius,
+            y: CENTER.centerY + Math.sin(ccw - Math.PI / 2) * CENTER.radius,
+          });
+          cwPoints.push({
+            x: CENTER.centerX + Math.cos(cw - Math.PI / 2) * CENTER.radius,
+            y: CENTER.centerY + Math.sin(cw - Math.PI / 2) * CENTER.radius,
+          });
+        }
+        const ccw = simulateWheelGesture({ startX: start.x, startY: start.y, ...CENTER }, ccwPoints);
+        const cw = simulateWheelGesture({ startX: start.x, startY: start.y, ...CENTER }, cwPoints);
+        assert.equal(ccw.wheelDeg, -120, `CCW ${step}° steps from ${hour} flipped to ${ccw.wheelDeg}`);
+        assert.equal(cw.wheelDeg, 120, `CW ${step}° steps from ${hour} flipped to ${cw.wheelDeg}`);
+        assert.equal(visualToSteerDeg(ccw.wheelDeg), -30);
+        assert.equal(visualToSteerDeg(cw.wheelDeg), 30);
+      }
+    }
+  });
+
+  it('does not flip sign when a coarse sample unwraps across ±180° at full lock', () => {
+    assert.equal(stabilizeCircularDelta(160, -12, -120), 0);
+    assert.equal(stabilizeCircularDelta(-160, 12, 120), 0);
+    assert.ok(stabilizeCircularDelta(160, -12, -80) < 0);
+    assert.ok(stabilizeCircularDelta(-160, 12, 80) > 0);
+    const start = rimPoint(3);
+    let state = beginWheelGesture({ startX: start.x, startY: start.y, startWheelDeg: 0, ...CENTER });
+    for (const point of arcByDegrees(3, 120, false)) state = moveWheelGesture(state, point.x, point.y);
+    assert.equal(state.wheelDeg, -120);
+    const from = ((12 % 12) / 12) * Math.PI * 2;
+    const jumpAngle = from - (200 * Math.PI) / 180 - Math.PI / 2;
+    state = moveWheelGesture(
+      state,
+      CENTER.centerX + Math.cos(jumpAngle) * CENTER.radius,
+      CENTER.centerY + Math.sin(jumpAngle) * CENTER.radius,
+    );
+    assert.equal(state.wheelDeg, -120);
+    assert.ok(visualToSteerDeg(state.wheelDeg) < 0);
   });
 
   it('re-anchors circular tracking after a hub drift instead of jumping 180°', () => {

@@ -252,5 +252,9 @@ export function stepDrive(
     }
   }
   travel += dist;
-  return { x: x + shudder * 0.08, z, yaw, travel, speed };
+  const next = { x: x + shudder * 0.08, z, yaw, travel, speed };
+  if (![next.x, next.z, next.yaw, next.travel, next.speed].every(Number.isFinite)) {
+    return { x: pose.x, z: pose.z, yaw: pose.yaw, travel: pose.travel, speed: 0 };
+  }
+  return next;
 }
