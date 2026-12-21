@@ -663,6 +663,17 @@ a,
   pointer-events: auto;
 }
 
+.drive-console,
+#drive-console,
+#steer-wheel,
+#drive-gas,
+#drive-brake {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .drive-console {
   display: flex;
   align-items: flex-end;
@@ -697,7 +708,18 @@ a,
 }
 
 .steer-wheel {
+  position: relative;
   width: 124px;
+  overflow: visible;
+}
+
+.steer-wheel::before {
+  content: "";
+  position: absolute;
+  top: -18px;
+  right: -16px;
+  bottom: -10px;
+  left: -12px;
 }
 
 .steer-wheel-svg {
@@ -1157,6 +1179,14 @@ body[data-mode="drive"] .mount-hint {
     width: 100%;
     justify-content: space-between;
     gap: 12px;
+    padding-left: 18px;
+  }
+
+  .steer-wheel::before {
+    top: -22px;
+    right: -20px;
+    bottom: -12px;
+    left: -10px;
   }
 
   .drive-pedals {

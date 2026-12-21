@@ -89,6 +89,7 @@ export function bindDriveConsole(root: HTMLElement, handlers: DriveConsoleHandle
   const wheel = root.querySelector<HTMLElement>('#steer-wheel');
   const gas = root.querySelector<HTMLElement>('#drive-gas');
   const brake = root.querySelector<HTMLElement>('#drive-brake');
+  const driveConsole = root.querySelector<HTMLElement>('#drive-console');
   if (!wheel || !gas || !brake) return;
 
   wheel.addEventListener('pointerdown', (event) => onWheelDown(event, wheel, handlers));
@@ -96,10 +97,17 @@ export function bindDriveConsole(root: HTMLElement, handlers: DriveConsoleHandle
   brake.addEventListener('pointerdown', (event) => onPedalDown(event, brake, 'brake', handlers));
 
   for (const node of [wheel, gas, brake]) {
-    node.addEventListener('lostpointercapture', onLostPointerCapture);
     node.addEventListener('contextmenu', (event) => event.preventDefault());
     node.addEventListener('selectstart', (event) => event.preventDefault());
   }
+
+  driveConsole?.addEventListener(
+    'touchmove',
+    (event) => {
+      if (wheelGesture || gasHold || brakeHold) event.preventDefault();
+    },
+    { passive: false },
+  );
 
   if (!driveConsoleBound) {
     driveConsoleBound = true;
@@ -178,10 +186,6 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
-  releasePointerId(event.pointerId);
-}
-
-function onLostPointerCapture(event: PointerEvent): void {
   releasePointerId(event.pointerId);
 }
 

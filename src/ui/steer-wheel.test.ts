@@ -32,7 +32,7 @@ function slide(
 describe('steering wheel mapping', () => {
   it('keeps the 4:1 visual-to-steer ratio and lock clamps', () => {
     assert.equal(WHEEL_STEER_RATIO, 4);
-    assert.equal(HORIZONTAL_LOCK_PX, 55);
+    assert.equal(HORIZONTAL_LOCK_PX, 38);
     assert.equal(visualToSteerDeg(120), 30);
     assert.equal(visualToSteerDeg(-120), -30);
     assert.equal(visualToSteerDeg(40), 10);
@@ -64,7 +64,7 @@ describe('steering wheel mapping', () => {
 });
 
 describe('pure horizontal steering wheel', () => {
-  it('reaches full ±120° visual / ±30° steer after a 55px horizontal drag', () => {
+  it('reaches full ±120° visual / ±30° steer after a 38px horizontal drag', () => {
     const left = slide(100, 100, 100 - HORIZONTAL_LOCK_PX, 100);
     const right = slide(100, 100, 100 + HORIZONTAL_LOCK_PX, 100);
     assert.ok(Math.abs(left.wheelDeg + 120) < 1e-9);
