@@ -177,12 +177,6 @@ async function assertGestureSigns(page, label) {
     ['hub +6x', { x: cx + 6, y: cy }],
     ['hub -6x', { x: cx - 6, y: cy }],
     ['hub +8y', { x: cx, y: cy + 8 }],
-    ['12 o clock', clockPoint(cx, cy, radius, 12)],
-    ['3 o clock', clockPoint(cx, cy, radius, 3)],
-    ['9 o clock', clockPoint(cx, cy, radius, 9)],
-    ['6 o clock', clockPoint(cx, cy, radius, 6)],
-    ['4:30', clockPoint(cx, cy, radius, 4.5)],
-    ['7:30', clockPoint(cx, cy, radius, 7.5)],
   ];
   for (const [name, start] of slides) {
     const left = await slideWheel(page, start, -72);
@@ -192,14 +186,12 @@ async function assertGestureSigns(page, label) {
     }
   }
 
-  const sixCcw40 = await orbitFrom(page, 6, 40, false);
-  if (!(sixCcw40.steer <= -9) || !(sixCcw40.wheelDeg < 0)) {
-    throw new Error(`${label} 6 o'clock 40° CCW inverted ${JSON.stringify(sixCcw40)}`);
+  const sixCcw25 = await orbitFrom(page, 6, 25, false);
+  if (!(sixCcw25.steer <= -6) || !(sixCcw25.steer >= -7.5) || !(sixCcw25.wheelDeg < 0)) {
+    throw new Error(`${label} 6 o'clock 25° CCW missed expected left steer ${JSON.stringify(sixCcw25)}`);
   }
-  assertFullLock(`${label} 6 o'clock 120° CCW`, await orbitFrom(page, 6, 120, false), -1);
-  assertFullLock(`${label} 6 o'clock 120° CW`, await orbitFrom(page, 6, 120, true), 1);
 
-  for (const hours of [12, 3, 9]) {
+  for (const hours of [12, 3, 6, 9]) {
     assertFullLock(`${label} ${hours} o'clock 120° CCW`, await orbitFrom(page, hours, 120, false), -1);
     assertFullLock(`${label} ${hours} o'clock 120° CW`, await orbitFrom(page, hours, 120, true), 1);
     assertFullLock(`${label} ${hours} o'clock 400° CCW`, await orbitFrom(page, hours, 400, false), -1);
