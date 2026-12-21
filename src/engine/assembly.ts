@@ -15,6 +15,9 @@ import {
   frontX,
   halfKingpin,
   halfTrack,
+  COLUMN_TILT,
+  columnBase,
+  columnTip,
   rackBodyY,
   rackRestX,
   rearX,
@@ -100,18 +103,14 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
       return pose([rackRestX(b), rackBodyY(b), 0]);
     case 'pins':
       return pose([rackRestX(b), rackBodyY(b) + 1.4, 0]);
-    case 'column': {
-      const at = steerPinionRest(b);
-      return pose([at[0] - 8, at[1] + 10, at[2]], quatFromAxisAngle([0, 0, 1], -0.62));
-    }
+    case 'column':
+      return pose(columnBase(b), quatFromAxisAngle([0, 0, 1], COLUMN_TILT));
     case 'body':
       return pose([0, chassisY + 2, 0]);
-    case 'steer-wheel': {
-      const at = steerPinionRest(b);
-      return pose([at[0] - 16, at[1] + 20, at[2]], quatFromAxisAngle([0, 0, 1], -0.62));
-    }
+    case 'steer-wheel':
+      return pose(columnTip(b), quatFromAxisAngle([0, 0, 1], COLUMN_TILT));
     case 'seat':
-      return pose([-6, chassisY + 12, 0]);
+      return pose([-5, chassisY + 11.4, 0]);
     case 'steer-pinion': {
       const at = steerPinionRest(b);
       return pose(at);

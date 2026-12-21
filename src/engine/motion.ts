@@ -237,9 +237,12 @@ export function solveMotion(
       const lift = inst.id === 'pins' ? 1.4 : 0;
       position = [rackRestX(params), rackBodyY(params) + lift, linkage.rackShift];
       rotation = quatIdentity();
-    } else if (inst.id === 'steer-pinion' || inst.id === 'column' || inst.id === 'steer-wheel') {
+    } else if (inst.id === 'steer-pinion') {
       const spin = quatFromAxisAngle([0, 1, 0], (steerPinionDeg * Math.PI) / 180);
       rotation = quatMul(spin, rest.rotation);
+    } else if (inst.id === 'column' || inst.id === 'steer-wheel') {
+      const spin = quatFromAxisAngle([0, 1, 0], (steerPinionDeg * Math.PI) / 180);
+      rotation = quatMul(rest.rotation, spin);
     } else if (inst.id === 'link-l' || inst.id === 'link-r') {
       const rackPin = inst.id === 'link-l' ? linkage.leftRackPin : linkage.rightRackPin;
       const armPin = inst.id === 'link-l' ? linkage.leftPin : linkage.rightPin;

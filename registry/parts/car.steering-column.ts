@@ -1,5 +1,5 @@
 import type { PartPrimitive } from '../../src/framework/types';
-import { STEER_MODULE, STEER_PINION_TEETH, steerPinionPitchRadius } from '../../src/engine/layout';
+import { COLUMN_LENGTH, STEER_MODULE, STEER_PINION_TEETH, steerPinionPitchRadius } from '../../src/engine/layout';
 import { spurGearPoints } from './gears';
 import { tag } from './tag';
 
@@ -51,7 +51,7 @@ export const steeringColumn: PartPrimitive = {
       id: 'wheel',
       kind: 'drive-anchor',
       axis: [0, 1, 0],
-      position: () => [0, 16, 0],
+      position: () => [0, COLUMN_LENGTH, 0],
     },
   ],
   mechanical: {
@@ -65,8 +65,8 @@ export const steeringColumn: PartPrimitive = {
     supportsRequired: false,
   },
   draw(_p, _ctx, sink) {
-    const shaft = tag(sink.cylinder(1.45, 18, 'y', [0, 8, 0]), 'steer-column');
-    const collar = tag(sink.cylinder(2.4, 1.6, 'y', [0, 16.2, 0]), 'steer-column');
+    const shaft = tag(sink.cylinder(1.45, COLUMN_LENGTH, 'y', [0, COLUMN_LENGTH / 2, 0]), 'steer-column');
+    const collar = tag(sink.cylinder(2.35, 1.5, 'y', [0, COLUMN_LENGTH - 0.2, 0]), 'steer-column');
     return { root: sink.union([shaft, collar]) };
   },
 };

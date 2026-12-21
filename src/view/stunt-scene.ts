@@ -220,7 +220,14 @@ export function makePotato(x: number, y: number, z: number, helmet = false): THR
       new THREE.MeshStandardMaterial({ color: PALETTE.brassSatin, metalness: 0.65, roughness: 0.35 }),
     );
     helm.position.y = 4.2;
-    group.add(helm);
+    const brim = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.6, 6.6, 0.7, 18),
+      new THREE.MeshStandardMaterial({ color: PALETTE.brassSatin, metalness: 0.65, roughness: 0.35 }),
+    );
+    brim.rotation.z = Math.PI / 2;
+    brim.position.set(2.4, 3.4, 0);
+    brim.scale.set(1, 0.42, 1);
+    group.add(helm, brim);
   }
   group.position.set(x, y, z);
   return group;

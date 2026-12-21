@@ -60,6 +60,7 @@ export class Viewport {
   private readonly driver: THREE.Group;
   private yardSale = false;
   private heroCapture = false;
+  private contactShadows: THREE.Group | null = null;
   private crashCam = false;
   private crashShake = 0;
   private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -10);
@@ -219,8 +220,7 @@ export class Viewport {
     this.stunt.setVisible(mode === 'stunt');
     this.lab.setVisible(mode === 'lab');
     this.driver.visible = mode === 'stunt' || mode === 'lab';
-    this.driver.position.set(-6, 22, 0);
-    this.driver.scale.setScalar(1.05);
+    this.seatDriver();
     if (mode === 'stunt') this.stunt.resetPotatoes();
     if (mode === 'lab') this.lab.reset();
     this.applyModeCamera(mode, true);
@@ -391,13 +391,12 @@ export class Viewport {
     this.stunt.setVisible(false);
     this.lab.setVisible(false);
     this.driver.visible = on;
-    this.driver.position.set(-6, 22, 0);
-    this.driver.scale.setScalar(1.05);
+    this.seatDriver();
     if (on) {
       this.camera.up.set(0, 1, 0);
-      this.camera.position.set(156, 82, 164);
-      this.controls.target.set(2, 16, 0);
-      this.camera.lookAt(2, 16, 0);
+      this.camera.position.set(132, 70, 148);
+      this.controls.target.set(16, 14, 0);
+      this.camera.lookAt(16, 14, 0);
       this.renderer.setClearColor(PALETTE.tableLight, 1);
       this.scene.background = new THREE.Color(PALETTE.tableLight);
     } else {
@@ -575,7 +574,52 @@ export class Viewport {
       this.controls.target.y = Math.max(10, chassisCenterY(params) + 2);
     }
     this.driver.visible = ((view.mode === 'stunt' || view.mode === 'lab') && !this.yardSale) || this.heroCapture;
+    this.seatDriver(params);
+    this.syncContactShadows(params, view.installed);
     this.driver.rotation.z = view.mode === 'stunt' ? THREE.MathUtils.clamp((view as { lean?: number }).lean ?? 0, -0.25, 0.25) : 0;
+  }
+
+  private seatDriver(params?: ParamValues): void {
+    const y = (params?.wheelRadius ?? 18) - 6 + 2 + 14.5;
+    this.driver.position.set(-4.5, y, 0);
+    this.driver.rotation.y = 0;
+    this.driver.scale.setScalar(0.92);
+  }
+
+  private syncContactShadows(params: ParamValues, installed: readonly string[]): void {
+    const wheels = [
+      ['wheel-fl', frontX(params), -halfTrack(params)],
+      ['wheel-fr', frontX(params), halfTrack(params)],
+      ['wheel-rl', rearX(params), -halfTrack(params)],
+      ['wheel-rr', rearX(params), halfTrack(params)],
+    ] as const;
+    if (!this.contactShadows) {
+      this.contactShadows = new THREE.Group();
+      this.contactShadows.name = 'contact-shadows';
+      this.carRoot.add(this.contactShadows);
+    }
+    while (this.contactShadows.children.length) {
+      const child = this.contactShadows.children[0];
+      if (!child) break;
+      this.contactShadows.remove(child);
+    }
+    const radius = wheelRadius(params);
+    for (const [id, x, z] of wheels) {
+      if (!installed.includes(id) && this.mode === 'build' && !this.heroCapture) continue;
+      const shadow = new THREE.Mesh(
+        new THREE.CircleGeometry(radius * 0.92, 24),
+        new THREE.MeshBasicMaterial({
+          color: PALETTE.shadow,
+          transparent: true,
+          opacity: 0.2,
+          depthWrite: false,
+        }),
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(x, 0.18, z);
+      shadow.scale.set(1.15, 0.72, 1);
+      this.contactShadows.add(shadow);
+    }
   }
 
   setCarPose(x: number, z: number, yaw: number, lean = 0): void {
