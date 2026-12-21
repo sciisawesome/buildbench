@@ -15,25 +15,8 @@ describe('url state', () => {
   it('round-trips a remixed build', () => {
     const state = clampState({
       ...defaultState(),
-      step: 6,
-      a: [
-        'chassis',
-        'rear-axle',
-        'wheel-rl',
-        'wheel-rr',
-        'clip-1',
-        'clip-2',
-        'kingpin-l',
-        'kingpin-r',
-        'knuckle-l',
-        'knuckle-r',
-        'wheel-fl',
-        'wheel-fr',
-        'clip-3',
-        'clip-4',
-        'clip-5',
-        'clip-6',
-      ],
+      step: 8,
+      a: ['chassis', 'rack', 'steer-pinion', 'caps', 'pins', 'link-l', 'link-r', 'kingpin-l'],
       p: {
         wheelbase: 110,
         trackWidth: 74,
@@ -51,7 +34,7 @@ describe('url state', () => {
     assert.equal(decoded.step, stepFromInstalled(state.a));
     assert.equal(decoded.p.wheelbase, 110);
     assert.equal(decoded.s.rollScrub, 180);
-    assert.equal(decoded.a.includes('rack'), false);
+    assert.equal(decoded.a.includes('body'), false);
   });
 
   it('restores an older step-only payload as the matching assembled parts', () => {
@@ -63,7 +46,7 @@ describe('url state', () => {
     const encoded = encodeState(legacy as unknown as ReturnType<typeof defaultState>);
     const decoded = decodeState(encoded);
     assert.ok(decoded.a.includes('chassis'));
-    assert.ok(decoded.a.includes('wheel-rr'));
+    assert.ok(decoded.a.includes('steer-pinion'));
   });
 
   it('clamps out-of-range values on load', () => {

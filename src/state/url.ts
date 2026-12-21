@@ -79,7 +79,7 @@ export function clampToSpec(key: string, value: number): number {
 export function clampState(raw: LabState): LabState {
   const next = defaultState();
   next.a = uniqueInstalled(raw.a ?? []);
-  next.step = next.a.length ? stepFromInstalled(next.a) : clamp(Math.round(raw.step || 1), 1, 8);
+  next.step = next.a.length ? stepFromInstalled(next.a) : clamp(Math.round(raw.step || 1), 1, 20);
   if (!next.a.length && next.step > 1) next.a = installedFromStep(next.step);
   if (next.a.length) next.step = stepFromInstalled(next.a);
   next.p.wheelbase = clampToSpec('wheelbase', raw.p.wheelbase);

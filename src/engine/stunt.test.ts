@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  FAN_X,
+  POTATO_COUNT,
+  potatoRack,
+  stepPotatoes,
+  windForce,
+  type StuntPose,
+} from './stunt';
+
+const pose: StuntPose = {
+  x: FAN_X,
+  y: 0,
+  z: 0,
+  yaw: 0,
+  pitch: 0,
+  roll: 0,
+  travel: 0,
+  speed: 60,
+  vy: 0,
+};
+
+describe('stunt gauntlet', () => {
+  it('builds a 15-potato bowling pyramid', () => {
+    assert.equal(potatoRack().length, POTATO_COUNT);
+  });
+
+  it('pushes harder in crosswind when the track is narrow', () => {
+    const wide = windForce(pose, { wheelbase: 110, trackWidth: 86, maxSteer: 28, wheelRadius: 18 });
+    const narrow = windForce(pose, { wheelbase: 80, trackWidth: 56, maxSteer: 40, wheelRadius: 18 });
+    assert.ok(narrow > wide);
+  });
+
+  it('bowls standing potatoes with impulse when the car arrives', () => {
+    const rack = potatoRack();
+    const hit = stepPotatoes(rack, { ...pose, x: rack[0]!.x, z: rack[0]!.z, speed: 80 }, {
+      wheelbase: 90,
+      trackWidth: 68,
+      maxSteer: 30,
+      wheelRadius: 18,
+    }, 0.05);
+    assert.ok(hit.bowled >= 1);
+    assert.equal(hit.potatoes[0]?.standing, false);
+  });
+});

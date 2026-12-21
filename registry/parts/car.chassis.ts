@@ -61,6 +61,12 @@ export const chassis: PartPrimitive = {
       axis: [0, 0, 1],
       position: (_p, b) => [rackRestX(b), 4, 0],
     },
+    {
+      id: 'deck',
+      kind: 'drive-anchor',
+      axis: [0, 1, 0],
+      position: () => [0, 4, 0],
+    },
   ],
   mechanical: {
     massHint: 'medium',

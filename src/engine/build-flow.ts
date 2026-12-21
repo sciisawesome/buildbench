@@ -2,25 +2,25 @@ import { CAR_LESSON } from '../../registry/builds/car-01/lesson';
 
 export const ALL_INSTANCE_IDS = [
   'chassis',
-  'rear-axle',
-  'wheel-rl',
-  'wheel-rr',
-  'wheel-fl',
-  'wheel-fr',
-  'knuckle-l',
-  'knuckle-r',
-  'kingpin-l',
-  'kingpin-r',
   'rack',
+  'steer-pinion',
+  'caps',
+  'pins',
   'link-l',
   'link-r',
-  'steer-pinion',
-  'clip-1',
-  'clip-2',
-  'clip-3',
-  'clip-4',
-  'clip-5',
-  'clip-6',
+  'kingpin-l',
+  'kingpin-r',
+  'knuckle-l',
+  'knuckle-r',
+  'column',
+  'rear-axle',
+  'body',
+  'steer-wheel',
+  'seat',
+  'wheel-fl',
+  'wheel-fr',
+  'wheel-rl',
+  'wheel-rr',
 ] as const;
 
 export type InstanceId = (typeof ALL_INSTANCE_IDS)[number];
@@ -46,83 +46,73 @@ export interface PlaceResult {
 
 export const TRAY_GROUPS: readonly TrayGroup[] = [
   { id: 'chassis', label: 'Chassis', instances: ['chassis'] },
-  { id: 'axle', label: 'Rear axle', instances: ['rear-axle'] },
-  { id: 'wheels', label: 'Wheels', instances: ['wheel-rl', 'wheel-rr', 'wheel-fl', 'wheel-fr'] },
-  { id: 'knuckles', label: 'Knuckles', instances: ['knuckle-l', 'knuckle-r'] },
-  { id: 'kingpins', label: 'Kingpins', instances: ['kingpin-l', 'kingpin-r'] },
   { id: 'rack', label: 'Rack', instances: ['rack'] },
-  { id: 'links', label: 'Tie-rods', instances: ['link-l', 'link-r'] },
   { id: 'steer', label: 'Pinion', instances: ['steer-pinion'] },
-  { id: 'caps', label: 'End caps', instances: ['clip-1', 'clip-2', 'clip-3', 'clip-4', 'clip-5', 'clip-6'] },
+  { id: 'caps', label: 'End caps', instances: ['caps'] },
+  { id: 'pins', label: 'Pins', instances: ['pins'] },
+  { id: 'links', label: 'Tie-rods', instances: ['link-l', 'link-r'] },
+  { id: 'kingpins', label: 'Kingpins', instances: ['kingpin-l', 'kingpin-r'] },
+  { id: 'knuckles', label: 'Knuckles', instances: ['knuckle-l', 'knuckle-r'] },
+  { id: 'column', label: 'Column', instances: ['column'] },
+  { id: 'axle', label: 'Rear axle', instances: ['rear-axle'] },
+  { id: 'body', label: 'Body', instances: ['body'] },
+  { id: 'wheel', label: 'Wheel', instances: ['steer-wheel'] },
+  { id: 'seat', label: 'Seat', instances: ['seat'] },
+  { id: 'wheels', label: 'Wheels', instances: ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'] },
 ];
 
 const REQUIRES: Record<InstanceId, readonly InstanceId[]> = {
   chassis: [],
-  'rear-axle': ['chassis'],
-  'wheel-rl': ['rear-axle'],
-  'wheel-rr': ['rear-axle'],
-  'clip-1': ['wheel-rl'],
-  'clip-2': ['wheel-rr'],
+  rack: ['chassis'],
+  'steer-pinion': ['chassis', 'rack'],
+  caps: ['rack'],
+  pins: ['rack', 'caps'],
+  'link-l': ['rack', 'pins'],
+  'link-r': ['rack', 'pins'],
   'kingpin-l': ['chassis'],
   'kingpin-r': ['chassis'],
-  'knuckle-l': ['kingpin-l'],
-  'knuckle-r': ['kingpin-r'],
-  'wheel-fl': ['knuckle-l'],
-  'wheel-fr': ['knuckle-r'],
-  'clip-3': ['wheel-fl'],
-  'clip-4': ['wheel-fr'],
-  'clip-5': ['kingpin-l'],
-  'clip-6': ['kingpin-r'],
-  rack: ['chassis'],
-  'link-l': ['rack', 'knuckle-l'],
-  'link-r': ['rack', 'knuckle-r'],
-  'steer-pinion': ['chassis', 'rack'],
+  'knuckle-l': ['kingpin-l', 'link-l'],
+  'knuckle-r': ['kingpin-r', 'link-r'],
+  column: ['steer-pinion'],
+  'rear-axle': ['chassis'],
+  body: ['chassis', 'rack', 'steer-pinion', 'caps', 'pins', 'link-l', 'link-r', 'kingpin-l', 'kingpin-r', 'knuckle-l', 'knuckle-r', 'column', 'rear-axle'],
+  'steer-wheel': ['body', 'column'],
+  seat: ['body'],
+  'wheel-fl': ['knuckle-l', 'body'],
+  'wheel-fr': ['knuckle-r', 'body'],
+  'wheel-rl': ['rear-axle', 'body'],
+  'wheel-rr': ['rear-axle', 'body'],
 };
 
 const HINTS: Record<InstanceId, string> = {
-  chassis: 'Lay the chassis on the bench first. Every other part mounts to its ports.',
-  'rear-axle': 'Lay the chassis first so the rear axle has journal blocks to sit in.',
-  'wheel-rl': 'Mount the rear axle first so the left rear wheel has a shaft to slide onto.',
-  'wheel-rr': 'Mount the rear axle first so the right rear wheel has a shaft to slide onto.',
-  'clip-1': 'Fit the left rear wheel first, then press the end cap flush on the shaft.',
-  'clip-2': 'Fit the right rear wheel first, then press the end cap flush on the shaft.',
-  'kingpin-l': 'Lay the chassis first so the left kingpin has a front boss to press into.',
-  'kingpin-r': 'Lay the chassis first so the right kingpin has a front boss to press into.',
-  'knuckle-l': 'Press the left kingpin through the chassis boss first so the knuckle has a vertical pivot.',
-  'knuckle-r': 'Press the right kingpin through the chassis boss first so the knuckle has a vertical pivot.',
-  'wheel-fl': 'Mount the left steering knuckle first so the front wheel has a stub axle to spin on.',
-  'wheel-fr': 'Mount the right steering knuckle first so the front wheel has a stub axle to spin on.',
-  'clip-3': 'Fit the left front wheel first, then press the end cap flush on the stub.',
-  'clip-4': 'Fit the right front wheel first, then press the end cap flush on the stub.',
-  'clip-5': 'Stand the left kingpin first, then cap it so the pin cannot walk out.',
-  'clip-6': 'Stand the right kingpin first, then cap it so the pin cannot walk out.',
-  rack: 'Lay the chassis first so the rack can slide into the captive guide channel.',
-  'link-l': 'Seat the rack and left knuckle first so the left tie-rod has both pins.',
-  'link-r': 'Seat the rack and right knuckle first so the right tie-rod has both pins.',
-  'steer-pinion': 'Slide the rack into its guide first so the vertical pinion has teeth to mesh with.',
+  chassis: 'Lay the chassis floor first. Every later part seats on its mounts.',
+  rack: 'Seat the rack while the front nose is still open.',
+  'steer-pinion': 'Drop the pinion onto the rack while the nose is still open.',
+  caps: 'Press both brass end-caps onto the rack ends before the body arrives.',
+  pins: 'Seat the inner retaining pins while the rack ends are still exposed.',
+  'link-l': 'Pin the left tie-rod to the rack while the front is still open.',
+  'link-r': 'Pin the right tie-rod to the rack while the front is still open.',
+  'kingpin-l': 'Stand the left kingpin in the front boss.',
+  'kingpin-r': 'Stand the right kingpin in the front boss.',
+  'knuckle-l': 'Hang the left knuckle on its kingpin and tie-rod.',
+  'knuckle-r': 'Hang the right knuckle on its kingpin and tie-rod.',
+  column: 'Stand the steering column on the pinion.',
+  'rear-axle': 'Drop the rear axle into the rear mounts.',
+  body: 'Lower the roadster shell after the inner hardware is seated.',
+  'steer-wheel': 'Seat the cockpit steering wheel on the column.',
+  seat: 'Drop the seat bolster into the open cockpit.',
+  'wheel-fl': 'Snap the front-left wheel on last so it never hides the linkage.',
+  'wheel-fr': 'Snap the front-right wheel on last so it never hides the linkage.',
+  'wheel-rl': 'Snap the rear-left wheel on last.',
+  'wheel-rr': 'Snap the rear-right wheel on last.',
 };
 
 const TARGETS: Record<InstanceId, readonly MountTarget[]> = {
   chassis: [{ id: 'workbench', instance: 'workbench', port: 'pad', label: 'Workbench pad' }],
-  'rear-axle': [
-    { id: 'chassis.rear-bearing-l', instance: 'chassis', port: 'rear-bearing-l', label: 'Left rear journal' },
-    { id: 'chassis.rear-bearing-r', instance: 'chassis', port: 'rear-bearing-r', label: 'Right rear journal' },
-  ],
-  'wheel-rl': [{ id: 'rear-axle.seat-l', instance: 'rear-axle', port: 'seat-l', label: 'Left rear axle seat' }],
-  'wheel-rr': [{ id: 'rear-axle.seat-r', instance: 'rear-axle', port: 'seat-r', label: 'Right rear axle seat' }],
-  'clip-1': [{ id: 'wheel-rl.hub', instance: 'wheel-rl', port: 'hub', label: 'Left rear hub' }],
-  'clip-2': [{ id: 'wheel-rr.hub', instance: 'wheel-rr', port: 'hub', label: 'Right rear hub' }],
-  'kingpin-l': [{ id: 'chassis.kingpin-l', instance: 'chassis', port: 'kingpin-l', label: 'Left kingpin boss' }],
-  'kingpin-r': [{ id: 'chassis.kingpin-r', instance: 'chassis', port: 'kingpin-r', label: 'Right kingpin boss' }],
-  'knuckle-l': [{ id: 'kingpin-l.pin', instance: 'kingpin-l', port: 'pin', label: 'Left kingpin' }],
-  'knuckle-r': [{ id: 'kingpin-r.pin', instance: 'kingpin-r', port: 'pin', label: 'Right kingpin' }],
-  'wheel-fl': [{ id: 'knuckle-l.stub', instance: 'knuckle-l', port: 'stub', label: 'Left knuckle stub' }],
-  'wheel-fr': [{ id: 'knuckle-r.stub', instance: 'knuckle-r', port: 'stub', label: 'Right knuckle stub' }],
-  'clip-3': [{ id: 'wheel-fl.hub', instance: 'wheel-fl', port: 'hub', label: 'Left front hub' }],
-  'clip-4': [{ id: 'wheel-fr.hub', instance: 'wheel-fr', port: 'hub', label: 'Right front hub' }],
-  'clip-5': [{ id: 'kingpin-l.pin', instance: 'kingpin-l', port: 'pin', label: 'Left kingpin head' }],
-  'clip-6': [{ id: 'kingpin-r.pin', instance: 'kingpin-r', port: 'pin', label: 'Right kingpin head' }],
   rack: [{ id: 'chassis.rack-guide', instance: 'chassis', port: 'rack-guide', label: 'Rack guide channel' }],
+  'steer-pinion': [{ id: 'chassis.steer-mount', instance: 'chassis', port: 'steer-mount', label: 'Pinion boss' }],
+  caps: [{ id: 'rack.end-l', instance: 'rack', port: 'end-l', label: 'Rack end-caps' }],
+  pins: [{ id: 'rack.end-r', instance: 'rack', port: 'end-r', label: 'Retaining pins' }],
   'link-l': [
     { id: 'rack.end-l', instance: 'rack', port: 'end-l', label: 'Left rack pin' },
     { id: 'knuckle-l.arm-pin', instance: 'knuckle-l', port: 'arm-pin', label: 'Left steering-arm pin' },
@@ -131,7 +121,22 @@ const TARGETS: Record<InstanceId, readonly MountTarget[]> = {
     { id: 'rack.end-r', instance: 'rack', port: 'end-r', label: 'Right rack pin' },
     { id: 'knuckle-r.arm-pin', instance: 'knuckle-r', port: 'arm-pin', label: 'Right steering-arm pin' },
   ],
-  'steer-pinion': [{ id: 'chassis.steer-mount', instance: 'chassis', port: 'steer-mount', label: 'Pinion boss' }],
+  'kingpin-l': [{ id: 'chassis.kingpin-l', instance: 'chassis', port: 'kingpin-l', label: 'Left kingpin boss' }],
+  'kingpin-r': [{ id: 'chassis.kingpin-r', instance: 'chassis', port: 'kingpin-r', label: 'Right kingpin boss' }],
+  'knuckle-l': [{ id: 'kingpin-l.pin', instance: 'kingpin-l', port: 'pin', label: 'Left kingpin' }],
+  'knuckle-r': [{ id: 'kingpin-r.pin', instance: 'kingpin-r', port: 'pin', label: 'Right kingpin' }],
+  column: [{ id: 'steer-pinion.pinion', instance: 'steer-pinion', port: 'pinion', label: 'Pinion shaft' }],
+  'rear-axle': [
+    { id: 'chassis.rear-bearing-l', instance: 'chassis', port: 'rear-bearing-l', label: 'Left rear journal' },
+    { id: 'chassis.rear-bearing-r', instance: 'chassis', port: 'rear-bearing-r', label: 'Right rear journal' },
+  ],
+  body: [{ id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis deck' }],
+  'steer-wheel': [{ id: 'column.wheel', instance: 'column', port: 'wheel', label: 'Column head' }],
+  seat: [{ id: 'body.cockpit', instance: 'body', port: 'cockpit', label: 'Cockpit well' }],
+  'wheel-fl': [{ id: 'knuckle-l.stub', instance: 'knuckle-l', port: 'stub', label: 'Left knuckle stub' }],
+  'wheel-fr': [{ id: 'knuckle-r.stub', instance: 'knuckle-r', port: 'stub', label: 'Right knuckle stub' }],
+  'wheel-rl': [{ id: 'rear-axle.seat-l', instance: 'rear-axle', port: 'seat-l', label: 'Left rear axle seat' }],
+  'wheel-rr': [{ id: 'rear-axle.seat-r', instance: 'rear-axle', port: 'seat-r', label: 'Right rear axle seat' }],
 };
 
 export function isInstanceId(value: string): value is InstanceId {
@@ -155,7 +160,7 @@ export function installedFromStep(step: number): InstanceId[] {
       }
     }
   }
-  if (step >= 8) return [...ALL_INSTANCE_IDS];
+  if (step >= ALL_INSTANCE_IDS.length) return [...ALL_INSTANCE_IDS];
   return uniqueInstalled(installed);
 }
 
@@ -164,7 +169,7 @@ export function stepFromInstalled(installed: readonly string[]): number {
   for (const lesson of CAR_LESSON) {
     if (lesson.add.some((id) => !have.has(id))) return lesson.n;
   }
-  return 8;
+  return ALL_INSTANCE_IDS.length;
 }
 
 export function remainingInGroup(group: TrayGroup, installed: readonly string[]): InstanceId[] {
@@ -174,6 +179,11 @@ export function remainingInGroup(group: TrayGroup, installed: readonly string[])
 
 export function nextInGroup(group: TrayGroup, installed: readonly string[]): InstanceId | null {
   return remainingInGroup(group, installed)[0] ?? null;
+}
+
+export function nextOpenPart(installed: readonly string[]): InstanceId | null {
+  const have = new Set(installed);
+  return ALL_INSTANCE_IDS.find((id) => !have.has(id)) ?? null;
 }
 
 export function missingPrereqs(part: InstanceId, installed: readonly string[]): InstanceId[] {
@@ -221,34 +231,51 @@ export function allInstalled(installed: readonly string[]): boolean {
 export function partLabel(id: InstanceId): string {
   switch (id) {
     case 'chassis':
-      return 'Chassis deck';
-    case 'rear-axle':
-      return 'Rear axle';
-    case 'wheel-rl':
-      return 'Rear left wheel';
-    case 'wheel-rr':
-      return 'Rear right wheel';
-    case 'wheel-fl':
-      return 'Front left wheel';
-    case 'wheel-fr':
-      return 'Front right wheel';
-    case 'knuckle-l':
-      return 'Left steering knuckle';
-    case 'knuckle-r':
-      return 'Right steering knuckle';
+      return 'Chassis floor';
+    case 'rack':
+      return 'Steering rack';
+    case 'steer-pinion':
+      return 'Steering pinion';
+    case 'caps':
+      return 'Brass end-caps';
+    case 'pins':
+      return 'Retaining pins';
+    case 'link-l':
+      return 'Brass tie-rod (L)';
+    case 'link-r':
+      return 'Brass tie-rod (R)';
     case 'kingpin-l':
       return 'Left kingpin';
     case 'kingpin-r':
       return 'Right kingpin';
-    case 'rack':
-      return 'Steering rack';
-    case 'link-l':
-      return 'Tie-rod link (L)';
-    case 'link-r':
-      return 'Tie-rod link (R)';
-    case 'steer-pinion':
-      return 'Steering pinion knob';
-    default:
-      return 'Shaft end cap';
+    case 'knuckle-l':
+      return 'Left knuckle';
+    case 'knuckle-r':
+      return 'Right knuckle';
+    case 'column':
+      return 'Steering column';
+    case 'rear-axle':
+      return 'Rear axle';
+    case 'body':
+      return 'Roadster body';
+    case 'steer-wheel':
+      return 'Cockpit wheel';
+    case 'seat':
+      return 'Seat bolster';
+    case 'wheel-fl':
+      return 'Front-left wheel';
+    case 'wheel-fr':
+      return 'Front-right wheel';
+    case 'wheel-rl':
+      return 'Rear-left wheel';
+    case 'wheel-rr':
+      return 'Rear-right wheel';
   }
+}
+
+export function buildWhisper(installed: readonly string[]): string {
+  const next = nextOpenPart(installed);
+  const n = Math.min(ALL_INSTANCE_IDS.length, installed.length + (next ? 1 : 0));
+  if (!next) return `${ALL_INSTANCE_IDS.length} / ${ALL_INSTANCE_IDS.length} · Roadster complete`;
+  return `${n} / ${ALL_INSTANCE_IDS.length} · ${partLabel(next)}`;
 }

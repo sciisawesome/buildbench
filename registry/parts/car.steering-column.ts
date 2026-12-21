@@ -5,7 +5,7 @@ import { tag } from './tag';
 
 export const steeringPinion: PartPrimitive = {
   id: 'car.steering-pinion',
-  name: 'Steering pinion knob',
+  name: 'Steering pinion',
   category: 'steering',
   params: {},
   ports: [
@@ -19,7 +19,7 @@ export const steeringPinion: PartPrimitive = {
   mechanical: {
     rotates: true,
     massHint: 'light',
-    notes: 'A vertical pinion. Turning the knob walks the horizontal rack.',
+    notes: 'A vertical pinion. Turning it walks the horizontal rack.',
   },
   printSpec: {
     orientation: 'upright',
@@ -30,10 +30,43 @@ export const steeringPinion: PartPrimitive = {
     const pitch = steerPinionPitchRadius();
     const pinion = tag(sink.extrudePolygon(spurGearPoints(STEER_PINION_TEETH, STEER_MODULE), 2.6, 'y'), 'steer-pinion');
     const hub = tag(sink.cylinder(Math.max(1.5, pitch - 1.5), 3.2, 'y'), 'steer-pinion');
-    const shaft = tag(sink.cylinder(1.35, 12, 'y', [0, 6.2, 0]), 'steer-pinion');
-    const knob = tag(sink.cylinder(6.4, 2.4, 'y', [0, 12.4, 0]), 'steer-pinion');
-    const spokeA = tag(sink.box([10.4, 1.3, 1.4], [0, 12.4, 0]), 'steer-pinion');
-    const spokeB = tag(sink.box([1.4, 1.3, 10.4], [0, 12.4, 0]), 'steer-pinion');
-    return { root: sink.union([pinion, hub, shaft, knob, spokeA, spokeB]) };
+    const shaft = tag(sink.cylinder(1.35, 6.4, 'y', [0, 3.4, 0]), 'steer-pinion');
+    return { root: sink.union([pinion, hub, shaft]) };
+  },
+};
+
+export const steeringColumn: PartPrimitive = {
+  id: 'car.steering-column',
+  name: 'Steering column',
+  category: 'steering',
+  params: {},
+  ports: [
+    {
+      id: 'base',
+      kind: 'drive-anchor',
+      axis: [0, 1, 0],
+      position: () => [0, 0, 0],
+    },
+    {
+      id: 'wheel',
+      kind: 'drive-anchor',
+      axis: [0, 1, 0],
+      position: () => [0, 16, 0],
+    },
+  ],
+  mechanical: {
+    rotates: true,
+    massHint: 'light',
+    notes: 'A tilted brass shaft from the pinion up to the cockpit wheel.',
+  },
+  printSpec: {
+    orientation: 'upright',
+    bedFaceDown: [0, -1, 0],
+    supportsRequired: false,
+  },
+  draw(_p, _ctx, sink) {
+    const shaft = tag(sink.cylinder(1.45, 18, 'y', [0, 8, 0]), 'steer-column');
+    const collar = tag(sink.cylinder(2.4, 1.6, 'y', [0, 16.2, 0]), 'steer-column');
+    return { root: sink.union([shaft, collar]) };
   },
 };

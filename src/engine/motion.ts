@@ -217,31 +217,29 @@ export function solveMotion(
     let rotation = rest.rotation;
     let position = rest.position;
 
-    if (inst.id === 'wheel-rl' || inst.id === 'clip-1') {
+    if (inst.id === 'wheel-rl') {
       rotation = quatMul(rollRearL, rest.rotation);
-    } else if (inst.id === 'wheel-rr' || inst.id === 'clip-2') {
+    } else if (inst.id === 'wheel-rr') {
       rotation = quatMul(rollRearR, rest.rotation);
     } else if (inst.id === 'knuckle-l' || inst.id === 'kingpin-l') {
       rotation = quatMul(leftSteer, rest.rotation);
     } else if (inst.id === 'knuckle-r' || inst.id === 'kingpin-r') {
       rotation = quatMul(rightSteer, rest.rotation);
-    } else if (inst.id === 'wheel-fl' || inst.id === 'clip-3') {
+    } else if (inst.id === 'wheel-fl') {
       const king = kingpinPos(params, 'l');
       position = rotateAroundY(rest.position, king, linkage.leftSteerDeg * DEG);
       rotation = quatMul(leftSteer, quatMul(roll, rest.rotation));
-    } else if (inst.id === 'wheel-fr' || inst.id === 'clip-4') {
+    } else if (inst.id === 'wheel-fr') {
       const king = kingpinPos(params, 'r');
       position = rotateAroundY(rest.position, king, linkage.rightSteerDeg * DEG);
       rotation = quatMul(rightSteer, quatMul(roll, rest.rotation));
-    } else if (inst.id === 'clip-1' || inst.id === 'clip-2') {
-      rotation = quatMul(roll, rest.rotation);
-    } else if (inst.id === 'clip-5') {
-      rotation = quatMul(leftSteer, rest.rotation);
-    } else if (inst.id === 'clip-6') {
-      rotation = quatMul(rightSteer, rest.rotation);
-    } else if (inst.id === 'rack') {
-      position = [rackRestX(params), rackBodyY(params), linkage.rackShift];
+    } else if (inst.id === 'rack' || inst.id === 'caps' || inst.id === 'pins') {
+      const lift = inst.id === 'pins' ? 1.4 : 0;
+      position = [rackRestX(params), rackBodyY(params) + lift, linkage.rackShift];
       rotation = quatIdentity();
+    } else if (inst.id === 'steer-pinion' || inst.id === 'column' || inst.id === 'steer-wheel') {
+      const spin = quatFromAxisAngle([0, 1, 0], (steerPinionDeg * Math.PI) / 180);
+      rotation = quatMul(spin, rest.rotation);
     } else if (inst.id === 'link-l' || inst.id === 'link-r') {
       const rackPin = inst.id === 'link-l' ? linkage.leftRackPin : linkage.rightRackPin;
       const armPin = inst.id === 'link-l' ? linkage.leftPin : linkage.rightPin;
