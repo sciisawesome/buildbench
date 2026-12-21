@@ -9,6 +9,7 @@ export const CONE_HEIGHT_MM = 28;
 export const CONE_BASE_RADIUS_MM = 12;
 export const COURSE_SPAWN = { x: 0, z: 110, yaw: Math.PI } as const;
 export const BARRIER_X = 220;
+export const BARRIER_THICKNESS_MM = 18;
 export const CONE_TILT_RAD = (18 * Math.PI) / 180;
 export const CONE_RIGHTING_S = 1.8;
 export const CRASH_SETUP_S = 0.4;
@@ -18,6 +19,13 @@ export const CRASH_SLOWMO = 0.2;
 
 export function coneSpacingRatio(wheelbase = DEFAULT_WHEELBASE_MM): number {
   return CONE_SPACING_MM / Math.max(1, wheelbase);
+}
+
+/** Chassis-center X that parks the nose and front-tire leading edge flush on the barrier face. */
+export function crashImpactX(wheelbase: number, wheelRadius: number): number {
+  const chassisNose = (wheelbase + 24) / 2;
+  const tireLead = wheelbase / 2 + wheelRadius;
+  return BARRIER_X - BARRIER_THICKNESS_MM / 2 - Math.max(chassisNose, tireLead);
 }
 
 export function passengerIntegrityPercent(wheelbase: number, wheelRadius: number): number {

@@ -131,32 +131,6 @@ function clockPoint(cx, cy, radius, hours) {
   return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
 }
 
-async function orbitFrom(page, hours, degrees, clockwise) {
-  const svg = await svgWheelBox(page);
-  const cx = svg.x + svg.width / 2;
-  const cy = svg.y + svg.height / 2;
-  const radius = svg.width / 2 - 2;
-  const start = clockPoint(cx, cy, radius, hours);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  const steps = Math.max(10, Math.round(degrees / 8));
-  const startTurn = ((hours % 12) / 12) * Math.PI * 2;
-  const sweep = ((clockwise ? 1 : -1) * degrees * Math.PI) / 180;
-  for (let i = 1; i <= steps; i += 1) {
-    const turn = startTurn + (sweep * i) / steps;
-    const angle = turn - Math.PI / 2;
-    await page.mouse.move(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
-  }
-  await page.waitForTimeout(60);
-  const held = await page.evaluate(() => ({
-    steer: window.__KIT__.getSteerAngle(),
-    wheelDeg: Number(document.querySelector('#steer-wheel')?.dataset.wheelDeg ?? '0'),
-  }));
-  await page.mouse.up();
-  await waitSteerSettled(page);
-  return held;
-}
-
 async function assertFullLock(label, held, sign) {
   if (sign < 0) {
     if (!(held.steer <= -25) || !(held.wheelDeg <= -100)) {
@@ -179,23 +153,25 @@ async function assertGestureSigns(page, label) {
     ['hub +8y', { x: cx, y: cy + 8 }],
   ];
   for (const [name, start] of slides) {
-    const left = await slideWheel(page, start, -72);
-    const right = await slideWheel(page, start, 72);
+    const left = await slideWheel(page, start, -55);
+    const right = await slideWheel(page, start, 55);
     if (!(left.steer <= -25) || !(left.wheelDeg < 0) || !(right.steer >= 25) || !(right.wheelDeg > 0)) {
       throw new Error(`${label} ${name} horizontal slide inverted ${JSON.stringify({ left, right })}`);
     }
   }
 
-  const sixCcw25 = await orbitFrom(page, 6, 25, false);
-  if (!(sixCcw25.steer <= -6) || !(sixCcw25.steer >= -7.5) || !(sixCcw25.wheelDeg < 0)) {
-    throw new Error(`${label} 6 o'clock 25° CCW missed expected left steer ${JSON.stringify(sixCcw25)}`);
-  }
-
   for (const hours of [12, 3, 6, 9]) {
-    assertFullLock(`${label} ${hours} o'clock 120° CCW`, await orbitFrom(page, hours, 120, false), -1);
-    assertFullLock(`${label} ${hours} o'clock 120° CW`, await orbitFrom(page, hours, 120, true), 1);
-    assertFullLock(`${label} ${hours} o'clock 400° CCW`, await orbitFrom(page, hours, 400, false), -1);
-    assertFullLock(`${label} ${hours} o'clock 400° CW`, await orbitFrom(page, hours, 400, true), 1);
+    const start = clockPoint(cx, cy, radius, hours);
+    assertFullLock(`${label} ${hours} o'clock 55px left`, await slideWheel(page, start, -55), -1);
+    assertFullLock(`${label} ${hours} o'clock 55px right`, await slideWheel(page, start, 55), 1);
+    const leftOver = await slideWheel(page, start, -300);
+    const rightOver = await slideWheel(page, start, 300);
+    if (!(leftOver.steer <= -29) || leftOver.steer > 0) {
+      throw new Error(`${label} ${hours} o'clock -300px flipped ${JSON.stringify(leftOver)}`);
+    }
+    if (!(rightOver.steer >= 29) || rightOver.steer < 0) {
+      throw new Error(`${label} ${hours} o'clock +300px flipped ${JSON.stringify(rightOver)}`);
+    }
   }
 }
 
@@ -315,7 +291,7 @@ try {
     throw new Error(`desktop SVG wheel size ${desktopSvg.width}x${desktopSvg.height}`);
   }
   await assertGestureSigns(desktop, 'desktop');
-  results.push('desktop hub/rim slides, circular lock, and 112px wheel');
+  results.push('desktop whole-wheel horizontal lock and 112px wheel');
 
   await desktop.keyboard.down('w');
   await desktop.keyboard.down('d');
@@ -424,7 +400,7 @@ try {
   const mobileHit = await mobile.locator('#steer-wheel').boundingBox();
   if (!mobileHit || mobileHit.width < 120) throw new Error(`mobile wheel hit zone ${mobileHit?.width}`);
   await assertGestureSigns(mobile, 'mobile');
-  results.push('mobile hub/rim slides, circular lock, and 104px wheel');
+  results.push('mobile whole-wheel horizontal lock and 104px wheel');
 
   const multi = await mobile.evaluate(async () => {
     const wheel = document.querySelector('#steer-wheel');

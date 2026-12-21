@@ -143,20 +143,12 @@ function onWheelDown(event: PointerEvent, wheel: HTMLElement, handlers: DriveCon
   takeOverPointer(wheel, event.pointerId, wheelGesture?.pointerId);
   cancelSpring();
   handlers.onSteerDirect(true);
-  const box = wheel.getBoundingClientRect();
-  const svg = wheel.querySelector('.steer-wheel-svg')?.getBoundingClientRect() ?? box;
-  const centerX = svg.left + svg.width / 2;
-  const centerY = svg.top + svg.height / 2;
-  const radius = Math.min(svg.width, svg.height) / 2;
   wheelGesture = {
     pointerId: event.pointerId,
     motion: beginWheelGesture({
       startX: event.clientX,
       startY: event.clientY,
       startWheelDeg: wheelVisual,
-      centerX,
-      centerY,
-      radius,
     }),
   };
 }
