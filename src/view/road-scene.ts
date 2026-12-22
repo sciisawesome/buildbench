@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
+import { boostStripSamples, closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
+import { PALETTE } from './palette';
 
 const ASPHALT = '#4A4E54';
 const CURB = '#D5D8DC';
@@ -133,6 +134,7 @@ function tree(x: number, z: number, y: number, sage: boolean): THREE.Group {
 export class RoadScene {
   readonly root = new THREE.Group();
   visible = false;
+  private readonly sweepMats: THREE.MeshStandardMaterial[][] = [];
 
   constructor() {
     this.root.name = 'grounded-road';
@@ -180,13 +182,100 @@ export class RoadScene {
     shoulders.name = 'shoulder-lines';
 
     this.root.add(ground, berm, asphalt, curb, marks, shoulders);
+    this.addFinish(samples[0]!, half);
+    this.addBoosts();
     this.addLandmarks(samples, half);
     this.root.visible = false;
+  }
+
+  step(now: number): void {
+    const t = (now / 1000) * 0.55;
+    this.sweepMats.forEach((mats, strip) => {
+      const sweep = (t + strip * 0.23) % 1;
+      mats.forEach((mat, index) => {
+        const center = (index + 0.5) / Math.max(1, mats.length);
+        const dist = Math.abs(sweep - center);
+        mat.emissiveIntensity = 0.05 + Math.max(0, 1 - dist * 3.1) * 0.2;
+      });
+    });
   }
 
   setVisible(on: boolean): void {
     this.visible = on;
     this.root.visible = on;
+  }
+
+  private addFinish(sample: RoadSample, half: number): void {
+    const group = new THREE.Group();
+    group.name = 'start-finish';
+    const cols = 10;
+    const rows = 2;
+    const span = half * 1.7;
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(span / cols - 0.4, 0.16, 11),
+          new THREE.MeshStandardMaterial({
+            color: (row + col) % 2 === 0 ? PALETTE.tire : PALETTE.lane,
+            roughness: 0.78,
+            metalness: 0,
+          }),
+        );
+        const across = -span / 2 + ((col + 0.5) * span) / cols;
+        const along = (row - 0.5) * 12;
+        mesh.position.set(
+          sample.x + sample.nx * across + sample.tx * along,
+          sample.height + 0.22,
+          sample.z + sample.nz * across + sample.tz * along,
+        );
+        mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    this.root.add(group);
+  }
+
+  private addBoosts(): void {
+    const group = new THREE.Group();
+    group.name = 'boost-strips';
+    const strips = boostStripSamples();
+    strips.forEach((sample, index) => {
+      const strip = new THREE.Group();
+      strip.name = 'boost-strip';
+      const mats: THREE.MeshStandardMaterial[] = [];
+      for (let chevron = 0; chevron < 3; chevron += 1) {
+        const brass = (index + chevron) % 2 === 1;
+        const color = brass ? PALETTE.brassSatin : PALETTE.accent;
+        const mat = new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.62,
+          metalness: 0.18,
+          emissive: color,
+          emissiveIntensity: 0.06,
+        });
+        mats.push(mat);
+        const mark = new THREE.Group();
+        for (const side of [-1, 1]) {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(28, 0.22, 3.6), mat);
+          arm.position.set(-6, 0, side * 6.2);
+          arm.rotation.y = side * 0.62;
+          mark.add(arm);
+        }
+        const along = (chevron - 1) * 22;
+        mark.position.set(
+          sample.x + sample.tx * along,
+          sample.height + 0.24,
+          sample.z + sample.tz * along,
+        );
+        mark.rotation.y = Math.atan2(sample.tx, sample.tz);
+        strip.add(mark);
+      }
+      this.sweepMats.push(mats);
+      group.add(strip);
+    });
+    this.root.add(group);
   }
 
   private addLandmarks(samples: readonly RoadSample[], half: number): void {

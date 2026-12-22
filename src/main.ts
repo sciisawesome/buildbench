@@ -35,7 +35,8 @@ import { Viewport, type LabMode } from './view/viewport';
 import { groupPickId, mountChrome, syncChrome } from './ui/controls';
 import { TRAY_GROUPS } from './engine/build-flow';
 import { partLabel } from './engine/build-flow';
-import { roadSpawn, stepRoadPose, type RoadPose } from './engine/road';
+import { createKart, stepKart, type KartState } from './engine/kart';
+import { projectRoad, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
 
 const STORAGE_KEY = 'buildbench-car-01';
 const ANIM_MS = 1500;
@@ -65,7 +66,11 @@ let driveHandle = 0;
 let lastTick = 0;
 let rebuiltKey = '';
 let pose: RoadPose = spawnPose();
+let kart: KartState = createKart(0);
 let throttle = 0;
+let driftButton = false;
+let pedalGas = false;
+let pedalBrake = false;
 let steerAxis = 0;
 let steerDirect = false;
 let steerAngle = 0;
@@ -83,6 +88,23 @@ const keys = new Set<string>();
 
 function spawnPose(): RoadPose {
   return roadSpawn(tuneGeom());
+}
+
+function freshKart(from = pose): KartState {
+  return createKart(projectRoad(from.x, from.z).s);
+}
+
+function pushKartFeel(): void {
+  viewport.setKartFeel({
+    lookAhead: kart.lookAhead,
+    fovKick: kart.fovKick,
+    roll: kart.roll,
+    hopMm: kart.hopMm,
+    extend: kart.hopMm / 12,
+    compress: Math.max(kart.landPulse, kart.curbPulse),
+    spark: kart.spark,
+    dust: kart.dust,
+  });
 }
 
 function isMobileUi(): boolean {
@@ -113,6 +135,13 @@ mountChrome(chromeHost, {
   },
   onThrottle: (value) => {
     throttle = value;
+  },
+  onDrift: (held) => {
+    driftButton = held;
+  },
+  onPedals: (gas, brake) => {
+    pedalGas = gas;
+    pedalBrake = brake;
   },
   onPlace: () => placeSelected(),
   onReframe: () => {
@@ -340,11 +369,16 @@ function enterDrive(): void {
   crashed = false;
   completed = false;
   pose = spawnPose();
+  kart = freshKart();
+  driftButton = false;
+  pedalGas = false;
+  pedalBrake = false;
   stopSubsystemAnim();
   viewport.restoreCarParts();
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
   viewport.setSpringPulse(0);
+  pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('drive');
   lastTick = performance.now();
@@ -359,16 +393,21 @@ function enterBuild(): void {
   throttle = 0;
   steerAxis = 0;
   steerDirect = false;
+  driftButton = false;
+  pedalGas = false;
+  pedalBrake = false;
   crashed = false;
   completed = false;
   state = clampState({ ...state, s: { ...state.s, steerInput: 0 } });
   if (driveHandle) cancelAnimationFrame(driveHandle);
   driveHandle = 0;
   pose = spawnPose();
+  kart = freshKart();
   viewport.restoreCarParts();
   viewport.setWheelPlants({ fl: 0, fr: 0, rl: 0, rr: 0 });
   viewport.setBrake(0);
   viewport.setSpringPulse(0);
+  pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('build');
   selected = nextOpenPart(state.a);
@@ -378,12 +417,17 @@ function enterBuild(): void {
 
 function resetDriveLine(): void {
   pose = spawnPose();
+  kart = freshKart();
   steerAngle = 0;
   steerAxis = 0;
   steerDirect = false;
   throttle = 0;
+  driftButton = false;
+  pedalGas = false;
+  pedalBrake = false;
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
+  pushKartFeel();
   viewport.clearHeroOrbit();
   paint();
 }
@@ -413,11 +457,12 @@ function driveLoop(now: number): void {
       paint();
       return;
     }
-    const braking = keys.has(' ') || throttle < 0;
-    const keyPush = keys.has('w') || keys.has('arrowup') ? 1 : 0;
-    const keyReverse = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
+    const keyGas = keys.has('w') || keys.has('arrowup');
+    const keyBrake = keys.has('s') || keys.has('arrowdown');
+    const keyDrift = keys.has(' ') || keys.has('shift');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    const drivePush = braking ? Math.min(-0.35, throttle || -1) : Math.max(0, throttle) || keyPush - keyReverse * 0.35;
+    const gasDown = pedalGas || keyGas || throttle > 0;
+    const brakeDown = pedalBrake || keyBrake;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
@@ -429,10 +474,15 @@ function driveLoop(now: number): void {
       }
       steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
-      pose = stepRoadPose(pose, dt, drivePush, steerAngle, tuneGeom());
+      const drift = driftButton || keyDrift || (gasDown && brakeDown && Math.abs(steerAngle) > 4);
+      const drivePush = drift ? 1 : brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
+      const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, drift, maxSteer: state.p.maxSteer }, tuneGeom());
+      pose = stepped.pose;
+      kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
-      viewport.setBrake(drivePush < 0 ? Math.min(1, Math.abs(drivePush)) : 0);
+      viewport.setBrake(drift ? (brakeDown ? 0.28 : 0) : brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
     }
+    pushKartFeel();
     persist();
     paint();
   } finally {
@@ -570,7 +620,7 @@ function paint(): void {
     mode,
   });
   if (mode === 'drive') viewport.setWheelPlants(pose.plants);
-  viewport.setCarPose(pose.x, pose.z, pose.yaw, 0, mode === 'drive' ? pose.y : 0);
+  viewport.setCarPose(pose.x, pose.z, pose.yaw, mode === 'drive' ? pose.roll : 0, mode === 'drive' ? pose.y : 0);
   viewport.resize();
   const groupCopy = groupFocus ? placedGroupSummary(groupFocus) : null;
   const inspectedCopy = groupCopy
@@ -584,6 +634,8 @@ function paint(): void {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     inspectActions: Boolean(inspected),
+    lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
+    boost: kart.boost > 0,
     crashed,
     completed,
     bowled: 0,
@@ -623,6 +675,28 @@ function paint(): void {
       throttle = nextThrottle;
       steerAxis = nextSteer;
       steerDirect = false;
+    },
+    setDriftHeld: (held: boolean) => {
+      driftButton = held;
+    },
+    getKart: () => kart,
+    frameDriveAt: (distance: number) => {
+      let best = roadSamples()[0];
+      if (!best) return;
+      for (const sample of roadSamples()) {
+        if (Math.abs(sample.s - distance) < Math.abs(best.s - distance)) best = sample;
+      }
+      pose = {
+        ...pose,
+        x: best.x,
+        z: best.z,
+        y: best.height + TREAD_LIFT,
+        yaw: Math.atan2(best.tz, best.tx),
+        speed: 0,
+      };
+      kart = { ...kart, s: best.s, lapArmed: best.s > 280 };
+      pushKartFeel();
+      paint();
     },
     getHint: () => hint,
     getNote: () => '',
