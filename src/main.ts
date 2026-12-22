@@ -10,6 +10,8 @@ import {
   mountTargets,
   nextInGroup,
   nextOpenPart,
+  openLessonStep,
+  placedGroupSummary,
   stepCaption,
   subsystemCompletedBy,
   tryPlace,
@@ -33,17 +35,7 @@ import { Viewport, type LabMode } from './view/viewport';
 import { groupPickId, mountChrome, syncChrome } from './ui/controls';
 import { TRAY_GROUPS } from './engine/build-flow';
 import { partLabel } from './engine/build-flow';
-import {
-  crashFromPose,
-  jumpDistance,
-  onFarPad,
-  potatoRack,
-  shouldLaunch,
-  stepPotatoes,
-  stepStuntPose,
-  type StuntPose,
-  type StuntPotato,
-} from './engine/stunt';
+import { roadSpawn, stepRoadPose, type RoadPose } from './engine/road';
 
 const STORAGE_KEY = 'buildbench-car-01';
 const ANIM_MS = 1500;
@@ -63,6 +55,7 @@ let selected: InstanceId | null = nextOpenPart([]);
 let justPlaced: string | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
+let groupFocus: string | null = null;
 let dragging: InstanceId | null = null;
 let dragPoint: THREE.Vector3 | null = null;
 let hint = '';
@@ -71,7 +64,7 @@ let driving = false;
 let driveHandle = 0;
 let lastTick = 0;
 let rebuiltKey = '';
-let pose: StuntPose = spawnPose();
+let pose: RoadPose = spawnPose();
 let throttle = 0;
 let steerAxis = 0;
 let steerDirect = false;
@@ -82,20 +75,14 @@ let lastEmptyTap = 0;
 let dragFromDock = false;
 let reframePending = false;
 let unlocked = allInstalled(state.a);
-let potatoes: StuntPotato[] = potatoRack();
-let bowled = 0;
-let crashBowled = 0;
-let bestJump = 0;
-let launchX = 0;
-let airborne = false;
 let crashed = false;
 let completed = false;
-let buildAnim: { name: SubsystemAnim; started: number } | null = null;
+let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
 const keys = new Set<string>();
 
-function spawnPose(): StuntPose {
-  return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, travel: 0, speed: 0, vy: 0, vx: 0, vz: 0 };
+function spawnPose(): RoadPose {
+  return roadSpawn(tuneGeom());
 }
 
 function isMobileUi(): boolean {
@@ -107,7 +94,10 @@ function seatRadius(): number {
 }
 
 mountChrome(chromeHost, {
-  onResetBench: () => resetBench(),
+  onResetBench: () => {
+    if (mode === 'drive') resetDriveLine();
+    else resetBench();
+  },
   onDrive: () => enterDrive(),
   onBuild: () => enterBuild(),
   onInstant: () => instantBuild(),
@@ -202,16 +192,55 @@ function continueGroupSelection(part: InstanceId): void {
 }
 
 function placeSelected(): void {
-  const part = selected ?? nextOpenPart(state.a);
-  if (!part) return;
-  selected = part;
-  const target = mountTargets(part)[0];
-  seatPart(part, target?.id ?? null);
+  const step = openLessonStep(state.a);
+  if (!step) return;
+  let installed = state.a;
+  let last: InstanceId | null = null;
+  for (const raw of step.add) {
+    if (!isInstanceId(raw) || installed.includes(raw)) continue;
+    const id = raw;
+    const target = mountTargets(id)[0];
+    const result = tryPlace(id, target?.id ?? '', installed);
+    if (!result.ok) {
+      showHint(result.hint ?? 'That part cannot seat yet.');
+      paint();
+      return;
+    }
+    installed = result.installed;
+    last = id;
+  }
+  justPlaced = last;
+  selected = null;
+  inspected = null;
+  groupFocus = null;
+  showHint('');
+  setInstalled(installed);
+  const anim = last ? subsystemCompletedBy(last, installed) : null;
+  if (anim) startSubsystemAnim(anim, anim === 'hero' ? 1200 : ANIM_MS);
+  if (allInstalled(installed)) {
+    unlocked = true;
+    reframePending = true;
+  } else {
+    const next = nextOpenPart(installed);
+    if (next) pickPart(next);
+  }
 }
 
 function pickGroup(groupId: string): void {
   const id = groupPickId(groupId, state.a);
-  if (id) pickPart(id);
+  if (id) {
+    groupFocus = null;
+    pickPart(id);
+    return;
+  }
+  const summary = placedGroupSummary(groupId);
+  if (!summary) return;
+  const fitted = TRAY_GROUPS.find((group) => group.id === groupId)?.instances.every((part) => state.a.includes(part));
+  if (!fitted) return;
+  inspected = null;
+  selected = null;
+  groupFocus = groupFocus === groupId ? null : groupId;
+  paint();
 }
 
 function beginDockDrag(groupId: string, event: PointerEvent): void {
@@ -272,7 +301,6 @@ function instantBuild(): void {
   setInstalled(ALL_INSTANCE_IDS);
   reframePending = true;
   viewport.reframeOverview();
-  window.setTimeout(() => enterDrive(), 700);
 }
 
 function resetBench(): void {
@@ -281,6 +309,7 @@ function resetBench(): void {
   selected = nextOpenPart([]);
   justPlaced = null;
   inspected = null;
+  groupFocus = null;
   lastRemoved = null;
   pose = spawnPose();
   steerAngle = 0;
@@ -290,8 +319,6 @@ function resetBench(): void {
   unlocked = false;
   crashed = false;
   completed = false;
-  bowled = 0;
-  crashBowled = 0;
   stopSubsystemAnim();
   viewport.clearTracks();
   viewport.restoreCarParts();
@@ -308,17 +335,17 @@ function enterDrive(): void {
   steerDirect = false;
   selected = null;
   inspected = null;
+  groupFocus = null;
   dragging = null;
   crashed = false;
   completed = false;
-  airborne = false;
-  potatoes = potatoRack();
-  bowled = 0;
-  crashBowled = 0;
   pose = spawnPose();
   stopSubsystemAnim();
   viewport.restoreCarParts();
-  viewport.resetStuntScene();
+  viewport.setWheelPlants(pose.plants);
+  viewport.setBrake(0);
+  viewport.setSpringPulse(0);
+  viewport.clearHeroOrbit();
   viewport.setMode('drive');
   lastTick = performance.now();
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
@@ -339,23 +366,30 @@ function enterBuild(): void {
   driveHandle = 0;
   pose = spawnPose();
   viewport.restoreCarParts();
+  viewport.setWheelPlants({ fl: 0, fr: 0, rl: 0, rr: 0 });
+  viewport.setBrake(0);
+  viewport.setSpringPulse(0);
+  viewport.clearHeroOrbit();
   viewport.setMode('build');
   selected = nextOpenPart(state.a);
   paint();
   frameSelectedSeat();
 }
 
-function reassembleRetry(): void {
-  viewport.restoreCarParts();
-  viewport.resetStuntScene();
-  crashed = false;
-  completed = false;
-  airborne = false;
+function resetDriveLine(): void {
   pose = spawnPose();
-  potatoes = potatoRack();
-  bowled = 0;
-  crashBowled = 0;
+  steerAngle = 0;
+  steerAxis = 0;
+  steerDirect = false;
+  throttle = 0;
+  viewport.setWheelPlants(pose.plants);
+  viewport.setBrake(0);
+  viewport.clearHeroOrbit();
   paint();
+}
+
+function reassembleRetry(): void {
+  resetDriveLine();
 }
 
 function tuneGeom() {
@@ -383,7 +417,7 @@ function driveLoop(now: number): void {
     const keyPush = keys.has('w') || keys.has('arrowup') ? 1 : 0;
     const keyReverse = keys.has('s') || keys.has('arrowdown') ? 1 : 0;
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    const drivePush = braking ? 0 : Math.max(0, throttle) || keyPush - keyReverse;
+    const drivePush = braking ? Math.min(-0.35, throttle || -1) : Math.max(0, throttle) || keyPush - keyReverse * 0.35;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
@@ -395,33 +429,9 @@ function driveLoop(now: number): void {
       }
       steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
-      if (!completed) {
-        pose = stepStuntPose(pose, dt, drivePush, steerAngle, tuneGeom(), airborne);
-        if (shouldLaunch(pose) && !airborne) {
-          airborne = true;
-          launchX = pose.x;
-          pose = { ...pose, vy: 42 + pose.speed * 0.22 };
-        }
-        if (airborne && pose.y <= 0.4 && pose.x > launchX + 20) {
-          airborne = false;
-          bestJump = Math.max(bestJump, jumpDistance(launchX, pose.x));
-          if (onFarPad(pose.x, pose.z, pose.y)) {
-            pose = { ...pose, y: 2.2, pitch: 0, roll: 0, vy: 0 };
-            completed = true;
-          }
-        }
-        const stepped = stepPotatoes(potatoes, pose, tuneGeom(), dt);
-        potatoes = stepped.potatoes;
-        bowled = stepped.bowled;
-        viewport.stepStuntScene(dt, potatoes);
-        viewport.setCarLift(pose.y, pose.pitch, pose.roll);
-        if (crashFromPose(pose, tuneGeom())) {
-          crashed = true;
-          crashBowled = bowled;
-          viewport.beginYardSale();
-          break;
-        }
-      }
+      pose = stepRoadPose(pose, dt, drivePush, steerAngle, tuneGeom());
+      viewport.setWheelPlants(pose.plants);
+      viewport.setBrake(drivePush < 0 ? Math.min(1, Math.abs(drivePush)) : 0);
     }
     persist();
     paint();
@@ -430,8 +440,8 @@ function driveLoop(now: number): void {
   }
 }
 
-function startSubsystemAnim(name: SubsystemAnim): void {
-  buildAnim = { name, started: performance.now() };
+function startSubsystemAnim(name: SubsystemAnim, ms = ANIM_MS): void {
+  buildAnim = { name, started: performance.now(), ms };
   paint();
   if (!buildAnimHandle) buildAnimHandle = requestAnimationFrame(buildAnimLoop);
 }
@@ -444,17 +454,42 @@ function stopSubsystemAnim(): void {
 
 function animProgress(): number {
   if (!buildAnim) return 0;
-  return Math.min(1, (performance.now() - buildAnim.started) / ANIM_MS);
+  return Math.min(1, (performance.now() - buildAnim.started) / buildAnim.ms);
 }
 
 function animMotion(): { steerInput: number; rollDistance: number } {
   if (!buildAnim || mode !== 'build') {
+    viewport.setSpringPulse(0);
+    if (mode !== 'drive') viewport.setBrake(0);
     return { steerInput: mode === 'drive' ? state.s.steerInput : 0, rollDistance: pose.travel || state.s.rollScrub };
   }
-  const t = (performance.now() - buildAnim.started) / 1000;
-  const wave = Math.sin((t / 0.75) * Math.PI * 2);
-  if (buildAnim.name === 'wheels') return { steerInput: 0, rollDistance: wave * 92 };
-  return { steerInput: wave * 22, rollDistance: 0 };
+  const progress = animProgress();
+  const wave = Math.sin(progress * Math.PI * 2);
+  if (buildAnim.name === 'suspension') {
+    viewport.setSpringPulse(0.35 + 0.65 * Math.abs(wave));
+    viewport.clearHeroOrbit();
+    return { steerInput: 0, rollDistance: 0 };
+  }
+  viewport.setSpringPulse(0);
+  if (buildAnim.name === 'drivetrain') {
+    viewport.setBrake(0);
+    viewport.clearHeroOrbit();
+    return { steerInput: 0, rollDistance: progress * 520 };
+  }
+  if (buildAnim.name === 'steering') {
+    viewport.setBrake(0);
+    viewport.clearHeroOrbit();
+    return { steerInput: wave * state.p.maxSteer * 0.85, rollDistance: 0 };
+  }
+  if (buildAnim.name === 'brakes') {
+    const clamping = progress > 0.42;
+    viewport.setBrake(clamping ? (progress - 0.42) / 0.58 : 0);
+    viewport.clearHeroOrbit();
+    return { steerInput: 0, rollDistance: clamping ? 230 : progress * 560 };
+  }
+  viewport.setBrake(0);
+  viewport.orbitHero(progress);
+  return { steerInput: Math.sin(progress * Math.PI) * 16, rollDistance: progress * 120 };
 }
 
 function buildAnimLoop(): void {
@@ -495,6 +530,7 @@ function showHint(text: string): void {
 function inspectPart(id: InstanceId): void {
   const result = clickInstalledPart(state.a, id);
   inspected = result.inspected;
+  groupFocus = null;
   selected = null;
   paint();
 }
@@ -533,22 +569,25 @@ function paint(): void {
     inspected,
     mode,
   });
-  viewport.setCarPose(pose.x, pose.z, pose.yaw, mode === 'drive' ? pose.roll : 0);
-  if (mode === 'drive') viewport.setCarLift(pose.y, pose.pitch, pose.roll);
+  if (mode === 'drive') viewport.setWheelPlants(pose.plants);
+  viewport.setCarPose(pose.x, pose.z, pose.yaw, 0, mode === 'drive' ? pose.y : 0);
   viewport.resize();
-  const inspectedCopy = inspected
-    ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
-    : null;
+  const groupCopy = groupFocus ? placedGroupSummary(groupFocus) : null;
+  const inspectedCopy = groupCopy
+    ?? (inspected
+      ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
+      : null);
   const next = selected ?? nextOpenPart(state.a);
   syncChrome(chromeHost, state, mode, inspectedCopy, { steer: steerAngle, speed: pose.speed }, allInstalled(state.a), {
     placeLabel: next ? partLabel(next) : null,
     placeable: next ? canPlace(next, state.a).ok : false,
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
+    inspectActions: Boolean(inspected),
     crashed,
     completed,
-    bowled: crashed ? crashBowled : bowled,
-    bestJump,
+    bowled: 0,
+    bestJump: 0,
   });
   document.body.dataset.mode = mode;
   document.body.dataset.installed = String(state.a.length);
@@ -592,6 +631,10 @@ function paint(): void {
     portScreenPoint: (id: string) => viewport.portScreenPoint(id),
     partScreenPoint: (id: string) => viewport.partScreenPoint(id),
     getPose: () => pose,
+    fitAudit: () => viewport.fitAudit(),
+    roadContact: () => viewport.roadContact(),
+    roadSummary: () => viewport.roadSummary(),
+    mechanismSample: () => viewport.mechanismSample(),
     getNoseForward: () => viewport.getNoseForward(),
     getCarRotationY: () => viewport.getCarRotationY(),
     getWheelSpinZ: (id?: string) => viewport.getWheelSpinZ(id),
@@ -628,8 +671,8 @@ function paint(): void {
     stuntLandmarkScreen: () => viewport.stuntLandmarkScreen(),
     instantBuild,
     reassembleRetry,
-    getStunt: () => ({ bowled: crashed ? crashBowled : bowled, bestJump, crashed, completed }),
-    getDrive: () => ({ bowled: crashed ? crashBowled : bowled, bestJump, crashed, completed }),
+    getStunt: () => ({ bowled: 0, bestJump: 0, crashed, completed }),
+    getDrive: () => ({ bowled: 0, bestJump: 0, crashed, completed }),
     setHeroCapture: (on: boolean) => {
       instantBuild();
       viewport.setHeroCapture(on);
@@ -637,7 +680,6 @@ function paint(): void {
     },
     yardSale: () => {
       crashed = true;
-      crashBowled = bowled;
       viewport.beginYardSale();
       paint();
     },

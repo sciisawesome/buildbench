@@ -3,8 +3,9 @@ import {
   ALL_INSTANCE_IDS,
   TRAY_GROUPS,
   buildWhisper,
+  currentLessonStep,
   nextInGroup,
-  nextOpenPart,
+  openLessonStep,
   partLabel,
   remainingInGroup,
   stepCaption,
@@ -68,20 +69,16 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </header>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
-    <div class="spec-chip" id="spec-chip" hidden>
-      <p id="spec-name"></p>
-      <p id="spec-note"></p>
-      <div class="spec-actions">
-        <button type="button" class="btn-secondary" id="spec-remove">Remove</button>
-        <button type="button" class="btn-secondary" id="spec-undo">Undo</button>
-      </div>
-    </div>
     <div class="build-whisper" id="build-whisper">
-      <div class="build-copy">
-        <p id="build-step">1 / 20 · Chassis floor</p>
-        <p id="build-caption">The chassis floor is the birch plate that holds every axle mount and sets how far apart the wheels sit.</p>
-      </div>
-      <button type="button" class="place-cta btn-primary" id="place-part">Place Chassis floor</button>
+      <article class="step-card" id="step-card">
+        <p id="build-step">Frame · Step 1 / 22 · Chassis ladder frame</p>
+        <p id="build-caption">Every car starts with a stiff frame to hold the axles, drivetrain, and steering in alignment.</p>
+        <div class="spec-actions" id="step-actions" hidden>
+          <button type="button" class="btn-secondary" id="spec-remove">Remove</button>
+          <button type="button" class="btn-secondary" id="spec-undo">Undo</button>
+        </div>
+      </article>
+      <button type="button" class="place-cta btn-primary" id="place-part">Place Chassis ladder frame</button>
     </div>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
@@ -89,14 +86,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <div class="drive-hud" id="drive-hud" hidden>
       <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
       ${driveConsoleMarkup()}
-    </div>
-    <div class="stunt-bar" id="stunt-bar" hidden>
-      <button type="button" class="btn-primary" id="reassemble">Reassemble & Retry</button>
-      <p id="stunt-stats">Potatoes Bowled: 0 / 15 · Best Jump: 0.0m</p>
-    </div>
-    <div class="stunt-complete" id="stunt-complete" hidden>
-      <p id="stunt-complete-copy">Desk Survived · 0/15 Potatoes Bowled</p>
-      <button type="button" class="btn-primary" id="run-again">Run Again</button>
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
   `;
@@ -120,8 +109,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
-  root.querySelector('#reassemble')?.addEventListener('click', () => handlers.onReassemble());
-  root.querySelector('#run-again')?.addEventListener('click', () => handlers.onRunAgain());
 
   bindDockGestures(root, handlers);
   bindDriveConsole(root, handlers);
@@ -243,6 +230,7 @@ export function syncChrome(
     completed?: boolean;
     bowled?: number;
     bestJump?: number;
+    inspectActions?: boolean;
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
@@ -253,13 +241,9 @@ export function syncChrome(
   const parts = root.querySelector<HTMLElement>('#parts-edge');
   const whisper = root.querySelector<HTMLElement>('#build-whisper');
   const hud = root.querySelector<HTMLElement>('#drive-hud');
-  const stuntBar = root.querySelector<HTMLElement>('#stunt-bar');
-  const complete = root.querySelector<HTMLElement>('#stunt-complete');
   if (parts) parts.hidden = mode !== 'build';
   if (whisper) whisper.hidden = mode !== 'build';
-  if (hud) hud.hidden = mode !== 'drive' || Boolean(extras.crashed) || Boolean(extras.completed);
-  if (stuntBar) stuntBar.hidden = !(mode === 'drive' && extras.crashed);
-  if (complete) complete.hidden = !(mode === 'drive' && extras.completed);
+  if (hud) hud.hidden = mode !== 'drive';
 
   for (const group of TRAY_GROUPS) {
     const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
@@ -270,36 +254,32 @@ export function syncChrome(
     if (label) label.innerHTML = `${group.label}${remaining.length === 0 ? '<i class="fit-mark"> ✓</i>' : ''}`;
   }
 
-  const chip = root.querySelector<HTMLElement>('#spec-chip');
-  if (chip) {
-    chip.hidden = !inspected;
-    const name = root.querySelector('#spec-name');
-    const note = root.querySelector('#spec-note');
-    if (name) name.textContent = inspected?.name ?? '';
-    if (note) note.textContent = inspected?.note ?? '';
-  }
-
   const step = root.querySelector('#build-step');
-  if (step) step.textContent = buildWhisper(state.a);
   const caption = root.querySelector('#build-caption');
-  if (caption) caption.textContent = stepCaption(state.a);
-  const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
-  const next = nextOpenPart(state.a);
-  if (placeBtn) {
-    placeBtn.hidden = !next;
-    placeBtn.textContent = next ? `Place ${partLabel(next)}` : 'Complete';
-    placeBtn.disabled = Boolean(next && extras.placeable === false && extras.placeLabel);
+  const actions = root.querySelector<HTMLElement>('#step-actions');
+  if (mode === 'build' && inspected) {
+    if (step) step.textContent = inspected.name;
+    if (caption) caption.textContent = inspected.note;
+    if (actions) actions.hidden = !extras.inspectActions;
+  } else {
+    if (step) step.textContent = buildWhisper(state.a);
+    if (caption) caption.textContent = stepCaption(state.a);
+    if (actions) actions.hidden = true;
   }
+  const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
+  const open = openLessonStep(state.a);
+  const lesson = currentLessonStep(state.a);
+  if (placeBtn) {
+    placeBtn.hidden = !open;
+    placeBtn.textContent = open ? `Place ${open.title}` : 'Complete';
+    placeBtn.disabled = false;
+  }
+  void lesson;
 
   const status = root.querySelector('#drive-status');
   if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`;
-  if (mode !== 'drive' || !ready || extras.crashed || extras.completed) resetDriveConsole(root);
+  if (mode !== 'drive' || !ready) resetDriveConsole(root);
   else syncDriveConsole(root, drive, readDriveKeys());
-
-  const stats = root.querySelector('#stunt-stats');
-  if (stats) stats.textContent = `Potatoes Bowled: ${extras.bowled ?? 0} / 15 · Best Jump: ${(extras.bestJump ?? 0).toFixed(1)}m`;
-  const done = root.querySelector('#stunt-complete-copy');
-  if (done) done.textContent = `Desk Survived · ${extras.bowled ?? 0}/15 Potatoes Bowled`;
 
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');
   const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;

@@ -11,6 +11,18 @@ import { steeringPinion, steeringColumn } from './car.steering-column';
 import { roadsterBody } from './car.body';
 import { cockpitWheel } from './car.steer-wheel';
 import { seatBolster } from './car.seat';
+import {
+  axleBearings,
+  batteryPack,
+  brakeCaliper,
+  brakeRotor,
+  cradle,
+  driveMotor,
+  driveshaft,
+  hubcap,
+  suspensionCorner,
+  suspensionPins,
+} from './car.subsystems';
 import type { PartPrimitive } from '../../src/framework/types';
 
 export const PARTS: readonly PartPrimitive[] = [
@@ -28,6 +40,16 @@ export const PARTS: readonly PartPrimitive[] = [
   roadsterBody,
   cockpitWheel,
   seatBolster,
+  cradle,
+  suspensionCorner,
+  suspensionPins,
+  batteryPack,
+  driveMotor,
+  driveshaft,
+  axleBearings,
+  brakeRotor,
+  brakeCaliper,
+  hubcap,
 ];
 
 export {
@@ -45,4 +67,14 @@ export {
   roadsterBody,
   cockpitWheel,
   seatBolster,
+  cradle,
+  suspensionCorner,
+  suspensionPins,
+  batteryPack,
+  driveMotor,
+  driveshaft,
+  axleBearings,
+  brakeRotor,
+  brakeCaliper,
+  hubcap,
 };

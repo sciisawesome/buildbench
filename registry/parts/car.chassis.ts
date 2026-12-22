@@ -16,7 +16,7 @@ import type { ThreeSink } from '../../src/framework/sink-three';
 
 export const chassis: PartPrimitive = {
   id: 'car.chassis',
-  name: 'Chassis plate',
+  name: 'Chassis ladder frame',
   category: 'structure',
   params: {},
   ports: [
@@ -70,7 +70,7 @@ export const chassis: PartPrimitive = {
   ],
   mechanical: {
     massHint: 'medium',
-    notes: 'The chassis sets wheelbase and track. Every other part mounts to its ports.',
+    notes: 'A stiff ladder frame that holds the axles, drivetrain, and steering in alignment.',
   },
   printSpec: {
     orientation: 'flat',
@@ -109,6 +109,7 @@ export const chassis: PartPrimitive = {
       ],
       CHASSIS_THICKNESS,
     );
+    (plate as { name: string }).name = 'chassis-deck';
     const railL = sink.box([length - 62, 1.4, 1.8], [2, 2.6, -width / 2 + 2.2]);
     const railR = sink.box([length - 62, 1.4, 1.8], [2, 2.6, width / 2 - 2.2]);
     const cradleL = uCradle(sink, rearX(b), -halfKingpin(b), bore);

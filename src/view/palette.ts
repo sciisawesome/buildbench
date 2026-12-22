@@ -27,6 +27,15 @@ export const PALETTE = {
   potato: '#C49A6C',
   starch: '#EDE0B8',
   clipboard: '#EDE0B8',
+  asphalt: '#4A4E54',
+  curb: '#D5D8DC',
+  lane: '#F4F5F7',
+  linen: '#E9E7E2',
+  berm: '#DDE2DC',
+  sage: '#B5C2B7',
+  crown: '#DFC8A6',
+  slate: '#3B424A',
+  aluminum: '#B8BEC6',
 } as const;
 
 export type PaletteKey = keyof typeof PALETTE;

@@ -74,12 +74,13 @@ for (const steer of [-30, -10, 0, 10, 30]) {
   }
 }
 
-if (car01.parts.length !== 20) fail(`expected 20 instances, got ${car01.parts.length}`);
-if (ALL_INSTANCE_IDS.length !== 20) fail(`expected 20 instance ids, got ${ALL_INSTANCE_IDS.length}`);
-if (PARTS.length !== 14) fail(`expected 14 part definitions, got ${PARTS.length}`);
-if (car01.assemblySteps.length !== 20) fail('expected 20 assembly steps');
-if (ALL_INSTANCE_IDS[ALL_INSTANCE_IDS.length - 1] !== 'wheel-rr') fail('wheels must snap on last');
-if (ALL_INSTANCE_IDS.indexOf('body') < ALL_INSTANCE_IDS.indexOf('pins')) fail('body must follow inner pins');
+if (car01.parts.length !== 41) fail(`expected 41 instances, got ${car01.parts.length}`);
+if (ALL_INSTANCE_IDS.length !== 41) fail(`expected 41 instance ids, got ${ALL_INSTANCE_IDS.length}`);
+if (PARTS.length !== 24) fail(`expected 24 part definitions, got ${PARTS.length}`);
+if (car01.assemblySteps.length !== 22) fail('expected 22 assembly steps');
+if (ALL_INSTANCE_IDS[ALL_INSTANCE_IDS.length - 1] !== 'hub-rr') fail('hubcaps must snap on last');
+if (ALL_INSTANCE_IDS.indexOf('seat') > ALL_INSTANCE_IDS.indexOf('body')) fail('seat must mount before the body');
 if (ALL_INSTANCE_IDS.indexOf('wheel-fl') < ALL_INSTANCE_IDS.indexOf('body')) fail('wheels must follow the body');
+if (ALL_INSTANCE_IDS.indexOf('hub-fl') < ALL_INSTANCE_IDS.indexOf('wheel-fr')) fail('hubcaps follow the tires');
 
 console.log('verify:kits passed');

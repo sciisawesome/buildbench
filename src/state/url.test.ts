@@ -16,7 +16,7 @@ describe('url state', () => {
     const state = clampState({
       ...defaultState(),
       step: 8,
-      a: ['chassis', 'rack', 'steer-pinion', 'caps', 'pins', 'link-l', 'link-r', 'kingpin-l'],
+      a: ['chassis', 'rack', 'steer-pinion', 'caps', 'link-l', 'link-r', 'kingpin-l'],
       p: {
         wheelbase: 110,
         trackWidth: 74,
@@ -46,7 +46,8 @@ describe('url state', () => {
     const encoded = encodeState(legacy as unknown as ReturnType<typeof defaultState>);
     const decoded = decodeState(encoded);
     assert.ok(decoded.a.includes('chassis'));
-    assert.ok(decoded.a.includes('steer-pinion'));
+    assert.ok(decoded.a.includes('cradle'));
+    assert.equal(decoded.a.includes('steer-pinion'), false);
   });
 
   it('clamps out-of-range values on load', () => {

@@ -166,6 +166,7 @@ export interface Validation {
 export interface AssemblyStep {
   n: number;
   title: string;
+  subsystem: string;
   add: readonly string[];
   instruction: string;
   tryThis?: string;

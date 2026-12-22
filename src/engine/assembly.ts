@@ -16,6 +16,7 @@ import {
   halfKingpin,
   halfTrack,
   COLUMN_TILT,
+  chassisDeckTop,
   columnBase,
   columnTip,
   rackBodyY,
@@ -110,7 +111,44 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
     case 'steer-wheel':
       return pose(columnTip(b), quatFromAxisAngle([0, 0, 1], COLUMN_TILT));
     case 'seat':
-      return pose([-5, chassisY + 11.4, 0]);
+      return pose([-8, chassisDeckTop(b) + 1.2 - 0.5, 0]);
+    case 'cradle':
+    case 'susp-pins':
+      return pose([0, chassisY, 0]);
+    case 'susp-rl':
+      return pose([rearX(b) + 8, chassisY, -halfKingpin(b)]);
+    case 'susp-rr':
+      return pose([rearX(b) + 8, chassisY, halfKingpin(b)]);
+    case 'susp-fl':
+      return pose([frontX(b) - 6, chassisY, -halfKingpin(b)]);
+    case 'susp-fr':
+      return pose([frontX(b) - 6, chassisY, halfKingpin(b)]);
+    case 'battery':
+      return pose([6, chassisDeckTop(b) + 2.1 - 0.3, 0]);
+    case 'motor':
+      return pose([-16, axleY(b), 0]);
+    case 'driveshaft': {
+      const mid = (-16 + rearX(b)) / 2;
+      return pose([mid, axleY(b), 0]);
+    }
+    case 'bearings':
+      return pose([rearX(b), y, 0]);
+    case 'rotor-fl':
+    case 'caliper-fl':
+    case 'hub-fl':
+      return pose([fx, y, -ht]);
+    case 'rotor-fr':
+    case 'caliper-fr':
+    case 'hub-fr':
+      return pose([fx, y, ht]);
+    case 'rotor-rl':
+    case 'caliper-rl':
+    case 'hub-rl':
+      return pose([rx, y, -ht]);
+    case 'rotor-rr':
+    case 'caliper-rr':
+    case 'hub-rr':
+      return pose([rx, y, ht]);
     case 'steer-pinion': {
       const at = steerPinionRest(b);
       return pose(at);

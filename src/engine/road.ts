@@ -1,0 +1,386 @@
+import { bicycleYawRate } from './bicycle';
+import { headingFromYaw } from './drive-heading';
+import { frontX, halfTrack, rearX } from './layout';
+import { clamp } from './math';
+import type { ParamValues } from '../framework/types';
+import type { TuneGeom } from './stunt';
+
+export const TREAD_LIFT = 0.2;
+
+const CORNER_R = 480;
+const LONG_STRAIGHT = 920;
+const SHORT_STRAIGHT = 280;
+const S_AMPLITUDE = 42;
+
+export interface RoadSample {
+  s: number;
+  x: number;
+  z: number;
+  height: number;
+  tx: number;
+  tz: number;
+  nx: number;
+  nz: number;
+}
+
+export interface RoadProjection {
+  s: number;
+  x: number;
+  z: number;
+  height: number;
+  lateral: number;
+  tangent: number;
+  nx: number;
+  nz: number;
+}
+
+export interface WheelPlants {
+  fl: number;
+  fr: number;
+  rl: number;
+  rr: number;
+}
+
+export interface RoadPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  travel: number;
+  speed: number;
+  vy: number;
+  vx: number;
+  vz: number;
+  plants: WheelPlants;
+}
+
+let cached: RoadSample[] | null = null;
+
+function sOffset(u: number): { y: number; dy: number } {
+  const s1 = Math.sin(2 * Math.PI * u);
+  const c1 = Math.cos(2 * Math.PI * u);
+  const s2 = Math.sin(Math.PI * u);
+  const c2 = Math.cos(Math.PI * u);
+  const y = s1 * s2 * s2;
+  const dy = 2 * Math.PI * c1 * s2 * s2 + s1 * 2 * s2 * c2 * Math.PI;
+  return { y, dy };
+}
+
+function pushArc(
+  raw: Array<{ x: number; z: number; tx: number; tz: number }>,
+  cx: number,
+  cz: number,
+  radius: number,
+  a0: number,
+  a1: number,
+): void {
+  const sweep = a1 - a0;
+  const steps = Math.max(8, Math.ceil((Math.abs(sweep) * radius) / 14));
+  for (let i = 0; i < steps; i += 1) {
+    const a = a0 + (sweep * i) / steps;
+    raw.push({
+      x: cx + radius * Math.cos(a),
+      z: cz + radius * Math.sin(a),
+      tx: -Math.sin(a),
+      tz: Math.cos(a),
+    });
+  }
+}
+
+export function roadHeight(distance: number): number {
+  return 5.4 * Math.sin((2 * Math.PI * distance) / 460) + 3.1 * Math.sin((2 * Math.PI * distance) / 1480);
+}
+
+export function roadHalfWidth(trackWidth: number): number {
+  return Math.max(96, trackWidth * 1.6);
+}
+
+export function roadSamples(): readonly RoadSample[] {
+  if (cached) return cached;
+  const R = CORNER_R;
+  const long = LONG_STRAIGHT;
+  const short = SHORT_STRAIGHT;
+  const top = 2 * R + short;
+  const raw: Array<{ x: number; z: number; tx: number; tz: number }> = [];
+  const lineSteps = Math.ceil(long / 14);
+  for (let i = 0; i < lineSteps; i += 1) {
+    const u = i / lineSteps;
+    raw.push({ x: long * u, z: 0, tx: 1, tz: 0 });
+  }
+  pushArc(raw, long, R, R, -Math.PI / 2, 0);
+  const sideSteps = Math.ceil(short / 14);
+  for (let i = 0; i < sideSteps; i += 1) {
+    const u = i / sideSteps;
+    raw.push({ x: long + R, z: R + short * u, tx: 0, tz: 1 });
+  }
+  pushArc(raw, long, R + short, R, 0, Math.PI / 2);
+  const sSteps = Math.ceil(long / 10);
+  for (let i = 0; i < sSteps; i += 1) {
+    const u = i / sSteps;
+    const bend = sOffset(u);
+    const dz = S_AMPLITUDE * bend.dy / long;
+    const tx = -1;
+    const tz = dz;
+    const len = Math.hypot(tx, tz) || 1;
+    raw.push({
+      x: long * (1 - u),
+      z: top + S_AMPLITUDE * bend.y,
+      tx: tx / len,
+      tz: tz / len,
+    });
+  }
+  pushArc(raw, 0, R + short, R, Math.PI / 2, Math.PI);
+  for (let i = 0; i < sideSteps; i += 1) {
+    const u = i / sideSteps;
+    raw.push({ x: -R, z: R + short * (1 - u), tx: 0, tz: -1 });
+  }
+  pushArc(raw, 0, R, R, Math.PI, (3 * Math.PI) / 2);
+  const samples: RoadSample[] = [];
+  let s = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const curr = raw[i]!;
+    const next = raw[(i + 1) % raw.length]!;
+    const dx = next.x - curr.x;
+    const dz = next.z - curr.z;
+    const len = Math.hypot(dx, dz) || 1;
+    samples.push({
+      s,
+      x: curr.x,
+      z: curr.z,
+      height: 0,
+      tx: curr.tx,
+      tz: curr.tz,
+      nx: -curr.tz,
+      nz: curr.tx,
+    });
+    s += len;
+  }
+  const total = s;
+  for (const sample of samples) sample.height = roadHeight(sample.s);
+  samples.push({ ...samples[0]!, s: total, height: roadHeight(0) });
+  cached = samples;
+  return samples;
+}
+
+/** Quads for every station pair, including the closing station that repeats sample 0. */
+export function closedRibbonIndices(stationCount: number): number[] {
+  const indices: number[] = [];
+  for (let index = 0; index < stationCount - 1; index += 1) {
+    const a = index * 4;
+    const b = (index + 1) * 4;
+    indices.push(a, a + 2, b, a + 2, b + 2, b);
+    indices.push(a + 1, b + 1, a + 3, a + 3, b + 1, b + 3);
+  }
+  return indices;
+}
+
+/** Edge quads for both curbs, including the segment that returns to the spawn sample. */
+export function closedCurbIndices(stationCount: number): number[] {
+  const indices: number[] = [];
+  for (let index = 0; index < stationCount - 1; index += 1) {
+    const base = index * 4;
+    const next = (index + 1) * 4;
+    indices.push(base, next, base + 1, base + 1, next, next + 1);
+    indices.push(base + 2, base + 3, next + 2, base + 3, next + 3, next + 2);
+  }
+  return indices;
+}
+
+export function roadLoopSeam(): { positionGap: number; heightGap: number; tangentGap: number; stations: number } {
+  const samples = roadSamples();
+  const first = samples[0];
+  const end = samples[samples.length - 1];
+  if (!first || !end) return { positionGap: Number.POSITIVE_INFINITY, heightGap: Number.POSITIVE_INFINITY, tangentGap: Number.POSITIVE_INFINITY, stations: 0 };
+  return {
+    positionGap: Math.hypot(end.x - first.x, end.z - first.z),
+    heightGap: Math.abs(end.height - first.height),
+    tangentGap: Math.hypot(end.tx - first.tx, end.tz - first.tz),
+    stations: samples.length,
+  };
+}
+
+export function roadLength(): number {
+  const samples = roadSamples();
+  return samples[samples.length - 1]?.s ?? 0;
+}
+
+export function projectRoad(x: number, z: number): RoadProjection {
+  const samples = roadSamples();
+  let bestDist = Number.POSITIVE_INFINITY;
+  let best: RoadProjection = {
+    s: 0,
+    x: samples[0]?.x ?? 0,
+    z: samples[0]?.z ?? 0,
+    height: samples[0]?.height ?? 0,
+    lateral: 0,
+    tangent: 0,
+    nx: 1,
+    nz: 0,
+  };
+  for (let i = 0; i < samples.length - 1; i += 1) {
+    const a = samples[i]!;
+    const b = samples[i + 1]!;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 1e-6) continue;
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1);
+    const px = a.x + dx * t;
+    const pz = a.z + dz * t;
+    const dist = Math.hypot(x - px, z - pz);
+    if (dist < bestDist) {
+      bestDist = dist;
+      const nx = a.nx + (b.nx - a.nx) * t;
+      const nz = a.nz + (b.nz - a.nz) * t;
+      const nlen = Math.hypot(nx, nz) || 1;
+      const lateral = (x - px) * (nx / nlen) + (z - pz) * (nz / nlen);
+      const tx = a.tx + (b.tx - a.tx) * t;
+      const tz = a.tz + (b.tz - a.tz) * t;
+      best = {
+        s: a.s + (b.s - a.s) * t,
+        x: px,
+        z: pz,
+        height: a.height + (b.height - a.height) * t,
+        lateral,
+        tangent: Math.atan2(tz, tx),
+        nx: nx / nlen,
+        nz: nz / nlen,
+      };
+    }
+  }
+  return best;
+}
+
+function lerpAngle(from: number, to: number, t: number): number {
+  let delta = to - from;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return from + delta * t;
+}
+
+function worldWheel(x: number, z: number, yaw: number, lx: number, lz: number): { x: number; z: number } {
+  const theta = -yaw;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  return {
+    x: x + lx * cos + lz * sin,
+    z: z - lx * sin + lz * cos,
+  };
+}
+
+export function wheelPlants(
+  x: number,
+  z: number,
+  yaw: number,
+  tune: TuneGeom,
+  centerHeight: number,
+): WheelPlants {
+  const params = tune as unknown as ParamValues;
+  const fx = frontX(params);
+  const rx = rearX(params);
+  const ht = halfTrack(params);
+  const plant = (lx: number, lz: number) => {
+    const world = worldWheel(x, z, yaw, lx, lz);
+    return projectRoad(world.x, world.z).height - centerHeight;
+  };
+  return {
+    fl: plant(fx, -ht),
+    fr: plant(fx, ht),
+    rl: plant(rx, -ht),
+    rr: plant(rx, ht),
+  };
+}
+
+export function roadSpawn(tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadius: 18 }): RoadPose {
+  const origin = projectRoad(0, 0);
+  const plants = wheelPlants(origin.x, origin.z, origin.tangent, tune, origin.height);
+  return {
+    x: origin.x,
+    y: origin.height + TREAD_LIFT,
+    z: origin.z,
+    yaw: origin.tangent,
+    pitch: 0,
+    roll: 0,
+    travel: 0,
+    speed: 0,
+    vy: 0,
+    vx: 0,
+    vz: 0,
+    plants,
+  };
+}
+
+export function stepRoadPose(
+  pose: RoadPose,
+  dt: number,
+  throttle: number,
+  steerDeg: number,
+  tune: TuneGeom,
+): RoadPose {
+  const safeDt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0;
+  let speed = Number.isFinite(pose.speed) ? pose.speed : 0;
+  if (throttle > 0) speed += throttle * 96 * safeDt;
+  else if (throttle < 0) speed += throttle * 170 * safeDt;
+  else speed *= Math.exp(-0.55 * safeDt);
+  speed = clamp(speed, -14, 86);
+  const yawRate = bicycleYawRate(speed, steerDeg, tune.wheelbase);
+  let yaw = pose.yaw + yawRate * safeDt;
+  const heading = headingFromYaw(yaw);
+  let x = pose.x + heading.x * speed * safeDt;
+  let z = pose.z + heading.z * speed * safeDt;
+  let near = projectRoad(x, z);
+  const limit = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 10;
+  if (Math.abs(near.lateral) > limit) {
+    const clamped = Math.sign(near.lateral || 1) * limit;
+    x = near.x + near.nx * clamped;
+    z = near.z + near.nz * clamped;
+    yaw = lerpAngle(yaw, near.tangent, 0.22);
+    near = projectRoad(x, z);
+  }
+  const plants = wheelPlants(x, z, yaw, tune, near.height);
+  return {
+    x,
+    y: near.height + TREAD_LIFT,
+    z,
+    yaw,
+    pitch: 0,
+    roll: 0,
+    travel: pose.travel + speed * safeDt,
+    speed,
+    vy: 0,
+    vx: heading.x * speed,
+    vz: heading.z * speed,
+    plants,
+  };
+}
+
+export function roadShapeReport(): { length: number; straight: number; minRadius: number; signChanges: number } {
+  const samples = roadSamples();
+  let straight = 0;
+  let run = 0;
+  let minRadius = Number.POSITIVE_INFINITY;
+  let sign = 0;
+  let signChanges = 0;
+  for (let i = 1; i < samples.length - 1; i += 1) {
+    const prev = samples[i - 1]!;
+    const curr = samples[i]!;
+    const ds = Math.max(0.001, curr.s - prev.s);
+    let dHeading = Math.atan2(curr.tz, curr.tx) - Math.atan2(prev.tz, prev.tx);
+    while (dHeading > Math.PI) dHeading -= Math.PI * 2;
+    while (dHeading < -Math.PI) dHeading += Math.PI * 2;
+    const radius = ds / Math.max(1e-5, Math.abs(dHeading));
+    if (radius < minRadius) minRadius = radius;
+    if (radius > 900) run += ds;
+    else {
+      straight = Math.max(straight, run);
+      run = 0;
+    }
+    const nextSign = Math.sign(dHeading);
+    if (nextSign !== 0 && sign !== 0 && nextSign !== sign) signChanges += 1;
+    if (nextSign !== 0) sign = nextSign;
+  }
+  straight = Math.max(straight, run);
+  return { length: roadLength(), straight, minRadius, signChanges };
+}
