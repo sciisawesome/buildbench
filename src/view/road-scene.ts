@@ -16,11 +16,11 @@ function asphaltTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = ASPHALT;
+    ctx.fillStyle = 'rgb(244, 245, 247)';
     ctx.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 1100; i += 1) {
-      const tone = 58 + Math.floor(Math.random() * 36);
-      ctx.fillStyle = `rgba(${tone}, ${tone + 2}, ${tone + 6}, 0.22)`;
+    for (let i = 0; i < 1400; i += 1) {
+      const tone = 90 + Math.floor(Math.random() * 50);
+      ctx.fillStyle = `rgba(${tone}, ${tone}, ${tone}, 0.22)`;
       ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 1);
     }
   }
@@ -48,8 +48,8 @@ function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: numb
     }
     if (index === usable.length - 1) return;
     const a = index * 4;
-    indices.push(a, a + 4, a + 2, a + 2, a + 4, a + 6);
-    indices.push(a + 1, a + 3, a + 5, a + 3, a + 7, a + 5);
+    indices.push(a, a + 2, a + 4, a + 2, a + 6, a + 4);
+    indices.push(a + 1, a + 5, a + 3, a + 3, a + 5, a + 7);
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -64,26 +64,58 @@ function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean
   const usable = samples.slice(0, -1);
   const mat = new THREE.MeshStandardMaterial({
     color: MARK,
-    roughness: 0.84,
+    roughness: 0.72,
     metalness: 0,
     transparent: true,
-    opacity: dashed ? 0.78 : 0.62,
+    opacity: dashed ? 0.85 : 0.72,
   });
-  for (let i = 0; i < usable.length; i += dashed ? 3 : 1) {
+  const stride = dashed ? 5 : 3;
+  for (let i = 0; i < usable.length; i += stride) {
+    if (dashed && Math.floor(i / stride) % 2 === 1) continue;
     const sample = usable[i];
     if (!sample) continue;
-    if (dashed && i % 6 >= 3) continue;
     const sides = dashed ? [0] : [-1, 1];
     for (const side of sides) {
-      const edge = dashed ? 0 : half * 0.9 * side;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(dashed ? 7.2 : 10, 0.15, dashed ? 0.7 : 0.45), mat);
-      mesh.position.set(sample.x + sample.nx * edge, sample.height + 0.12, sample.z + sample.nz * edge);
+      const edge = dashed ? 0 : half * 0.92 * side;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(dashed ? 18 : 14, 0.42, dashed ? 3.6 : 1.5),
+        mat,
+      );
+      mesh.position.set(sample.x + sample.nx * edge, sample.height + 0.55, sample.z + sample.nz * edge);
       mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
       mesh.receiveShadow = true;
+      mesh.renderOrder = 2;
       group.add(mesh);
     }
   }
   return group;
+}
+
+function curbStrips(samples: readonly RoadSample[], inner: number, outer: number, height: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const usable = samples.slice(0, -1);
+  usable.forEach((sample, index) => {
+    for (const side of [-1, 1] as const) {
+      positions.push(
+        sample.x + sample.nx * inner * side,
+        sample.height + height,
+        sample.z + sample.nz * inner * side,
+        sample.x + sample.nx * outer * side,
+        sample.height + height * 0.28,
+        sample.z + sample.nz * outer * side,
+      );
+    }
+    if (index === usable.length - 1) return;
+    const base = index * 4;
+    indices.push(base, base + 4, base + 1, base + 1, base + 4, base + 5);
+    indices.push(base + 2, base + 3, base + 6, base + 3, base + 7, base + 6);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function tree(x: number, z: number, y: number, sage: boolean): THREE.Group {
@@ -121,23 +153,22 @@ export class RoadScene {
         map: asphaltTexture(),
         roughness: 0.92,
         metalness: 0,
+        side: THREE.DoubleSide,
       }),
     );
     asphalt.receiveShadow = true;
     asphalt.castShadow = false;
     asphalt.name = 'asphalt';
 
-    const curbMat = new THREE.MeshStandardMaterial({ color: CURB, roughness: 0.9, metalness: 0 });
-    const curbInner = new THREE.Mesh(ribbonGeometry(samples, half + 1.2, 0, 6), curbMat);
-    const curbOuter = new THREE.Mesh(ribbonGeometry(samples, half + 7.5, 2.2, 8), curbMat);
-    curbInner.receiveShadow = true;
-    curbOuter.castShadow = true;
-    curbOuter.receiveShadow = true;
-    curbOuter.name = 'stone-curb';
+    const curbMat = new THREE.MeshStandardMaterial({ color: CURB, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+    const curb = new THREE.Mesh(curbStrips(samples, half + 1.4, half + 9, 4), curbMat);
+    curb.castShadow = true;
+    curb.receiveShadow = true;
+    curb.name = 'stone-curb';
 
     const berm = new THREE.Mesh(
       ribbonGeometry(samples, half + 46, -1.2, 16),
-      new THREE.MeshStandardMaterial({ color: BERM, roughness: 0.95, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ color: BERM, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
     );
     berm.receiveShadow = true;
     berm.name = 'sage-berm';
@@ -156,7 +187,7 @@ export class RoadScene {
     const shoulders = lineBoxes(samples, half, false);
     shoulders.name = 'shoulder-lines';
 
-    this.root.add(ground, berm, asphalt, curbInner, curbOuter, marks, shoulders);
+    this.root.add(ground, berm, asphalt, curb, marks, shoulders);
     this.addLandmarks(samples, half);
     this.root.visible = false;
   }

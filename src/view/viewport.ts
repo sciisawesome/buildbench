@@ -60,6 +60,8 @@ export class Viewport {
   private readonly road: RoadScene;
   private readonly driver: THREE.Group;
   private keyLight: THREE.DirectionalLight | null = null;
+  private ambientLight: THREE.AmbientLight | null = null;
+  private hemiLight: THREE.HemisphereLight | null = null;
   private plants: WheelPlants = { fl: 0, fr: 0, rl: 0, rr: 0 };
   private brake = 0;
   private springPulse = 0;
@@ -131,8 +133,10 @@ export class Viewport {
     this.scene.fog = new THREE.Fog(PALETTE.tableMid, 2800, 4600);
 
     const ambient = new THREE.AmbientLight(PALETTE.skyFill, 0.72);
+    this.ambientLight = ambient;
     this.scene.add(ambient);
     const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 1.28);
+    this.hemiLight = hemi;
     this.scene.add(hemi);
     const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.18);
     this.keyLight = key;
@@ -237,11 +241,17 @@ export class Viewport {
     if (mode === 'drive') {
       this.renderer.setClearColor(PALETTE.tableMid, 1);
       this.scene.background = new THREE.Color(PALETTE.tableMid);
-      this.scene.fog = new THREE.Fog(PALETTE.tableShade, 520, 1680);
+      this.scene.fog = new THREE.Fog(PALETTE.tableShade, 1680, 3800);
+      if (this.ambientLight) this.ambientLight.intensity = 0.55;
+      if (this.hemiLight) this.hemiLight.intensity = 0.78;
+      if (this.keyLight) this.keyLight.intensity = 1.05;
     } else {
       this.renderer.setClearColor(PALETTE.tableMid, 1);
       this.scene.background = new THREE.Color(PALETTE.tableMid);
       this.scene.fog = new THREE.Fog(PALETTE.tableMid, 2800, 4600);
+      if (this.ambientLight) this.ambientLight.intensity = 0.72;
+      if (this.hemiLight) this.hemiLight.intensity = 1.28;
+      if (this.keyLight) this.keyLight.intensity = 1.18;
     }
     this.applyModeCamera(mode, true);
   }
@@ -444,14 +454,17 @@ export class Viewport {
   private alignChaseCamera(x: number, z: number, yaw: number, snap = false): void {
     this.camera.up.set(0, 1, 0);
     const aspect = this.camera.aspect || 1;
-    const portrait = aspect < 1;
-    const back = portrait ? 168 : 198;
-    const height = portrait ? 86 : 74;
-    const ahead = portrait ? 82 : 116;
+    const portrait = aspect < 1 || (this.host.clientWidth || 800) < 760;
+    const back = portrait ? 340 : 292;
+    const height = portrait ? 168 : 132;
+    const ahead = portrait ? 96 : 168;
+    const lookY = portrait ? 20 : 18;
+    this.camera.fov = portrait ? 58 : 42;
+    this.camera.updateProjectionMatrix();
     const offset = chaseCameraOffset(yaw, back);
     const heading = headingFromYaw(yaw);
     const desiredCam = new THREE.Vector3(x + offset.x, height, z + offset.z);
-    const desiredLook = new THREE.Vector3(x + heading.x * ahead, 12, z + heading.z * ahead);
+    const desiredLook = new THREE.Vector3(x + heading.x * ahead, lookY, z + heading.z * ahead);
     if (this.keyLight) {
       this.keyLight.position.set(x - 90, 150, z + 70);
       this.keyLight.target.position.set(x, 8, z);
@@ -1166,8 +1179,8 @@ export class Viewport {
 
   private framedFov(width: number, height: number): number {
     const aspect = width / Math.max(1, height);
-    if (width < 760 || aspect < 0.85) return 46;
-    return 38;
+    if (width < 760 || aspect < 0.85) return 58;
+    return 42;
   }
 
   private applyManualOffset(): void {
