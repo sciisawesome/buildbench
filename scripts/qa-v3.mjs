@@ -125,6 +125,24 @@ async function desktop(browser) {
       }
       continue;
     }
+    if (i === 15) {
+      await page.click('[data-group="steer"]');
+      await page.waitForTimeout(500);
+      const inspect = await page.evaluate(() => {
+        const card = document.querySelector('#step-card')?.getBoundingClientRect();
+        const caption = document.querySelector('#build-caption')?.textContent ?? '';
+        const cards = [...document.querySelectorAll('#step-card, #spec-chip')].filter((el) => el instanceof HTMLElement && !el.hidden && getComputedStyle(el).display !== 'none');
+        const car = window.__KIT__.intactCarScreenBox();
+        const overlap = Boolean(card && !(card.right < car.left || card.left > car.right || card.bottom < car.top || card.top > car.bottom));
+        return { caption, cards: cards.length, overlap, card, car };
+      });
+      if (inspect.cards !== 1) fail(`inspect card count ${inspect.cards}`);
+      if (!/^[A-Z]/.test(inspect.caption)) fail(`inspect caption case ${inspect.caption}`);
+      if (inspect.overlap) fail(`inspect card overlaps car ${JSON.stringify(inspect)}`);
+      await page.screenshot({ path: `${SHOT}/qa-v41-p2-build-inspect-desktop.png` });
+      await page.click('[data-group="steer"]');
+      await page.waitForTimeout(80);
+    }
     await page.click('#place-part');
     await page.waitForTimeout(40);
   }
@@ -138,7 +156,8 @@ async function desktop(browser) {
   if (!(fit.seatBaseMinY <= fit.chassisDeckTopY + 0.001)) fail(`desktop seat gap ${JSON.stringify(fit)}`);
   await page.screenshot({ path: `${SHOT}/qa-v41-build-complete-desktop.png` });
   await page.click('#mode-drive');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOT}/qa-v41-p2-drive-desktop.png` });
   const world = await page.evaluate(() => window.__KIT__.roadSummary());
   if (!world.visible || !world.asphalt || !world.curb) fail(`desktop road ${JSON.stringify(world)}`);
   if (world.trees < 8 || world.trees > 12) fail(`desktop trees ${world.trees}`);
@@ -192,7 +211,8 @@ async function mobile(browser) {
   await page.evaluate(() => window.__KIT__.autoAssemble());
   await page.waitForTimeout(900);
   await page.evaluate(() => window.__KIT__.enterDrive());
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOT}/qa-v41-p2-drive-mobile.png` });
   const layout = await page.evaluate(() => {
     const wheel = document.querySelector('#steer-wheel')?.getBoundingClientRect();
     const gas = document.querySelector('#drive-gas')?.getBoundingClientRect();

@@ -65,6 +65,29 @@ export interface PlaceResult {
   installed: InstanceId[];
 }
 
+const GROUP_NOTES: Record<string, string> = {
+  chassis: 'The ladder frame and cradle hold every axle, drivetrain, and steering mount in alignment.',
+  axle: 'Coil springs and pins let each wheel follow the road while the frame stays steady.',
+  steer: 'The battery, motor, driveshaft, and differential turn stored energy into rear-wheel torque.',
+  rack: 'The toothed rack and brass end-caps slide side to side in the open nose.',
+  column: 'The pinion and column turn cockpit rotation into rack travel.',
+  links: 'Tie-rods carry the sliding rack out to both front knuckles.',
+  kingpins: 'Vertical kingpins are the pivots the front wheels steer around.',
+  knuckles: 'Knuckles hang on the kingpins and swing both front tires together.',
+  wheel: 'The tilted brass wheel is the leverage that aims both front tires.',
+  caps: 'Slate calipers clamp the spinning rotors when you press Brake.',
+  seat: 'The birch seat is bolted flush to the chassis floor.',
+  body: 'The cutaway birch shell leaves the drivetrain, suspension, and steering visible.',
+  wheels: 'Rubber tires and brass hubcaps put motor torque and steering onto the road.',
+};
+
+export function placedGroupSummary(groupId: string): { name: string; note: string } | null {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  const note = GROUP_NOTES[groupId];
+  if (!group || !note) return null;
+  return { name: group.label, note };
+}
+
 export const TRAY_GROUPS: readonly TrayGroup[] = [
   { id: 'chassis', label: 'Frame', instances: ['chassis', 'cradle'] },
   { id: 'axle', label: 'Springs', instances: ['susp-rl', 'susp-rr', 'susp-fl', 'susp-fr', 'susp-pins'] },

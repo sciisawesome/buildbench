@@ -230,6 +230,7 @@ export function syncChrome(
     completed?: boolean;
     bowled?: number;
     bestJump?: number;
+    inspectActions?: boolean;
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
@@ -259,7 +260,7 @@ export function syncChrome(
   if (mode === 'build' && inspected) {
     if (step) step.textContent = inspected.name;
     if (caption) caption.textContent = inspected.note;
-    if (actions) actions.hidden = false;
+    if (actions) actions.hidden = !extras.inspectActions;
   } else {
     if (step) step.textContent = buildWhisper(state.a);
     if (caption) caption.textContent = stepCaption(state.a);

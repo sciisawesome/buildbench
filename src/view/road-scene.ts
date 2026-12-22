@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
+import { closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
 
 const ASPHALT = '#4A4E54';
 const CURB = '#D5D8DC';
@@ -35,10 +35,8 @@ function asphaltTexture(): THREE.CanvasTexture {
 function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: number, drop: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
-  const indices: number[] = [];
-  const usable = samples.slice(0, -1);
   const total = samples[samples.length - 1]?.s || 1;
-  usable.forEach((sample, index) => {
+  samples.forEach((sample) => {
     const u = sample.s / total;
     for (const side of [-1, 1]) {
       positions.push(sample.x + sample.nx * half * side, sample.height + lift, sample.z + sample.nz * half * side);
@@ -46,22 +44,18 @@ function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: numb
       positions.push(sample.x + sample.nx * half * side, sample.height - drop, sample.z + sample.nz * half * side);
       uvs.push(u * 12, side === -1 ? 0 : 1);
     }
-    if (index === usable.length - 1) return;
-    const a = index * 4;
-    indices.push(a, a + 2, a + 4, a + 2, a + 6, a + 4);
-    indices.push(a + 1, a + 5, a + 3, a + 3, a + 5, a + 7);
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
+  geometry.setIndex(closedRibbonIndices(samples.length));
   geometry.computeVertexNormals();
   return geometry;
 }
 
 function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean): THREE.Group {
   const group = new THREE.Group();
-  const usable = samples.slice(0, -1);
+  const stations = samples;
   const mat = new THREE.MeshStandardMaterial({
     color: MARK,
     roughness: 0.72,
@@ -70,9 +64,13 @@ function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean
     opacity: dashed ? 0.85 : 0.72,
   });
   const stride = dashed ? 5 : 3;
-  for (let i = 0; i < usable.length; i += stride) {
-    if (dashed && Math.floor(i / stride) % 2 === 1) continue;
-    const sample = usable[i];
+  const marks: number[] = [];
+  for (let i = 0; i < stations.length - 1; i += stride) {
+    if (!(dashed && Math.floor(i / stride) % 2 === 1)) marks.push(i);
+  }
+  if (!marks.includes(stations.length - 2)) marks.push(stations.length - 2);
+  for (const i of marks) {
+    const sample = stations[i];
     if (!sample) continue;
     const sides = dashed ? [0] : [-1, 1];
     for (const side of sides) {
@@ -93,9 +91,7 @@ function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean
 
 function curbStrips(samples: readonly RoadSample[], inner: number, outer: number, height: number): THREE.BufferGeometry {
   const positions: number[] = [];
-  const indices: number[] = [];
-  const usable = samples.slice(0, -1);
-  usable.forEach((sample, index) => {
+  samples.forEach((sample) => {
     for (const side of [-1, 1] as const) {
       positions.push(
         sample.x + sample.nx * inner * side,
@@ -106,14 +102,10 @@ function curbStrips(samples: readonly RoadSample[], inner: number, outer: number
         sample.z + sample.nz * outer * side,
       );
     }
-    if (index === usable.length - 1) return;
-    const base = index * 4;
-    indices.push(base, base + 4, base + 1, base + 1, base + 4, base + 5);
-    indices.push(base + 2, base + 3, base + 6, base + 3, base + 7, base + 6);
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
+  geometry.setIndex(closedCurbIndices(samples.length));
   geometry.computeVertexNormals();
   return geometry;
 }

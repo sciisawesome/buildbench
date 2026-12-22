@@ -4,7 +4,16 @@ import { car01 } from '../../registry/builds/car-01/build';
 import { solveAssembly } from './assembly';
 import { chassisDeckTop, defaultBuildParams } from './layout';
 import { bicycleYawRate } from './bicycle';
-import { roadShapeReport, roadSpawn, stepRoadPose, TREAD_LIFT } from './road';
+import {
+  closedCurbIndices,
+  closedRibbonIndices,
+  roadLoopSeam,
+  roadSamples,
+  roadShapeReport,
+  roadSpawn,
+  stepRoadPose,
+  TREAD_LIFT,
+} from './road';
 
 describe('grounded road', () => {
   it('is a closed loop with a straight, a wide curve, and an S', () => {
@@ -28,6 +37,24 @@ describe('grounded road', () => {
     assert.ok(moved.speed > 5);
     assert.equal(moved.pitch, 0);
     assert.ok(Math.abs(moved.y - TREAD_LIFT) < 12);
+  });
+
+  it('closes the asphalt and curbs back onto the first sample', () => {
+    const seam = roadLoopSeam();
+    assert.ok(seam.positionGap < 1e-4, `position gap ${seam.positionGap}`);
+    assert.ok(seam.heightGap < 1e-4, `height gap ${seam.heightGap}`);
+    assert.ok(seam.tangentGap < 1e-4, `tangent gap ${seam.tangentGap}`);
+    const ribbon = closedRibbonIndices(seam.stations);
+    const curb = closedCurbIndices(seam.stations);
+    const from = (seam.stations - 2) * 4;
+    const to = (seam.stations - 1) * 4;
+    assert.ok(ribbon.includes(from) && ribbon.includes(to), 'ribbon misses the closing segment');
+    assert.ok(curb.includes(from) && curb.includes(to), 'curb misses the closing segment');
+    const samples = roadSamples();
+    const prev = samples[seam.stations - 2];
+    const end = samples[seam.stations - 1];
+    assert.ok(prev && end);
+    assert.ok(Math.hypot(end.x - prev.x, end.z - prev.z) > 1, 'closing segment has no length');
   });
 
   it('mounts the birch seat flush on the chassis deck', () => {

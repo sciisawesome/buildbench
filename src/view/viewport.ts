@@ -579,8 +579,8 @@ export class Viewport {
       this.targetCam.set(0, 260, 48);
       this.targetLook.set(0, 8, 0);
     } else {
-      this.targetCam.set(168, 92, 188);
-      this.targetLook.set(0, 12, 0);
+      this.targetCam.set(176, 118, 198);
+      this.targetLook.set(0, 26, 0);
     }
     this.beginCameraAnim();
   }
@@ -1103,8 +1103,8 @@ export class Viewport {
       this.targetCam.set(292, 178, 328);
       this.targetLook.set(0, 12, 0);
     } else {
-      this.targetCam.set(168, 92, 188);
-      this.targetLook.set(0, 12, 0);
+      this.targetCam.set(176, 118, 198);
+      this.targetLook.set(0, 26, 0);
     }
     this.applyManualOffset();
     this.defaultCam.copy(this.targetCam);
@@ -1124,10 +1124,10 @@ export class Viewport {
     const portrait = (this.host.clientWidth || 800) < 760;
     const side = world[2] < -4 ? -1 : 1;
     const along = world[0] < -8 ? -1 : 1;
-    const dx = portrait ? 248 : 92;
-    const dy = portrait ? 156 : 72;
-    const dz = portrait ? 276 : 108;
-    this.targetLook.set(world[0], world[1] - (portrait ? 22 : 10), world[2]);
+    const dx = portrait ? 248 : 148;
+    const dy = portrait ? 156 : 124;
+    const dz = portrait ? 276 : 164;
+    this.targetLook.set(world[0], world[1] + (portrait ? -22 : 18), world[2]);
     this.targetCam.set(world[0] + along * dx, world[1] + dy, world[2] + side * dz);
     this.beginCameraAnim(350);
   }

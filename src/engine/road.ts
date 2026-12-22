@@ -164,6 +164,43 @@ export function roadSamples(): readonly RoadSample[] {
   return samples;
 }
 
+/** Quads for every station pair, including the closing station that repeats sample 0. */
+export function closedRibbonIndices(stationCount: number): number[] {
+  const indices: number[] = [];
+  for (let index = 0; index < stationCount - 1; index += 1) {
+    const a = index * 4;
+    const b = (index + 1) * 4;
+    indices.push(a, a + 2, b, a + 2, b + 2, b);
+    indices.push(a + 1, b + 1, a + 3, a + 3, b + 1, b + 3);
+  }
+  return indices;
+}
+
+/** Edge quads for both curbs, including the segment that returns to the spawn sample. */
+export function closedCurbIndices(stationCount: number): number[] {
+  const indices: number[] = [];
+  for (let index = 0; index < stationCount - 1; index += 1) {
+    const base = index * 4;
+    const next = (index + 1) * 4;
+    indices.push(base, next, base + 1, base + 1, next, next + 1);
+    indices.push(base + 2, base + 3, next + 2, base + 3, next + 3, next + 2);
+  }
+  return indices;
+}
+
+export function roadLoopSeam(): { positionGap: number; heightGap: number; tangentGap: number; stations: number } {
+  const samples = roadSamples();
+  const first = samples[0];
+  const end = samples[samples.length - 1];
+  if (!first || !end) return { positionGap: Number.POSITIVE_INFINITY, heightGap: Number.POSITIVE_INFINITY, tangentGap: Number.POSITIVE_INFINITY, stations: 0 };
+  return {
+    positionGap: Math.hypot(end.x - first.x, end.z - first.z),
+    heightGap: Math.abs(end.height - first.height),
+    tangentGap: Math.hypot(end.tx - first.tx, end.tz - first.tz),
+    stations: samples.length,
+  };
+}
+
 export function roadLength(): number {
   const samples = roadSamples();
   return samples[samples.length - 1]?.s ?? 0;

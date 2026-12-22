@@ -844,7 +844,12 @@ a,
   line-height: 1;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #8c8274;
+  color: #111315;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(17, 19, 21, 0.12);
+  border-radius: 4px;
+  padding: 1px 6px;
 }
 
 .drive-pedal[data-pressed="true"] .pedal-svg,
@@ -861,7 +866,8 @@ a,
 
 .drive-pedal[data-pressed="true"] .drive-micro,
 .drive-pedal.is-pressed .drive-micro {
-  color: #9c6234;
+  color: #111315;
+  background: rgba(255, 255, 255, 0.96);
 }
 
 #drive-status {
@@ -869,7 +875,12 @@ a,
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-soft);
+  color: #111315;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(17, 19, 21, 0.14);
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: 0 4px 14px rgba(17, 19, 21, 0.08);
   font-variant-numeric: tabular-nums;
   order: 2;
 }
@@ -1275,6 +1286,10 @@ body[data-mode="drive"] .mount-hint {
 }
 
 @media (min-width: 761px) {
+  .build-whisper {
+    bottom: 36px;
+  }
+
   .steer-wheel {
     width: 124px;
   }

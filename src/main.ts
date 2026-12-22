@@ -11,6 +11,7 @@ import {
   nextInGroup,
   nextOpenPart,
   openLessonStep,
+  placedGroupSummary,
   stepCaption,
   subsystemCompletedBy,
   tryPlace,
@@ -54,6 +55,7 @@ let selected: InstanceId | null = nextOpenPart([]);
 let justPlaced: string | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
+let groupFocus: string | null = null;
 let dragging: InstanceId | null = null;
 let dragPoint: THREE.Vector3 | null = null;
 let hint = '';
@@ -210,6 +212,7 @@ function placeSelected(): void {
   justPlaced = last;
   selected = null;
   inspected = null;
+  groupFocus = null;
   showHint('');
   setInstalled(installed);
   const anim = last ? subsystemCompletedBy(last, installed) : null;
@@ -225,7 +228,19 @@ function placeSelected(): void {
 
 function pickGroup(groupId: string): void {
   const id = groupPickId(groupId, state.a);
-  if (id) pickPart(id);
+  if (id) {
+    groupFocus = null;
+    pickPart(id);
+    return;
+  }
+  const summary = placedGroupSummary(groupId);
+  if (!summary) return;
+  const fitted = TRAY_GROUPS.find((group) => group.id === groupId)?.instances.every((part) => state.a.includes(part));
+  if (!fitted) return;
+  inspected = null;
+  selected = null;
+  groupFocus = groupFocus === groupId ? null : groupId;
+  paint();
 }
 
 function beginDockDrag(groupId: string, event: PointerEvent): void {
@@ -294,6 +309,7 @@ function resetBench(): void {
   selected = nextOpenPart([]);
   justPlaced = null;
   inspected = null;
+  groupFocus = null;
   lastRemoved = null;
   pose = spawnPose();
   steerAngle = 0;
@@ -319,6 +335,7 @@ function enterDrive(): void {
   steerDirect = false;
   selected = null;
   inspected = null;
+  groupFocus = null;
   dragging = null;
   crashed = false;
   completed = false;
@@ -513,6 +530,7 @@ function showHint(text: string): void {
 function inspectPart(id: InstanceId): void {
   const result = clickInstalledPart(state.a, id);
   inspected = result.inspected;
+  groupFocus = null;
   selected = null;
   paint();
 }
@@ -554,15 +572,18 @@ function paint(): void {
   if (mode === 'drive') viewport.setWheelPlants(pose.plants);
   viewport.setCarPose(pose.x, pose.z, pose.yaw, 0, mode === 'drive' ? pose.y : 0);
   viewport.resize();
-  const inspectedCopy = inspected
-    ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
-    : null;
+  const groupCopy = groupFocus ? placedGroupSummary(groupFocus) : null;
+  const inspectedCopy = groupCopy
+    ?? (inspected
+      ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
+      : null);
   const next = selected ?? nextOpenPart(state.a);
   syncChrome(chromeHost, state, mode, inspectedCopy, { steer: steerAngle, speed: pose.speed }, allInstalled(state.a), {
     placeLabel: next ? partLabel(next) : null,
     placeable: next ? canPlace(next, state.a).ok : false,
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
+    inspectActions: Boolean(inspected),
     crashed,
     completed,
     bowled: 0,
