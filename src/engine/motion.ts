@@ -248,6 +248,21 @@ export function solveMotion(
     } else if (inst.id === 'column' || inst.id === 'steer-wheel') {
       const spin = quatFromAxisAngle([0, 1, 0], (steerPinionDeg * Math.PI) / 180);
       rotation = quatMul(rest.rotation, spin);
+    } else if (inst.id === 'driveshaft') {
+      const spin = quatFromAxisAngle([1, 0, 0], wheelSpinRadians(rollDistance, radius));
+      rotation = quatMul(spin, rest.rotation);
+    } else if (inst.id === 'rotor-rl' || inst.id === 'hub-rl') {
+      rotation = quatMul(rollRearL, rest.rotation);
+    } else if (inst.id === 'rotor-rr' || inst.id === 'hub-rr') {
+      rotation = quatMul(rollRearR, rest.rotation);
+    } else if (inst.id === 'rotor-fl' || inst.id === 'hub-fl' || inst.id === 'caliper-fl' || inst.id === 'susp-fl') {
+      const king = kingpinPos(params, 'l');
+      position = rotateAroundY(rest.position, king, leftSteerDeg * DEG);
+      rotation = quatMul(leftSteer, inst.id === 'caliper-fl' || inst.id === 'susp-fl' ? rest.rotation : quatMul(roll, rest.rotation));
+    } else if (inst.id === 'rotor-fr' || inst.id === 'hub-fr' || inst.id === 'caliper-fr' || inst.id === 'susp-fr') {
+      const king = kingpinPos(params, 'r');
+      position = rotateAroundY(rest.position, king, rightSteerDeg * DEG);
+      rotation = quatMul(rightSteer, inst.id === 'caliper-fr' || inst.id === 'susp-fr' ? rest.rotation : quatMul(roll, rest.rotation));
     } else if ((inst.id === 'link-l' || inst.id === 'link-r') && linkageReady) {
       const rackPin = inst.id === 'link-l' ? linkage.leftRackPin : linkage.rightRackPin;
       const armPin = inst.id === 'link-l' ? linkage.leftPin : linkage.rightPin;

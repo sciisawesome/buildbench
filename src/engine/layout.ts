@@ -162,8 +162,9 @@ export function steerShaftTilt(): number {
   return -Math.atan2(STEER_WHEEL_RISE, STEER_WHEEL_BACK);
 }
 
+/** Top face of the chassis floor plate, in the same world Y as a part posed on the chassis origin. */
 export function chassisDeckTop(b: ParamValues): number {
-  return chassisCenterY(b) + 2.6 + 1.2;
+  return chassisCenterY(b) + CHASSIS_THICKNESS / 2;
 }
 
 export function kingpinTrack(b: ParamValues): number {

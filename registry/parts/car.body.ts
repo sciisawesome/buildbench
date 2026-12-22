@@ -17,7 +17,7 @@ export const roadsterBody: PartPrimitive = {
   ],
   mechanical: {
     massHint: 'medium',
-    notes: 'Sculpted birch open-cockpit shell with a tapered nose that leaves the rack exposed.',
+    notes: 'An open-cockpit cutaway shell that leaves the drivetrain, suspension, and steering visible.',
   },
   printSpec: {
     orientation: 'flat',
@@ -32,10 +32,8 @@ export const roadsterBody: PartPrimitive = {
     const tailX = rearX(b) - 10;
     const bay = rackRestX(b) - 2;
     const hoodSink = sink as ThreeSink;
-    const floor = sink.box([bay - tailX - 4, 2.2, width - 10], [(bay + tailX) / 2 - 2, 3.2, 0]);
-    const sideL = sink.box([bay - tailX - 8, 8.4, 4.6], [(bay + tailX) / 2 - 6, 7.4, -hz + 2.2]);
-    const sideR = sink.box([bay - tailX - 8, 8.4, 4.6], [(bay + tailX) / 2 - 6, 7.4, hz - 2.2]);
-    const well = sink.box([20, 1.8, 15], [-3, 4.8, 0]);
+    const sideL = sink.box([bay - tailX - 8, 7.2, 3.2], [(bay + tailX) / 2 - 6, 6.6, -hz + 1.8]);
+    const sideR = sink.box([bay - tailX - 8, 7.2, 3.2], [(bay + tailX) / 2 - 6, 6.6, hz - 1.8]);
     const tail = hoodSink.extrudeBeveled(
       [
         [tailX, 3.4],
@@ -97,6 +95,6 @@ export const roadsterBody: PartPrimitive = {
     const archFR = sink.tube(12.2, 8.6, 5.2, 'z', [fx - 1, 3.2, hz - 0.6]);
     const archRL = sink.tube(12.2, 8.6, 5.2, 'z', [rearX(b) + 1, 3.2, -hz + 0.6]);
     const archRR = sink.tube(12.2, 8.6, 5.2, 'z', [rearX(b) + 1, 3.2, hz - 0.6]);
-    return { root: sink.union([floor, sideL, sideR, well, tail, hood, railL, railR, cowl, archFL, archFR, archRL, archRR]) };
+    return { root: sink.union([sideL, sideR, tail, hood, railL, railR, cowl, archFL, archFR, archRL, archRR]) };
   },
 };

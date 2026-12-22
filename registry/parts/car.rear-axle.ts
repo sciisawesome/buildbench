@@ -45,7 +45,7 @@ export const rearAxle: PartPrimitive = {
   mechanical: {
     rotates: false,
     massHint: 'light',
-    notes: 'A fixed shaft in two bearings. Each rear wheel spins on it independently.',
+    notes: 'A rear axle with a differential gear that turns driveshaft spin into wheel rotation.',
   },
   printSpec: {
     orientation: 'flat',
@@ -57,6 +57,8 @@ export const rearAxle: PartPrimitive = {
     const length = axleLength(ctx.build);
     const ht = halfTrack(ctx.build);
     const shaft = sink.cylinder(AXLE_RADIUS, length, 'z');
+    const gear = sink.cylinder(6.4, 2.2, 'y', [0, 0, 0]);
+    (gear as { name: string }).name = 'diff-gear';
     const shoulderL = sink.cylinder(SHOULDER_RADIUS, SHOULDER_THICKNESS, 'z', [
       0,
       0,
@@ -67,6 +69,6 @@ export const rearAxle: PartPrimitive = {
       0,
       ht - WHEEL_WIDTH / 2 - SHOULDER_THICKNESS / 2,
     ]);
-    return { root: sink.union([shaft, shoulderL, shoulderR]) };
+    return { root: sink.union([shaft, gear, shoulderL, shoulderR]) };
   },
 };

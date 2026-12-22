@@ -12,8 +12,10 @@ import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, 
 import { chaseCameraOffset, headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { figureEightPoint } from '../engine/course';
 import { PALETTE } from './palette';
+import { projectRoad, type WheelPlants } from '../engine/road';
 import { CourseScene } from './course-scene';
-import { StuntScene, makePotato } from './stunt-scene';
+import { StuntScene } from './stunt-scene';
+import { RoadScene } from './road-scene';
 import type { StuntPotato } from '../engine/stunt';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
@@ -55,7 +57,13 @@ export class Viewport {
   private readonly windowWash: THREE.Mesh;
   private readonly course: CourseScene;
   private readonly stunt: StuntScene;
+  private readonly road: RoadScene;
   private readonly driver: THREE.Group;
+  private keyLight: THREE.DirectionalLight | null = null;
+  private plants: WheelPlants = { fl: 0, fr: 0, rl: 0, rr: 0 };
+  private brake = 0;
+  private springPulse = 0;
+  private heroOrbit = -1;
   private yardSale = false;
   private yardSlow = false;
   private heroCapture = false;
@@ -127,6 +135,7 @@ export class Viewport {
     const hemi = new THREE.HemisphereLight(PALETTE.skyFill, PALETTE.groundFill, 1.28);
     this.scene.add(hemi);
     const key = new THREE.DirectionalLight(PALETTE.keyLight, 1.18);
+    this.keyLight = key;
     key.position.set(-120, 180, 100);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -139,6 +148,7 @@ export class Viewport {
     key.shadow.radius = 4.5;
     key.shadow.bias = -0.0004;
     this.scene.add(key);
+    this.scene.add(key.target);
 
     this.floor = new THREE.Mesh(
       new THREE.PlaneGeometry(4200, 4200),
@@ -177,8 +187,10 @@ export class Viewport {
     this.course = new CourseScene();
     this.scene.add(this.course.root);
     this.stunt = new StuntScene();
-    this.scene.add(this.stunt.root);
-    this.driver = makePotato(0, 0, 0, true);
+    this.road = new RoadScene();
+    this.scene.add(this.road.root);
+    this.driver = new THREE.Group();
+    this.driver.name = 'empty-cockpit';
     this.driver.visible = false;
     this.carRoot.add(this.driver);
 
@@ -217,10 +229,20 @@ export class Viewport {
     this.controls.enabled = mode !== 'drive';
     this.driveMarks.visible = false;
     this.setCourseVisible(false);
-    this.stunt.setVisible(mode === 'drive');
-    this.driver.visible = mode === 'drive';
-    this.seatDriver();
-    if (mode === 'drive') this.stunt.resetPotatoes();
+    this.stunt.setVisible(false);
+    this.road.setVisible(mode === 'drive');
+    this.floor.visible = mode !== 'drive';
+    this.driver.visible = false;
+    this.heroOrbit = -1;
+    if (mode === 'drive') {
+      this.renderer.setClearColor(PALETTE.tableMid, 1);
+      this.scene.background = new THREE.Color(PALETTE.tableMid);
+      this.scene.fog = new THREE.Fog(PALETTE.tableShade, 520, 1680);
+    } else {
+      this.renderer.setClearColor(PALETTE.tableMid, 1);
+      this.scene.background = new THREE.Color(PALETTE.tableMid);
+      this.scene.fog = new THREE.Fog(PALETTE.tableMid, 2800, 4600);
+    }
     this.applyModeCamera(mode, true);
   }
 
@@ -348,15 +370,8 @@ export class Viewport {
     item.root.userData.wy = (Math.random() - 0.5) * 8;
   }
 
-  private detachDriver(origin: THREE.Vector3, slow: boolean): void {
-    if (this.stunt.leftoverCount() > 0) return;
-    const potato = makePotato(origin.x - 4, origin.y + 22, origin.z, true);
-    potato.userData.vx = 28 + Math.random() * 20;
-    potato.userData.vy = slow ? 22 : 46;
-    potato.userData.vz = (Math.random() - 0.5) * 36;
-    potato.userData.wx = (Math.random() - 0.5) * 6;
-    potato.userData.wy = (Math.random() - 0.5) * 6;
-    this.stunt.addDebris(potato);
+  private detachDriver(_origin: THREE.Vector3, _slow: boolean): void {
+    this.driver.visible = false;
   }
 
   stepYardSale(dt: number): void {
@@ -391,8 +406,7 @@ export class Viewport {
       item.root.userData.wx = 0;
       item.root.userData.wy = 0;
     }
-    this.driver.visible = this.mode === 'drive';
-    this.seatDriver();
+    this.driver.visible = false;
   }
 
   yardSaleActive(): boolean {
@@ -413,8 +427,7 @@ export class Viewport {
     this.follow = false;
     this.controls.enabled = !on;
     this.stunt.setVisible(false);
-    this.driver.visible = on;
-    this.seatDriver();
+    this.driver.visible = false;
     if (on) {
       this.camera.up.set(0, 1, 0);
       this.camera.position.set(132, 70, 148);
@@ -432,13 +445,18 @@ export class Viewport {
     this.camera.up.set(0, 1, 0);
     const aspect = this.camera.aspect || 1;
     const portrait = aspect < 1;
-    const back = portrait ? 455 : 412;
-    const height = portrait ? 228 : 198;
-    const ahead = portrait ? 168 : 168;
+    const back = portrait ? 168 : 198;
+    const height = portrait ? 86 : 74;
+    const ahead = portrait ? 82 : 116;
     const offset = chaseCameraOffset(yaw, back);
     const heading = headingFromYaw(yaw);
     const desiredCam = new THREE.Vector3(x + offset.x, height, z + offset.z);
-    const desiredLook = new THREE.Vector3(x + heading.x * ahead, 18, z + heading.z * ahead);
+    const desiredLook = new THREE.Vector3(x + heading.x * ahead, 12, z + heading.z * ahead);
+    if (this.keyLight) {
+      this.keyLight.position.set(x - 90, 150, z + 70);
+      this.keyLight.target.position.set(x, 8, z);
+      this.keyLight.target.updateMatrixWorld();
+    }
     const now = performance.now();
     const dt = this.lastChaseTick ? Math.min(0.05, (now - this.lastChaseTick) / 1000) : 0.016;
     this.lastChaseTick = now;
@@ -626,7 +644,7 @@ export class Viewport {
         const hover = view.hovered === inst.id || view.inspected === inst.id ? this.hoverAmount(inst.id, now) : 0;
         item.root.position.set(
           pose.position[0] * (1 + explode * 0.55) + slide[0] * (1 - t),
-          pose.position[1] + slide[1] * (1 - t) + explode * (inst.id === 'chassis' ? -8 : 10) + hover,
+          pose.position[1] + slide[1] * (1 - t) + explode * (inst.id === 'chassis' ? -8 : 10) + hover + this.plantFor(inst.id) - this.pulseDrop(inst.id),
           pose.position[2] * (1 + explode * 0.7) + slide[2] * (1 - t),
         );
         item.root.quaternion.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]);
@@ -667,17 +685,8 @@ export class Viewport {
     if (view.mode === 'build') {
       this.controls.target.y = Math.max(10, chassisCenterY(params) + 2);
     }
-    this.driver.visible = (view.mode === 'drive' && !this.yardSale) || this.heroCapture;
-    this.seatDriver(params);
+    this.driver.visible = false;
     this.syncContactShadows(params, view.installed);
-    this.driver.rotation.z = view.mode === 'drive' ? THREE.MathUtils.clamp((view as { lean?: number }).lean ?? 0, -0.25, 0.25) : 0;
-  }
-
-  private seatDriver(params?: ParamValues): void {
-    const y = (params?.wheelRadius ?? 18) - 6 + 2 + 14.5;
-    this.driver.position.set(-4.5, y, 0);
-    this.driver.rotation.y = 0;
-    this.driver.scale.setScalar(0.92);
   }
 
   private syncContactShadows(params: ParamValues, installed: readonly string[]): void {
@@ -716,14 +725,28 @@ export class Viewport {
     }
   }
 
-  setCarPose(x: number, z: number, yaw: number, lean = 0): void {
+  setCarPose(x: number, z: number, yaw: number, lean = 0, rideY = 0): void {
     const rotationY = threeRotationYFromYaw(yaw);
-    this.carRoot.position.set(x, this.mode === 'drive' ? (this.carRoot.userData.lift ?? 0) : 0, z);
-    this.carRoot.rotation.set(lean, rotationY, this.carRoot.userData.roll ?? 0);
+    const y = this.mode === 'drive' ? rideY : 0;
+    this.carRoot.position.set(x, y, z);
+    this.carRoot.rotation.set(0, rotationY, lean);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
+    if (this.mode === 'drive') this.snapWheelsToRoad();
     if (this.crashCam) this.alignCrashCamera(x, z);
     else if (this.follow) this.alignChaseCamera(x, z, yaw);
+  }
+
+  private snapWheelsToRoad(): void {
+    for (const id of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']) {
+      const root = this.instances.get(id)?.root;
+      if (!root?.visible) continue;
+      root.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(root);
+      const pos = root.getWorldPosition(new THREE.Vector3());
+      const road = projectRoad(pos.x, pos.z).height;
+      root.position.y += road - box.min.y;
+    }
   }
 
   carScreenPoint(): { x: number; y: number } {
@@ -1167,14 +1190,134 @@ export class Viewport {
     this.animatingCam = true;
   }
 
+  setWheelPlants(plants: WheelPlants): void {
+    this.plants = plants;
+  }
+
+  setBrake(amount: number): void {
+    this.brake = Math.max(0, Math.min(1, amount));
+  }
+
+  setSpringPulse(amount: number): void {
+    this.springPulse = amount;
+  }
+
+  orbitHero(t: number): void {
+    this.heroOrbit = t;
+    this.animatingCam = false;
+    this.follow = false;
+    this.controls.enabled = false;
+    const ang = 0.55 + t * Math.PI * 0.85;
+    const radius = 210;
+    this.camera.position.set(Math.cos(ang) * radius, 78, Math.sin(ang) * radius);
+    this.controls.target.set(0, 14, 0);
+    this.camera.lookAt(0, 14, 0);
+  }
+
+  clearHeroOrbit(): void {
+    this.heroOrbit = -1;
+  }
+
+  fitAudit(): { seatBaseMinY: number; chassisDeckTopY: number; potato: boolean } | null {
+    const seat = this.instances.get('seat')?.root.getObjectByName('seat-base');
+    const deck = this.instances.get('chassis')?.root.getObjectByName('chassis-deck');
+    if (!seat || !deck) return null;
+    const seatBox = new THREE.Box3().setFromObject(seat);
+    const deckBox = new THREE.Box3().setFromObject(deck);
+    let potato = false;
+    this.carRoot.traverse((node) => {
+      if (/potato|helmet/i.test(node.name)) potato = true;
+    });
+    return { seatBaseMinY: seatBox.min.y, chassisDeckTopY: deckBox.max.y, potato: potato || this.driver.children.length > 0 };
+  }
+
+  roadSummary(): { visible: boolean; trees: number; curb: boolean; asphalt: boolean } {
+    return {
+      visible: this.road.visible,
+      trees: this.road.root.getObjectByName('model-trees')?.children.length ?? 0,
+      curb: Boolean(this.road.root.getObjectByName('stone-curb')),
+      asphalt: Boolean(this.road.root.getObjectByName('asphalt')),
+    };
+  }
+
+  roadContact(): Array<{ id: string; wheelBottomY: number; roadTopY: number }> {
+    const ids = ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'];
+    const rows = [];
+    for (const id of ids) {
+      const root = this.instances.get(id)?.root;
+      if (!root) continue;
+      const box = new THREE.Box3().setFromObject(root);
+      const pos = root.getWorldPosition(new THREE.Vector3());
+      rows.push({ id, wheelBottomY: box.min.y, roadTopY: projectRoad(pos.x, pos.z).height });
+    }
+    return rows;
+  }
+
+  mechanismSample(): {
+    coil: number;
+    motor: number;
+    rackZ: number;
+    knuckle: number;
+    caliper: number;
+    shaft: number;
+    pulse: number;
+    chassisY: number;
+  } {
+    const coil = this.instances.get('susp-fl')?.root.getObjectByName('coil');
+    const motor = this.instances.get('motor')?.root.getObjectByName('motor-shaft');
+    const rack = this.instances.get('rack')?.root;
+    const knuckle = this.instances.get('knuckle-l')?.root;
+    const pad = this.instances.get('caliper-fl')?.root.getObjectByName('caliper-pad');
+    const shaft = this.instances.get('driveshaft')?.root;
+    return {
+      coil: coil?.scale.y ?? 0,
+      motor: motor?.rotation.x ?? 0,
+      rackZ: rack?.position.z ?? 0,
+      knuckle: knuckle?.rotation.y ?? 0,
+      caliper: pad?.position.x ?? 0,
+      shaft: shaft?.quaternion.x ?? 0,
+      pulse: this.springPulse,
+      chassisY: this.instances.get('chassis')?.root.position.y ?? 0,
+    };
+  }
+
+  private plantFor(id: string): number {
+    if (id === 'wheel-fl' || id === 'rotor-fl' || id === 'hub-fl' || id === 'caliper-fl' || id === 'susp-fl' || id === 'knuckle-l' || id === 'kingpin-l') return this.plants.fl;
+    if (id === 'wheel-fr' || id === 'rotor-fr' || id === 'hub-fr' || id === 'caliper-fr' || id === 'susp-fr' || id === 'knuckle-r' || id === 'kingpin-r') return this.plants.fr;
+    if (id === 'wheel-rl' || id === 'rotor-rl' || id === 'hub-rl' || id === 'caliper-rl' || id === 'susp-rl') return this.plants.rl;
+    if (id === 'wheel-rr' || id === 'rotor-rr' || id === 'hub-rr' || id === 'caliper-rr' || id === 'susp-rr') return this.plants.rr;
+    return 0;
+  }
+
+  private pulseDrop(id: string): number {
+    if (this.springPulse === 0) return 0;
+    if (id === 'chassis' || id === 'cradle' || id === 'seat' || id === 'body' || id === 'battery' || id === 'motor' || id === 'column' || id === 'steer-wheel' || id === 'rack' || id === 'caps') {
+      return this.springPulse * 2.6;
+    }
+    return 0;
+  }
+
   private spinMechanisms(root: THREE.Object3D, id: string, state: MotionState): void {
     const deg = Math.PI / 180;
+    const spin = (state.readouts.wheelRotationDeg ?? 0) * deg;
     if (id === 'steer-pinion') {
       const rad = (state.readouts.steerPinionDeg ?? 0) * deg;
       root.traverse((child) => {
         if (child !== root && child.name === 'steer-pinion') child.rotation.y = rad;
       });
     }
+    const plant = this.plantFor(id);
+    root.traverse((child) => {
+      if (child.name === 'motor-shaft') child.rotation.x = spin;
+      if (child.name === 'diff-gear') child.rotation.y = spin * 0.55;
+      if (child.name === 'coil') child.scale.y = Math.max(0.55, 1 + plant / 12 - this.springPulse * 0.4);
+      if (child.name === 'caliper-pad') {
+        if (child.userData.baseX === undefined) child.userData.baseX = child.position.x;
+        const base = Number(child.userData.baseX);
+        const sign = Math.sign(base || 1);
+        child.position.x = base - sign * this.brake * 1.2;
+      }
+    });
   }
 
   private syncSeats(
@@ -1273,7 +1416,8 @@ export class Viewport {
         this.onCameraIdle?.();
       }
     }
-    if (!this.follow) this.controls.update();
+    if (this.heroOrbit >= 0) this.orbitHero(this.heroOrbit);
+    else if (!this.follow) this.controls.update();
     for (const cue of this.seats.children) {
       const ring = cue.getObjectByName('seat-ring');
       if (ring) ring.quaternion.copy(this.camera.quaternion);

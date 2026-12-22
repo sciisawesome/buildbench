@@ -15,23 +15,23 @@ import {
 } from './build-flow';
 
 describe('interactive build flow', () => {
-  it('starts empty and advances the 20-step inside-out lesson', () => {
-    assert.equal(ALL_INSTANCE_IDS.length, 20);
+  it('starts empty and advances the 22-step inside-out lesson', () => {
+    assert.equal(ALL_INSTANCE_IDS.length, 41);
+    assert.equal(CAR_LESSON.length, 22);
     assert.equal(stepFromInstalled([]), 1);
     assert.equal(stepFromInstalled(['chassis']), 2);
     assert.deepEqual(installedFromStep(1), ['chassis']);
-    assert.equal(installedFromStep(20).length, ALL_INSTANCE_IDS.length);
+    assert.equal(installedFromStep(22).length, ALL_INSTANCE_IDS.length);
     assert.equal(nextOpenPart([]), 'chassis');
-    assert.equal(ALL_INSTANCE_IDS.at(-4), 'wheel-fl');
-    assert.equal(ALL_INSTANCE_IDS.at(-1), 'wheel-rr');
+    assert.equal(ALL_INSTANCE_IDS.at(-1), 'hub-rr');
   });
 
-  it('seats inner rack hardware before the body and wheels', () => {
+  it('seats mechanisms before the body and wheels', () => {
     const order = [...ALL_INSTANCE_IDS];
     assert.ok(order.indexOf('rack') < order.indexOf('body'));
     assert.ok(order.indexOf('caps') < order.indexOf('body'));
-    assert.ok(order.indexOf('pins') < order.indexOf('body'));
     assert.ok(order.indexOf('link-l') < order.indexOf('body'));
+    assert.ok(order.indexOf('seat') < order.indexOf('body'));
     assert.ok(order.indexOf('body') < order.indexOf('wheel-fl'));
     assert.ok(order.indexOf('steer-wheel') < order.indexOf('wheel-rl'));
   });
@@ -42,21 +42,22 @@ describe('interactive build flow', () => {
   });
 
   it('rejects a drop onto the wrong port and keeps the tray unchanged', () => {
-    const installed = ['chassis'];
+    const installed = installedFromStep(10);
     const result = tryPlace('rack', 'chassis.kingpin-l', installed);
     assert.equal(result.ok, false);
     assert.match(result.hint ?? '', /different part/);
-    assert.deepEqual(result.installed, ['chassis']);
+    assert.deepEqual(result.installed, installed);
   });
 
   it('snaps the rack onto the open guide', () => {
-    const result = tryPlace('rack', 'chassis.rack-guide', ['chassis']);
+    const installed = installedFromStep(10);
+    const result = tryPlace('rack', 'chassis.rack-guide', installed);
     assert.equal(result.ok, true);
     assert.ok(result.installed.includes('rack'));
   });
 
-  it('marks the kit complete only after all 20 parts', () => {
-    assert.equal(allInstalled(ALL_INSTANCE_IDS.slice(0, 19)), false);
+  it('marks the kit complete only after every instance', () => {
+    assert.equal(allInstalled(ALL_INSTANCE_IDS.slice(0, 40)), false);
     assert.equal(allInstalled([...ALL_INSTANCE_IDS]), true);
   });
 
@@ -68,8 +69,8 @@ describe('interactive build flow', () => {
     }
   });
 
-  it('gives every one of the 20 steps a non-empty one-sentence caption', () => {
-    assert.equal(CAR_LESSON.length, 20);
+  it('gives every one of the 22 steps a non-empty one-sentence caption', () => {
+    assert.equal(CAR_LESSON.length, 22);
     for (const step of CAR_LESSON) {
       assert.ok(step.caption.trim().length > 12, `step ${step.n} caption`);
       assert.equal((step.caption.match(/[.!?]/g) ?? []).length, 1, `step ${step.n} sentence count`);
@@ -79,16 +80,12 @@ describe('interactive build flow', () => {
     assert.equal(stepCaption(['chassis']), CAR_LESSON[1]?.caption);
   });
 
-  it('names the subsystem animation when rack, linkage, column, or wheels finish', () => {
-    assert.equal(subsystemCompletedBy('steer-pinion', ['chassis', 'rack', 'steer-pinion']), 'rack-pinion');
-    assert.equal(
-      subsystemCompletedBy('knuckle-r', ['link-l', 'link-r', 'knuckle-l', 'knuckle-r']),
-      'steering-linkage',
-    );
-    assert.equal(subsystemCompletedBy('steer-wheel', ['column', 'steer-wheel']), 'steering-column');
-    assert.equal(
-      subsystemCompletedBy('wheel-rr', ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']),
-      'wheels',
-    );
+  it('names the subsystem animation when a subsystem step is complete', () => {
+    assert.equal(subsystemCompletedBy('susp-pins', ['susp-pins']), 'suspension');
+    assert.equal(subsystemCompletedBy('bearings', ['bearings']), 'drivetrain');
+    assert.equal(subsystemCompletedBy('steer-wheel', ['steer-wheel']), 'steering');
+    assert.equal(subsystemCompletedBy('caliper-rr', ['caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr']), 'brakes');
+    assert.equal(subsystemCompletedBy('hub-rr', ['hub-fl', 'hub-fr', 'hub-rl']), null);
+    assert.equal(subsystemCompletedBy('hub-rr', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr']), 'hero');
   });
 });
