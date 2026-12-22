@@ -16,6 +16,7 @@ import { projectRoad, type WheelPlants } from '../engine/road';
 import { CourseScene } from './course-scene';
 import { StuntScene } from './stunt-scene';
 import { RoadScene } from './road-scene';
+import { DriveFx } from './drive-fx';
 import type { StuntPotato } from '../engine/stunt';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
@@ -58,6 +59,7 @@ export class Viewport {
   private readonly course: CourseScene;
   private readonly stunt: StuntScene;
   private readonly road: RoadScene;
+  private readonly fx = new DriveFx();
   private readonly driver: THREE.Group;
   private keyLight: THREE.DirectionalLight | null = null;
   private ambientLight: THREE.AmbientLight | null = null;
@@ -65,6 +67,13 @@ export class Viewport {
   private plants: WheelPlants = { fl: 0, fr: 0, rl: 0, rr: 0 };
   private brake = 0;
   private springPulse = 0;
+  private lookAhead = 0;
+  private fovKick = 0;
+  private rollLean = 0;
+  private hopMm = 0;
+  private hopExtend = 0;
+  private landCompress = 0;
+  private lastFxTick = 0;
   private heroOrbit = -1;
   private yardSale = false;
   private yardSlow = false;
@@ -193,6 +202,7 @@ export class Viewport {
     this.stunt = new StuntScene();
     this.road = new RoadScene();
     this.scene.add(this.road.root);
+    this.scene.add(this.fx.root);
     this.driver = new THREE.Group();
     this.driver.name = 'empty-cockpit';
     this.driver.visible = false;
@@ -459,10 +469,12 @@ export class Viewport {
     const height = portrait ? 168 : 132;
     const ahead = portrait ? 96 : 168;
     const lookY = portrait ? 20 : 18;
-    this.camera.fov = portrait ? 58 : 42;
+    const pull = 1 + Math.min(0.12, Math.max(0, this.fovKick) / 55);
+    this.camera.fov = (portrait ? 58 : 42) + this.fovKick;
     this.camera.updateProjectionMatrix();
-    const offset = chaseCameraOffset(yaw, back);
-    const heading = headingFromYaw(yaw);
+    const lookYaw = yaw + this.lookAhead;
+    const offset = chaseCameraOffset(yaw, back * pull);
+    const heading = headingFromYaw(lookYaw);
     const desiredCam = new THREE.Vector3(x + offset.x, height, z + offset.z);
     const desiredLook = new THREE.Vector3(x + heading.x * ahead, lookY, z + heading.z * ahead);
     if (this.keyLight) {
@@ -579,8 +591,8 @@ export class Viewport {
       this.targetCam.set(0, 260, 48);
       this.targetLook.set(0, 8, 0);
     } else {
-      this.targetCam.set(176, 118, 198);
-      this.targetLook.set(0, 26, 0);
+      this.targetCam.set(198, 148, 220);
+      this.targetLook.set(0, -6, 0);
     }
     this.beginCameraAnim();
   }
@@ -696,7 +708,9 @@ export class Viewport {
 
     this.syncSeats(build, params, state, view);
     if (view.mode === 'build') {
-      this.controls.target.y = Math.max(10, chassisCenterY(params) + 2);
+      const portrait = (this.host.clientWidth || 800) < 760;
+      const deck = Math.max(10, chassisCenterY(params) + 2);
+      this.controls.target.y = portrait ? deck : -6;
     }
     this.driver.visible = false;
     this.syncContactShadows(params, view.installed);
@@ -742,12 +756,30 @@ export class Viewport {
     const rotationY = threeRotationYFromYaw(yaw);
     const y = this.mode === 'drive' ? rideY : 0;
     this.carRoot.position.set(x, y, z);
-    this.carRoot.rotation.set(0, rotationY, lean);
+    this.carRoot.rotation.order = 'YXZ';
+    this.carRoot.rotation.set(lean, rotationY, 0);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
-    if (this.mode === 'drive') this.snapWheelsToRoad();
+    if (this.mode === 'drive' && this.hopMm < 1) this.snapWheelsToRoad();
+    if (this.mode === 'drive') this.syncDriveFx();
     if (this.crashCam) this.alignCrashCamera(x, z);
     else if (this.follow) this.alignChaseCamera(x, z, yaw);
+  }
+
+  private syncDriveFx(): void {
+    const now = performance.now();
+    const dt = this.lastFxTick ? Math.min(0.05, (now - this.lastFxTick) / 1000) : 0.016;
+    this.lastFxTick = now;
+    const points = ['wheel-rl', 'wheel-rr'].flatMap((id) => {
+      const root = this.instances.get(id)?.root;
+      if (!root?.visible) return [];
+      const pos = root.getWorldPosition(new THREE.Vector3());
+      const y = this.hopMm > 1 ? pos.y - 16 : projectRoad(pos.x, pos.z).height + 0.8;
+      return [{ x: pos.x, y, z: pos.z }];
+    });
+    const heading = headingFromYaw(-this.carRoot.rotation.y);
+    this.fx.step(dt, points, heading);
+    this.road.step(now);
   }
 
   private snapWheelsToRoad(): void {
@@ -1103,8 +1135,8 @@ export class Viewport {
       this.targetCam.set(292, 178, 328);
       this.targetLook.set(0, 12, 0);
     } else {
-      this.targetCam.set(176, 118, 198);
-      this.targetLook.set(0, 26, 0);
+      this.targetCam.set(198, 148, 220);
+      this.targetLook.set(0, -6, 0);
     }
     this.applyManualOffset();
     this.defaultCam.copy(this.targetCam);
@@ -1124,10 +1156,10 @@ export class Viewport {
     const portrait = (this.host.clientWidth || 800) < 760;
     const side = world[2] < -4 ? -1 : 1;
     const along = world[0] < -8 ? -1 : 1;
-    const dx = portrait ? 248 : 148;
-    const dy = portrait ? 156 : 124;
-    const dz = portrait ? 276 : 164;
-    this.targetLook.set(world[0], world[1] + (portrait ? -22 : 18), world[2]);
+    const dx = portrait ? 248 : 196;
+    const dy = portrait ? 156 : 176;
+    const dz = portrait ? 276 : 214;
+    this.targetLook.set(world[0], portrait ? world[1] - 22 : -6, world[2]);
     this.targetCam.set(world[0] + along * dx, world[1] + dy, world[2] + side * dz);
     this.beginCameraAnim(350);
   }
@@ -1215,6 +1247,25 @@ export class Viewport {
     this.springPulse = amount;
   }
 
+  setKartFeel(feel: {
+    lookAhead: number;
+    fovKick: number;
+    roll: number;
+    hopMm: number;
+    extend: number;
+    compress: number;
+    spark: 0 | 1 | 2;
+    dust: boolean;
+  }): void {
+    this.lookAhead = feel.lookAhead;
+    this.fovKick = feel.fovKick;
+    this.rollLean = feel.roll;
+    this.hopMm = feel.hopMm;
+    this.hopExtend = feel.extend;
+    this.landCompress = feel.compress;
+    this.fx.setLive(feel.spark, feel.dust);
+  }
+
   orbitHero(t: number): void {
     this.heroOrbit = t;
     this.animatingCam = false;
@@ -1244,12 +1295,14 @@ export class Viewport {
     return { seatBaseMinY: seatBox.min.y, chassisDeckTopY: deckBox.max.y, potato: potato || this.driver.children.length > 0 };
   }
 
-  roadSummary(): { visible: boolean; trees: number; curb: boolean; asphalt: boolean } {
+  roadSummary(): { visible: boolean; trees: number; curb: boolean; asphalt: boolean; boosts: number; finish: boolean } {
     return {
       visible: this.road.visible,
       trees: this.road.root.getObjectByName('model-trees')?.children.length ?? 0,
       curb: Boolean(this.road.root.getObjectByName('stone-curb')),
       asphalt: Boolean(this.road.root.getObjectByName('asphalt')),
+      boosts: this.road.root.getObjectByName('boost-strips')?.children.length ?? 0,
+      finish: Boolean(this.road.root.getObjectByName('start-finish')),
     };
   }
 
@@ -1323,7 +1376,11 @@ export class Viewport {
     root.traverse((child) => {
       if (child.name === 'motor-shaft') child.rotation.x = spin;
       if (child.name === 'diff-gear') child.rotation.y = spin * 0.55;
-      if (child.name === 'coil') child.scale.y = Math.max(0.55, 1 + plant / 12 - this.springPulse * 0.4);
+      if (child.name === 'coil') {
+        const side = id.endsWith('l') ? -1 : id.endsWith('r') ? 1 : 0;
+        const squash = side * this.rollLean * 2.6;
+        child.scale.y = Math.max(0.48, 1 + plant / 12 + this.hopExtend * 0.55 - (this.landCompress + this.springPulse) * 0.38 - squash);
+      }
       if (child.name === 'caliper-pad') {
         if (child.userData.baseX === undefined) child.userData.baseX = child.position.x;
         const base = Number(child.userData.baseX);
@@ -1435,6 +1492,7 @@ export class Viewport {
       const ring = cue.getObjectByName('seat-ring');
       if (ring) ring.quaternion.copy(this.camera.quaternion);
     }
+    if (this.road.visible) this.road.step(now);
     if (this.yardSale) this.stepYardSale(this.yardSlow ? 0.2 / 60 : 1 / 60);
     if (!this.heroCapture) this.renderer.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);

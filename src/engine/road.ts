@@ -312,31 +312,42 @@ export function roadSpawn(tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxS
   };
 }
 
+export interface RoadHandling {
+  yawScale?: number;
+  speedScale?: number;
+  curbBlend?: number;
+}
+
 export function stepRoadPose(
   pose: RoadPose,
   dt: number,
   throttle: number,
   steerDeg: number,
   tune: TuneGeom,
+  handling: RoadHandling = {},
 ): RoadPose {
   const safeDt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0;
+  const yawScale = Number.isFinite(handling.yawScale) ? handling.yawScale ?? 1 : 1;
+  const speedScale = Number.isFinite(handling.speedScale) ? handling.speedScale ?? 1 : 1;
+  const curbBlend = Number.isFinite(handling.curbBlend) ? handling.curbBlend ?? 0.22 : 0.22;
   let speed = Number.isFinite(pose.speed) ? pose.speed : 0;
   if (throttle > 0) speed += throttle * 96 * safeDt;
   else if (throttle < 0) speed += throttle * 170 * safeDt;
   else speed *= Math.exp(-0.55 * safeDt);
   speed = clamp(speed, -14, 86);
-  const yawRate = bicycleYawRate(speed, steerDeg, tune.wheelbase);
+  const driveSpeed = speed * speedScale;
+  const yawRate = bicycleYawRate(driveSpeed, steerDeg, tune.wheelbase) * yawScale;
   let yaw = pose.yaw + yawRate * safeDt;
   const heading = headingFromYaw(yaw);
-  let x = pose.x + heading.x * speed * safeDt;
-  let z = pose.z + heading.z * speed * safeDt;
+  let x = pose.x + heading.x * driveSpeed * safeDt;
+  let z = pose.z + heading.z * driveSpeed * safeDt;
   let near = projectRoad(x, z);
   const limit = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 10;
   if (Math.abs(near.lateral) > limit) {
     const clamped = Math.sign(near.lateral || 1) * limit;
     x = near.x + near.nx * clamped;
     z = near.z + near.nz * clamped;
-    yaw = lerpAngle(yaw, near.tangent, 0.22);
+    yaw = lerpAngle(yaw, near.tangent, curbBlend);
     near = projectRoad(x, z);
   }
   const plants = wheelPlants(x, z, yaw, tune, near.height);
@@ -347,13 +358,89 @@ export function stepRoadPose(
     yaw,
     pitch: 0,
     roll: 0,
-    travel: pose.travel + speed * safeDt,
-    speed,
+    travel: pose.travel + driveSpeed * safeDt,
+    speed: driveSpeed,
     vy: 0,
-    vx: heading.x * speed,
-    vz: heading.z * speed,
+    vx: heading.x * driveSpeed,
+    vz: heading.z * driveSpeed,
     plants,
   };
+}
+
+/** Mid-straight, wide-sweeper entry, and the exit of the S-bend. */
+export function boostStripSamples(): readonly RoadSample[] {
+  const samples = roadSamples();
+  const meta: Array<{ radius: number; sign: number }> = [];
+  for (let i = 0; i < samples.length; i += 1) {
+    if (i === 0 || i >= samples.length - 1) {
+      meta.push({ radius: 1e9, sign: 0 });
+      continue;
+    }
+    const prev = samples[i - 1]!;
+    const curr = samples[i]!;
+    const ds = Math.max(0.001, curr.s - prev.s);
+    let dHeading = Math.atan2(curr.tz, curr.tx) - Math.atan2(prev.tz, prev.tx);
+    while (dHeading > Math.PI) dHeading -= Math.PI * 2;
+    while (dHeading < -Math.PI) dHeading += Math.PI * 2;
+    meta.push({ radius: ds / Math.max(1e-5, Math.abs(dHeading)), sign: Math.sign(dHeading) });
+  }
+
+  let runStart = 1;
+  let runLen = 0;
+  let foundStraight = false;
+  let straight = { start: 1, end: Math.min(12, samples.length - 2) };
+  for (let i = 1; i < samples.length - 1; i += 1) {
+    const ds = Math.max(0, samples[i]!.s - samples[i - 1]!.s);
+    if ((meta[i]?.radius ?? 0) > 900) {
+      if (runLen <= 0) runStart = i;
+      runLen += ds;
+    } else if (runLen > 500) {
+      straight = { start: runStart, end: i - 1 };
+      foundStraight = true;
+      break;
+    } else {
+      runLen = 0;
+    }
+  }
+  if (!foundStraight && runLen > 500) straight = { start: runStart, end: samples.length - 2 };
+
+  const midS = (samples[straight.start]!.s + samples[straight.end]!.s) / 2;
+  let mid = samples[straight.start]!;
+  for (let i = straight.start; i <= straight.end; i += 1) {
+    const sample = samples[i];
+    if (sample && Math.abs(sample.s - midS) < Math.abs(mid.s - midS)) mid = sample;
+  }
+
+  let sweeper = samples[Math.min(straight.end + 1, samples.length - 2)]!;
+  for (let i = straight.end; i < samples.length - 1; i += 1) {
+    if ((meta[i]?.radius ?? 1e9) < 650) {
+      sweeper = samples[i]!;
+      break;
+    }
+  }
+
+  const changes: number[] = [];
+  let last = 0;
+  for (let i = straight.end; i < samples.length - 1; i += 1) {
+    const sign = meta[i]?.sign ?? 0;
+    if (sign !== 0 && last !== 0 && sign !== last) changes.push(i);
+    if (sign !== 0) last = sign;
+  }
+  let clusterEnd = changes[0] ?? straight.end;
+  for (let n = 1; n < changes.length; n += 1) {
+    const prev = samples[changes[n - 1]!]!;
+    const curr = samples[changes[n]!]!;
+    if (curr.s - prev.s < 900) clusterEnd = changes[n]!;
+    else break;
+  }
+  let exitIndex = Math.min(clusterEnd + 1, samples.length - 2);
+  for (let k = clusterEnd; k < samples.length - 1; k += 1) {
+    if ((meta[k]?.radius ?? 1e9) < 650) {
+      exitIndex = k;
+      break;
+    }
+  }
+  return [mid, sweeper, samples[exitIndex]!];
 }
 
 export function roadShapeReport(): { length: number; straight: number; minRadius: number; signChanges: number } {

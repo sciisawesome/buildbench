@@ -40,6 +40,8 @@ const ALLOWED = new Set([
   'DFC8A6',
   '3B424A',
   'B8BEC6',
+  '7BB3D9',
+  'F3D37A',
 ]);
 
 function walk(dir, acc = []) {

@@ -85,6 +85,51 @@ async function assertStepClear(page, label) {
   return report;
 }
 
+function boxesOverlap(a, b) {
+  if (!a || !b || a.width < 1 || b.width < 1) return false;
+  return !(a.right < b.left + 1 || a.left > b.right - 1 || a.bottom < b.top + 1 || a.top > b.bottom - 1);
+}
+
+async function assertDriveHud(page, label) {
+  const hud = await page.evaluate(() => {
+    const box = (sel) => {
+      const el = document.querySelector(sel);
+      if (!(el instanceof HTMLElement) || el.hidden || el.closest('[hidden]')) return null;
+      const rect = el.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+    };
+    const drift = document.querySelector('#drive-drift');
+    const lap = document.querySelector('#lap-chip');
+    return {
+      wheel: box('#steer-wheel'),
+      gas: box('#drive-gas'),
+      brake: box('#drive-brake'),
+      drift: box('#drive-drift'),
+      status: box('#drive-status'),
+      lap: box('#lap-chip'),
+      header: box('.top-bar'),
+      lapText: document.querySelector('#lap-readout')?.textContent ?? '',
+      driftBg: drift ? getComputedStyle(drift).backgroundColor : '',
+      lapBg: lap ? getComputedStyle(lap).backgroundColor : '',
+      world: window.__KIT__.roadSummary(),
+    };
+  });
+  if (!/LAP \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
+  if (hud.driftBg !== 'rgb(255, 255, 255)') fail(`${label} drift bg ${hud.driftBg}`);
+  if (hud.lapBg !== 'rgb(255, 255, 255)') fail(`${label} lap bg ${hud.lapBg}`);
+  if (!hud.world.finish || hud.world.boosts !== 3) fail(`${label} markers ${JSON.stringify(hud.world)}`);
+  if (!hud.drift || !hud.brake || hud.drift.bottom > hud.brake.top + 1) fail(`${label} drift not above brake ${JSON.stringify(hud)}`);
+  const names = ['wheel', 'gas', 'brake', 'drift', 'status', 'lap'];
+  for (let i = 0; i < names.length; i += 1) {
+    for (let j = i + 1; j < names.length; j += 1) {
+      const left = names[i];
+      const right = names[j];
+      if (boxesOverlap(hud[left], hud[right])) fail(`${label} ${left} overlaps ${right}`);
+    }
+  }
+  if (boxesOverlap(hud.lap, hud.header)) fail(`${label} lap overlaps header`);
+}
+
 async function headerRow(page) {
   return page.evaluate(() => {
     const link = document.querySelector('.brand-link')?.getBoundingClientRect();
@@ -161,6 +206,7 @@ async function desktop(browser) {
   const world = await page.evaluate(() => window.__KIT__.roadSummary());
   if (!world.visible || !world.asphalt || !world.curb) fail(`desktop road ${JSON.stringify(world)}`);
   if (world.trees < 8 || world.trees > 12) fail(`desktop trees ${world.trees}`);
+  await assertDriveHud(page, 'desktop');
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 0));
   await page.waitForTimeout(900);
   const contact = await page.evaluate(() => window.__KIT__.roadContact());
@@ -221,6 +267,7 @@ async function mobile(browser) {
   });
   if (layout.overflow) fail('mobile drive overflow');
   if (!layout.wheel || !layout.gas || !layout.brake) fail(`mobile controls ${JSON.stringify(layout)}`);
+  await assertDriveHud(page, 'mobile');
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 0));
   await page.waitForTimeout(700);
   const contact = await page.evaluate(() => window.__KIT__.roadContact());

@@ -10,6 +10,7 @@ import {
   remainingInGroup,
   stepCaption,
 } from '../engine/build-flow';
+import { formatLapTime } from '../engine/kart';
 import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
 
 export type ChromeMode = 'build' | 'drive';
@@ -26,6 +27,8 @@ export interface ControlHandlers {
   onSteer: (value: number) => void;
   onSteerDirect: (direct: boolean) => void;
   onThrottle: (value: number) => void;
+  onDrift?: (held: boolean) => void;
+  onPedals?: (gas: boolean, brake: boolean) => void;
   onPlace: () => void;
   onReframe: () => void;
   onReassemble: () => void;
@@ -83,6 +86,11 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
     </div>
+    <div class="lap-chip" id="lap-chip" hidden>
+      <span id="lap-readout">LAP 1 · 00:00.0</span>
+      <span id="lap-best" hidden>BEST 00:00.0</span>
+    </div>
+    <div class="air-streaks" id="air-streaks" aria-hidden="true"><span class="streak-l"></span><span class="streak-r"></span></div>
     <div class="drive-hud" id="drive-hud" hidden>
       <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
       ${driveConsoleMarkup()}
@@ -207,9 +215,9 @@ function guardTouchTarget(el: Element | null, options: { preventHold?: boolean }
 }
 
 function guardTouchTree(root: HTMLElement): void {
-  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-wheel, .drive-pedal, .drive-console, .parts-row');
+  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-wheel, .drive-pedal, .drive-drift, .drive-console, .parts-row');
   for (const node of nodes) {
-    const holdButton = node.id === 'steer-wheel' || node.id === 'drive-gas' || node.id === 'drive-brake';
+    const holdButton = node.id === 'steer-wheel' || node.id === 'drive-gas' || node.id === 'drive-brake' || node.id === 'drive-drift';
     guardTouchTarget(node, { preventHold: holdButton });
   }
 }
@@ -231,6 +239,8 @@ export function syncChrome(
     bowled?: number;
     bestJump?: number;
     inspectActions?: boolean;
+    lap?: { lap: number; time: number; best: number | null };
+    boost?: boolean;
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
@@ -278,6 +288,16 @@ export function syncChrome(
 
   const status = root.querySelector('#drive-status');
   if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`;
+  const lapChip = root.querySelector<HTMLElement>('#lap-chip');
+  const lapReadout = root.querySelector('#lap-readout');
+  const lapBest = root.querySelector<HTMLElement>('#lap-best');
+  if (lapChip) lapChip.hidden = mode !== 'drive';
+  if (lapReadout && extras.lap) lapReadout.textContent = `LAP ${extras.lap.lap} · ${formatLapTime(extras.lap.time)}`;
+  if (lapBest) {
+    lapBest.hidden = extras.lap?.best == null;
+    if (extras.lap?.best != null) lapBest.textContent = `BEST ${formatLapTime(extras.lap.best)}`;
+  }
+  document.body.dataset.boost = mode === 'drive' && extras.boost ? '1' : '0';
   if (mode !== 'drive' || !ready) resetDriveConsole(root);
   else syncDriveConsole(root, drive, readDriveKeys());
 
@@ -287,10 +307,11 @@ export function syncChrome(
   void ALL_INSTANCE_IDS;
 }
 
-function readDriveKeys(): { gas: boolean; brake: boolean } {
+function readDriveKeys(): { gas: boolean; brake: boolean; drift: boolean } {
   return {
     gas: keyIsDown('w') || keyIsDown('ArrowUp') || keyIsDown('arrowup'),
-    brake: keyIsDown(' ') || keyIsDown('s') || keyIsDown('ArrowDown') || keyIsDown('arrowdown'),
+    brake: keyIsDown('s') || keyIsDown('ArrowDown') || keyIsDown('arrowdown'),
+    drift: keyIsDown(' ') || keyIsDown('shift'),
   };
 }
 

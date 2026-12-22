@@ -36,6 +36,8 @@ export const PALETTE = {
   crown: '#DFC8A6',
   slate: '#3B424A',
   aluminum: '#B8BEC6',
+  sparkBlue: '#7BB3D9',
+  sparkGold: '#F3D37A',
 } as const;
 
 export type PaletteKey = keyof typeof PALETTE;

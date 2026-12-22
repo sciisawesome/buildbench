@@ -691,7 +691,8 @@ a,
 #drive-console,
 #steer-wheel,
 #drive-gas,
-#drive-brake {
+#drive-brake,
+#drive-drift {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -710,6 +711,91 @@ a,
   display: flex;
   align-items: flex-end;
   gap: 18px;
+}
+
+.brake-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.drive-drift {
+  min-height: 36px;
+  min-width: 72px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(17, 19, 21, 0.09);
+  background: #ffffff;
+  color: #111315;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.drive-drift[data-pressed="true"],
+.drive-drift.is-pressed {
+  background: #f7f8fa;
+  color: #2f6690;
+}
+
+.lap-chip {
+  position: fixed;
+  top: 108px;
+  left: 44px;
+  z-index: 17;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(17, 19, 21, 0.09);
+  background: #ffffff;
+  color: #111315;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+}
+
+#lap-best {
+  color: #2f6690;
+}
+
+.air-streaks {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0;
+}
+
+body[data-boost="1"] .air-streaks {
+  opacity: 1;
+}
+
+.air-streaks span {
+  position: absolute;
+  top: 22%;
+  bottom: 28%;
+  width: 36px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(247, 248, 250, 0.72), rgba(255, 255, 255, 0));
+}
+
+.air-streaks .streak-l {
+  left: 0;
+}
+
+.air-streaks .streak-r {
+  right: 0;
+  transform: scaleX(-1);
 }
 
 .steer-wheel,
@@ -1258,6 +1344,16 @@ body[data-mode="drive"] .mount-hint {
     gap: 14px;
   }
 
+  .drive-drift {
+    min-height: 40px;
+    min-width: 76px;
+  }
+
+  .lap-chip {
+    top: 72px;
+    left: 12px;
+  }
+
   .drive-hints {
     display: none;
   }
@@ -1287,7 +1383,7 @@ body[data-mode="drive"] .mount-hint {
 
 @media (min-width: 761px) {
   .build-whisper {
-    bottom: 36px;
+    bottom: 28px;
   }
 
   .steer-wheel {
