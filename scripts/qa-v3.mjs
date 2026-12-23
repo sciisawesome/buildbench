@@ -117,7 +117,7 @@ async function assertDriveHud(page, label) {
   if (!/LAP \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
   if (hud.driftBg !== 'rgb(255, 255, 255)') fail(`${label} drift bg ${hud.driftBg}`);
   if (hud.lapBg !== 'rgb(255, 255, 255)') fail(`${label} lap bg ${hud.lapBg}`);
-  if (!hud.world.finish || hud.world.boosts !== 3) fail(`${label} markers ${JSON.stringify(hud.world)}`);
+  if (!hud.world.finish || hud.world.boosts !== 0) fail(`${label} markers ${JSON.stringify(hud.world)}`);
   if (!hud.drift || !hud.brake) fail(`${label} missing drift or brake ${JSON.stringify(hud)}`);
   if (label === 'mobile') {
     if (hud.drift.height < 44) fail(`${label} drift height ${hud.drift.height}`);

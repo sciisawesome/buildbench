@@ -411,6 +411,7 @@ function enterBuild(): void {
   viewport.clearHeroOrbit();
   viewport.setMode('build');
   selected = nextOpenPart(state.a);
+  persist();
   paint();
   frameSelectedSeat();
 }

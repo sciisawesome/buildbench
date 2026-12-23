@@ -783,14 +783,14 @@ export class Viewport {
   }
 
   private snapWheelsToRoad(): void {
+    const radius = wheelRadius(this.lastApply?.params ?? {});
     for (const id of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']) {
       const root = this.instances.get(id)?.root;
       if (!root?.visible) continue;
       root.updateWorldMatrix(true, true);
-      const box = new THREE.Box3().setFromObject(root);
       const pos = root.getWorldPosition(new THREE.Vector3());
       const road = projectRoad(pos.x, pos.z).height;
-      root.position.y += road - box.min.y;
+      root.position.y += road + radius + 0.2 - pos.y;
     }
   }
 
@@ -1312,7 +1312,7 @@ export class Viewport {
     for (const id of ids) {
       const root = this.instances.get(id)?.root;
       if (!root) continue;
-      const box = new THREE.Box3().setFromObject(root);
+      const box = new THREE.Box3().setFromObject(root, true);
       const pos = root.getWorldPosition(new THREE.Vector3());
       rows.push({ id, wheelBottomY: box.min.y, roadTopY: projectRoad(pos.x, pos.z).height });
     }

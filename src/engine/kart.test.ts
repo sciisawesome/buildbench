@@ -100,40 +100,25 @@ describe('mario kart drive feel', () => {
     assert.ok(superFrames * 0.05 >= 1.3 && superFrames * 0.05 <= 1.45, `tier2 window ${superFrames * 0.05}`);
   });
 
-  it('surges +40% for 0.9 s when the car rolls over a boost strip', () => {
+  it('does not surge when the car rolls over a former boost-strip location', () => {
     const strips = boostStripSamples();
     assert.equal(strips.length, 3);
-    const gaps = [
-      Math.abs(strips[0]!.s - strips[1]!.s),
-      Math.abs(strips[1]!.s - strips[2]!.s),
-      Math.abs(strips[0]!.s - strips[2]!.s),
-    ];
-    for (const gap of gaps) assert.ok(gap > 300, `strip gap ${gap}`);
-    const strip = strips[0]!;
-    const pose: RoadPose = {
-      ...roadSpawn(tune),
-      x: strip.x - strip.tx * 28,
-      z: strip.z - strip.tz * 28,
-      yaw: Math.atan2(strip.tz, strip.tx),
-      speed: 55,
-    };
-    let kart = createKart(projectRoad(pose.x, pose.z).s);
-    let stepped = { pose, kart };
-    let hit = false;
-    for (let i = 0; i < 12 && !hit; i += 1) {
-      stepped = stepKart(stepped.pose, stepped.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      hit = stepped.kart.stripLeft > 0;
+    for (const strip of strips) {
+      const pose: RoadPose = {
+        ...roadSpawn(tune),
+        x: strip.x - strip.tx * 28,
+        z: strip.z - strip.tz * 28,
+        yaw: Math.atan2(strip.tz, strip.tx),
+        speed: 55,
+      };
+      let kart = createKart(projectRoad(pose.x, pose.z).s);
+      let stepped = { pose, kart };
+      for (let i = 0; i < 12; i += 1) {
+        stepped = stepKart(stepped.pose, stepped.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+        assert.equal(stepped.kart.boost, 0);
+        assert.ok(stepped.pose.speed <= ROAD_MAX_SPEED + 0.01, `speed ${stepped.pose.speed}`);
+      }
     }
-    assert.equal(hit, true);
-    assert.equal(stepped.kart.boost, 0.4);
-    const before = 55;
-    assert.ok(stepped.pose.speed > before * 1.25);
-    let frames = 0;
-    while (stepped.kart.stripLeft > 0 && frames < 30) {
-      stepped = stepKart(stepped.pose, stepped.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      frames += 1;
-    }
-    assert.ok(frames * 0.05 >= 0.85 && frames * 0.05 <= 1, `strip window ${frames * 0.05}`);
   });
 
   it('increments the lap and keeps the best time after Start/Finish', () => {
