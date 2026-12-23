@@ -183,7 +183,7 @@ export class RoadScene {
 
     this.root.add(ground, berm, asphalt, curb, marks, shoulders);
     this.addFinish(samples[0]!, half);
-    this.addBoosts();
+    this.addBoosts(half);
     this.addLandmarks(samples, half);
     this.root.visible = false;
   }
@@ -195,7 +195,7 @@ export class RoadScene {
       mats.forEach((mat, index) => {
         const center = (index + 0.5) / Math.max(1, mats.length);
         const dist = Math.abs(sweep - center);
-        mat.emissiveIntensity = 0.12 + Math.max(0, 1 - dist * 3.1) * 0.22;
+        mat.emissiveIntensity = 0.16 + Math.max(0, 1 - dist * 3.1) * 0.2;
       });
     });
   }
@@ -237,10 +237,12 @@ export class RoadScene {
     this.root.add(group);
   }
 
-  private addBoosts(): void {
+  private addBoosts(half: number): void {
     const group = new THREE.Group();
     group.name = 'boost-strips';
     const strips = boostStripSamples();
+    const armLen = half * 0.92;
+    const armThick = 16;
     strips.forEach((sample, index) => {
       const strip = new THREE.Group();
       strip.name = 'boost-strip';
@@ -250,23 +252,23 @@ export class RoadScene {
         const color = brass ? PALETTE.brassSatin : PALETTE.accent;
         const mat = new THREE.MeshStandardMaterial({
           color,
-          roughness: 0.38,
-          metalness: 0.12,
+          roughness: 0.28,
+          metalness: 0.08,
           emissive: color,
-          emissiveIntensity: 0.14,
+          emissiveIntensity: 0.18,
         });
         mats.push(mat);
         const mark = new THREE.Group();
         for (const side of [-1, 1]) {
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(52, 0.28, 7.4), mat);
-          arm.position.set(-10, 0, side * 11.4);
-          arm.rotation.y = side * 0.62;
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.34, armThick), mat);
+          arm.position.set(-armLen * 0.28, 0, side * armLen * 0.28);
+          arm.rotation.y = side * 0.72;
           mark.add(arm);
         }
-        const along = (chevron - 1) * 38;
+        const along = (chevron - 1) * 46;
         mark.position.set(
           sample.x + sample.tx * along,
-          sample.height + 0.24,
+          sample.height + 0.26,
           sample.z + sample.tz * along,
         );
         mark.rotation.y = Math.atan2(sample.tx, sample.tz);
