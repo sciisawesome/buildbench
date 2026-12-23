@@ -260,13 +260,23 @@ a,
 
 .top-actions {
   display: flex;
-  gap: 26px;
+  gap: 18px;
   padding-top: 10px;
 }
 
 .quiet-btn,
 .manual-toggle {
   font-size: 13px;
+}
+
+.top-actions .quiet-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  font-weight: 500;
 }
 
 .quiet-btn.drive-only {
@@ -699,8 +709,7 @@ a,
 #drive-console,
 #steer-wheel,
 #drive-gas,
-#drive-brake,
-#drive-drift {
+#drive-brake {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -730,39 +739,11 @@ a,
   gap: 8px;
 }
 
-.drive-drift {
-  min-height: 44px;
-  min-width: 76px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(17, 19, 21, 0.09);
-  background: #ffffff;
-  color: #111315;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
 @media (min-width: 761px) {
-  .drive-drift {
-    position: static;
-  }
-
   .brake-stack {
     min-height: 76px;
     justify-content: flex-end;
   }
-}
-
-.drive-drift[data-pressed="true"],
-.drive-drift.is-pressed {
-  background: #f7f8fa;
-  color: #2f6690;
 }
 
 .lap-chip {
@@ -788,35 +769,6 @@ a,
 
 #lap-best {
   color: #2f6690;
-}
-
-.air-streaks {
-  position: fixed;
-  inset: 0;
-  z-index: 9;
-  pointer-events: none;
-  opacity: 0;
-}
-
-body[data-boost="1"] .air-streaks {
-  opacity: 1;
-}
-
-.air-streaks span {
-  position: absolute;
-  top: 22%;
-  bottom: 28%;
-  width: 36px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(247, 248, 250, 0.72), rgba(255, 255, 255, 0));
-}
-
-.air-streaks .streak-l {
-  left: 0;
-}
-
-.air-streaks .streak-r {
-  right: 0;
-  transform: scaleX(-1);
 }
 
 .steer-wheel,
@@ -1209,10 +1161,12 @@ body[data-mode="drive"] .mount-hint {
   }
 
   .top-actions .quiet-btn {
-    padding: 0 5px;
-    font-size: 10px;
+    padding: 0;
+    font-size: 11px;
     min-width: 0;
     min-height: 40px;
+    border: 0;
+    background: transparent;
   }
 
   .place-cta {
@@ -1400,12 +1354,6 @@ body[data-mode="drive"] .mount-hint {
     gap: 14px;
   }
 
-  .drive-drift {
-    position: static;
-    min-height: 44px;
-    min-width: 76px;
-  }
-
   .lap-chip {
     top: 72px;
     left: 12px;
@@ -1512,7 +1460,6 @@ body[data-mode="drive"] .mount-hint {
 .stunt-bar button,
 .stunt-complete button,
 .lab-cert button,
-.top-actions .quiet-btn,
 .tune-foot button,
 .tune-sheet .sheet-close {
   min-height: 48px;
@@ -1547,7 +1494,6 @@ body[data-mode="drive"] .mount-hint {
 #try-lab,
 #lab-tune,
 #tune-reset,
-.top-actions .quiet-btn,
 .tune-sheet .sheet-close {
   border: 1px solid rgba(17, 19, 21, 0.18);
   background: #ffffff;
@@ -1570,7 +1516,6 @@ body[data-mode="drive"] .mount-hint {
 #try-lab:hover,
 #lab-tune:hover,
 #tune-reset:hover,
-.top-actions .quiet-btn:hover,
 .tune-sheet .sheet-close:hover {
   background: #f7f8fa;
   color: #111315;
@@ -1587,7 +1532,6 @@ body[data-mode="drive"] .mount-hint {
 #try-lab:active,
 #lab-tune:active,
 #tune-reset:active,
-.top-actions .quiet-btn:active,
 .tune-sheet .sheet-close:active {
   transform: translateY(1px);
 }
@@ -1798,7 +1742,9 @@ body.hero-capture .skip-link {
 
   .top-actions .quiet-btn {
     min-width: 0;
-    padding: 0 6px;
-    font-size: 10px;
+    padding: 0;
+    font-size: 11px;
+    border: 0;
+    background: transparent;
   }
 }

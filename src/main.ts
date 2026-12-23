@@ -68,8 +68,6 @@ let rebuiltKey = '';
 let pose: RoadPose = spawnPose();
 let kart: KartState = createKart(0);
 let throttle = 0;
-let driftButton = false;
-let pedalGas = false;
 let pedalBrake = false;
 let steerAxis = 0;
 let steerDirect = false;
@@ -82,7 +80,7 @@ let reframePending = false;
 let unlocked = allInstalled(state.a);
 let crashed = false;
 let completed = false;
-let driveHintUntil = 0;
+let driveHintHideAt = 0;
 let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
 const keys = new Set<string>();
@@ -137,11 +135,7 @@ mountChrome(chromeHost, {
   onThrottle: (value) => {
     throttle = value;
   },
-  onDrift: (held) => {
-    driftButton = held;
-  },
-  onPedals: (gas, brake) => {
-    pedalGas = gas;
+  onPedals: (_gas, brake) => {
     pedalBrake = brake;
   },
   onPlace: () => placeSelected(),
@@ -373,8 +367,6 @@ function enterDrive(): void {
   completed = false;
   pose = spawnPose();
   kart = freshKart();
-  driftButton = false;
-  pedalGas = false;
   pedalBrake = false;
   stopSubsystemAnim();
   viewport.restoreCarParts();
@@ -384,7 +376,7 @@ function enterDrive(): void {
   pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('drive');
-  driveHintUntil = performance.now() + 3600;
+  driveHintHideAt = 0;
   lastTick = performance.now();
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
   paint();
@@ -397,8 +389,6 @@ function enterBuild(): void {
   throttle = 0;
   steerAxis = 0;
   steerDirect = false;
-  driftButton = false;
-  pedalGas = false;
   pedalBrake = false;
   crashed = false;
   completed = false;
@@ -428,8 +418,6 @@ function resetDriveLine(): void {
   steerAxis = 0;
   steerDirect = false;
   throttle = 0;
-  driftButton = false;
-  pedalGas = false;
   pedalBrake = false;
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
@@ -465,9 +453,7 @@ function driveLoop(now: number): void {
     }
     const keyGas = keys.has('w') || keys.has('arrowup');
     const keyBrake = keys.has('s') || keys.has('arrowdown');
-    const keyDrift = keys.has(' ') || keys.has('shift');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    const gasDown = pedalGas || keyGas || throttle > 0;
     const brakeDown = pedalBrake || keyBrake;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
@@ -482,13 +468,15 @@ function driveLoop(now: number): void {
       }
       steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
-      const drift = driftButton || keyDrift || (gasDown && brakeDown && Math.abs(steerAngle) > 4);
-      const drivePush = drift ? 1 : brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
-      const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, drift, maxSteer: state.p.maxSteer }, tuneGeom());
+      const drivePush = brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
+      const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, maxSteer: state.p.maxSteer }, tuneGeom());
       pose = stepped.pose;
       kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
-      viewport.setBrake(drift ? (brakeDown ? 0.28 : 0) : brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
+      viewport.setBrake(brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
+    }
+    if (!driveHintHideAt && Math.abs(pose.speed) > 0.8) {
+      driveHintHideAt = performance.now() + 3200;
     }
     pushKartFeel();
     paint();
@@ -643,7 +631,7 @@ function paint(): void {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     inspectActions: Boolean(inspected),
-    keyHint: mode === 'drive' && performance.now() < driveHintUntil,
+    keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
     boost: kart.boost > 0,
     crashed,
@@ -685,9 +673,6 @@ function paint(): void {
       throttle = nextThrottle;
       steerAxis = nextSteer;
       steerDirect = false;
-    },
-    setDriftHeld: (held: boolean) => {
-      driftButton = held;
     },
     getKart: () => kart,
     frameDriveAt: (distance: number) => {

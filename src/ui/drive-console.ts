@@ -12,14 +12,12 @@ export interface DriveConsoleHandlers {
   onSteer: (value: number) => void;
   onThrottle: (value: number) => void;
   onSteerDirect: (direct: boolean) => void;
-  onDrift?: (held: boolean) => void;
   onPedals?: (gas: boolean, brake: boolean) => void;
 }
 
 const STEER_KEYS = new Set(['a', 'd', 'arrowleft', 'arrowright']);
 const GAS_KEYS = new Set(['w', 'arrowup']);
 const BRAKE_KEYS = new Set(['s', 'arrowdown']);
-const DRIFT_KEYS = new Set([' ', 'shift']);
 
 interface WheelGesture {
   pointerId: number;
@@ -37,7 +35,6 @@ let springStarted = 0;
 let springFrom = 0;
 let gasHold: PedalHold | null = null;
 let brakeHold: PedalHold | null = null;
-let driftHold: PedalHold | null = null;
 let boundRoot: HTMLElement | null = null;
 let boundHandlers: DriveConsoleHandlers | null = null;
 let driveConsoleBound = false;
@@ -63,7 +60,6 @@ export function driveConsoleMarkup(): string {
       </button>
       <div class="drive-pedals">
         <div class="brake-stack">
-          <button type="button" class="drive-drift" id="drive-drift" aria-label="Drift">DRIFT</button>
           <button type="button" class="drive-pedal drive-brake" id="drive-brake" aria-label="Brake pedal">
           <svg class="pedal-svg brake-svg" viewBox="0 0 58 56" aria-hidden="true">
             <rect class="pedal-stem" x="26.4" y="1.5" width="5.2" height="11" rx="1.6" />
@@ -96,16 +92,14 @@ export function bindDriveConsole(root: HTMLElement, handlers: DriveConsoleHandle
   const wheel = root.querySelector<HTMLElement>('#steer-wheel');
   const gas = root.querySelector<HTMLElement>('#drive-gas');
   const brake = root.querySelector<HTMLElement>('#drive-brake');
-  const drift = root.querySelector<HTMLElement>('#drive-drift');
   const driveConsole = root.querySelector<HTMLElement>('#drive-console');
   if (!wheel || !gas || !brake) return;
 
   wheel.addEventListener('pointerdown', (event) => onWheelDown(event, wheel, handlers));
   gas.addEventListener('pointerdown', (event) => onPedalDown(event, gas, 'gas', handlers));
   brake.addEventListener('pointerdown', (event) => onPedalDown(event, brake, 'brake', handlers));
-  drift?.addEventListener('pointerdown', (event) => onPedalDown(event, drift, 'drift', handlers));
 
-  for (const node of [wheel, gas, brake, drift]) {
+  for (const node of [wheel, gas, brake]) {
     if (!node) continue;
     node.addEventListener('contextmenu', (event) => event.preventDefault());
     node.addEventListener('selectstart', (event) => event.preventDefault());
@@ -114,7 +108,7 @@ export function bindDriveConsole(root: HTMLElement, handlers: DriveConsoleHandle
   driveConsole?.addEventListener(
     'touchmove',
     (event) => {
-      if (wheelGesture || gasHold || brakeHold || driftHold) event.preventDefault();
+      if (wheelGesture || gasHold || brakeHold) event.preventDefault();
     },
     { passive: false },
   );
@@ -136,13 +130,12 @@ export function bindDriveConsole(root: HTMLElement, handlers: DriveConsoleHandle
 export function syncDriveConsole(
   root: HTMLElement,
   drive: { steer: number },
-  keys: { gas: boolean; brake: boolean; drift?: boolean },
+  keys: { gas: boolean; brake: boolean },
 ): void {
   wheelVisual = steerToVisualDeg(Number.isFinite(drive.steer) ? drive.steer : 0);
   applyWheelVisual(root, wheelVisual);
   setPedalPressed(root.querySelector('#drive-gas'), Boolean(gasHold) || keys.gas);
   setPedalPressed(root.querySelector('#drive-brake'), Boolean(brakeHold) || keys.brake);
-  setPedalPressed(root.querySelector('#drive-drift'), Boolean(driftHold) || Boolean(keys.drift));
 }
 
 export function resetDriveConsole(root: HTMLElement, handlers?: DriveConsoleHandlers): void {
@@ -152,7 +145,6 @@ export function resetDriveConsole(root: HTMLElement, handlers?: DriveConsoleHand
   applyWheelVisual(root, 0);
   setPedalPressed(root.querySelector('#drive-gas'), false);
   setPedalPressed(root.querySelector('#drive-brake'), false);
-  setPedalPressed(root.querySelector('#drive-drift'), false);
   handlers?.onSteerDirect(false);
   handlers?.onSteer(0);
   handlers?.onThrottle(0);
@@ -176,15 +168,14 @@ function onWheelDown(event: PointerEvent, wheel: HTMLElement, handlers: DriveCon
 function onPedalDown(
   event: PointerEvent,
   pedal: HTMLElement,
-  kind: 'gas' | 'brake' | 'drift',
+  kind: 'gas' | 'brake',
   handlers: DriveConsoleHandlers,
 ): void {
   event.preventDefault();
-  const previous = kind === 'gas' ? gasHold?.pointerId : kind === 'brake' ? brakeHold?.pointerId : driftHold?.pointerId;
+  const previous = kind === 'gas' ? gasHold?.pointerId : brakeHold?.pointerId;
   takeOverPointer(pedal, event.pointerId, previous);
   if (kind === 'gas') gasHold = { pointerId: event.pointerId };
-  else if (kind === 'brake') brakeHold = { pointerId: event.pointerId };
-  else driftHold = { pointerId: event.pointerId };
+  else brakeHold = { pointerId: event.pointerId };
   setPedalPressed(pedal, true);
   publishThrottle(handlers);
 }
@@ -216,21 +207,15 @@ function releasePointerId(pointerId: number): void {
     brakeHold = null;
     publishThrottle(boundHandlers);
   }
-  if (driftHold && pointerId === driftHold.pointerId) {
-    driftHold = null;
-    publishThrottle(boundHandlers);
-  }
 }
 
 function releaseAllDrivePointers(): void {
   if (wheelGesture) releasePointerId(wheelGesture.pointerId);
   if (gasHold) releasePointerId(gasHold.pointerId);
   if (brakeHold) releasePointerId(brakeHold.pointerId);
-  if (driftHold) releasePointerId(driftHold.pointerId);
   wheelGesture = null;
   gasHold = null;
   brakeHold = null;
-  driftHold = null;
   if (boundHandlers) publishThrottle(boundHandlers);
 }
 
@@ -243,15 +228,11 @@ function onDriveKeyDown(event: KeyboardEvent): void {
       boundHandlers.onSteerDirect(false);
     }
   }
-  if (GAS_KEYS.has(key) || BRAKE_KEYS.has(key) || DRIFT_KEYS.has(key) || STEER_KEYS.has(key)) {
+  if (GAS_KEYS.has(key) || BRAKE_KEYS.has(key) || STEER_KEYS.has(key)) {
     setPedalPressed(boundRoot.querySelector('#drive-gas'), Boolean(gasHold) || GAS_KEYS.has(key) || keyHeld(GAS_KEYS));
     setPedalPressed(
       boundRoot.querySelector('#drive-brake'),
       Boolean(brakeHold) || BRAKE_KEYS.has(key) || keyHeld(BRAKE_KEYS),
-    );
-    setPedalPressed(
-      boundRoot.querySelector('#drive-drift'),
-      Boolean(driftHold) || DRIFT_KEYS.has(key) || keyHeld(DRIFT_KEYS),
     );
   }
 }
@@ -259,10 +240,9 @@ function onDriveKeyDown(event: KeyboardEvent): void {
 function onDriveKeyUp(event: KeyboardEvent): void {
   if (!boundRoot) return;
   const key = event.key.toLowerCase();
-  if (GAS_KEYS.has(key) || BRAKE_KEYS.has(key) || DRIFT_KEYS.has(key)) {
+  if (GAS_KEYS.has(key) || BRAKE_KEYS.has(key)) {
     setPedalPressed(boundRoot.querySelector('#drive-gas'), Boolean(gasHold) || keyHeld(GAS_KEYS, key));
     setPedalPressed(boundRoot.querySelector('#drive-brake'), Boolean(brakeHold) || keyHeld(BRAKE_KEYS, key));
-    setPedalPressed(boundRoot.querySelector('#drive-drift'), Boolean(driftHold) || keyHeld(DRIFT_KEYS, key));
   }
 }
 
@@ -299,10 +279,8 @@ function cancelSpring(): void {
 }
 
 function publishThrottle(handlers: DriveConsoleHandlers): void {
-  handlers.onDrift?.(Boolean(driftHold));
   handlers.onPedals?.(Boolean(gasHold), Boolean(brakeHold));
-  if (driftHold) handlers.onThrottle(1);
-  else if (brakeHold) handlers.onThrottle(-1);
+  if (brakeHold) handlers.onThrottle(-1);
   else if (gasHold) handlers.onThrottle(1);
   else handlers.onThrottle(0);
 }

@@ -138,8 +138,8 @@ try {
 
   if (report.before.length < 3) fail(`too few drive samples ${report.before.length}`);
   if (report.after.length < 3) fail(`too few Space samples ${report.after.length}`);
-  if (!report.after.some((frame) => frame.drifting)) fail('Space did not start a drift');
-  if (!report.after.some((frame) => Math.abs(frame.slip) > 0.2)) fail('drift slide did not start');
+  if (report.after.some((frame) => frame.drifting)) fail('Space started a drift');
+  if (report.after.some((frame) => Math.abs(frame.slip) > 0.02)) fail('drift slide started');
 
   const baselineBody = Math.max(...report.before.map((frame) => rideAboveRoad(frame.body)));
   const baselineChassis = Math.max(...report.before.map((frame) => rideAboveRoad(frame.chassis)));
@@ -174,16 +174,16 @@ try {
     const chassisRise = rideAboveRoad(frame.chassis) - baselineChassis;
     maxBodyRise = Math.max(maxBodyRise, bodyRise);
     maxChassisRise = Math.max(maxChassisRise, chassisRise);
-    if (bodyRise > RISE_MM) fail(`body rose ${bodyRise.toFixed(3)} mm when Space started a drift`);
-    if (chassisRise > RISE_MM) fail(`chassis rose ${chassisRise.toFixed(3)} mm when Space started a drift`);
+    if (bodyRise > RISE_MM) fail(`body rose ${bodyRise.toFixed(3)} mm when Space was pressed`);
+    if (chassisRise > RISE_MM) fail(`chassis rose ${chassisRise.toFixed(3)} mm when Space was pressed`);
     for (const wheel of frame.wheels) {
       if (!wheel.tire) fail(`missing tire sample for ${wheel.id}`);
       const tireRise = (wheel.tire.bottomY - projectRoad(wheel.tire.x, wheel.tire.z).height) - baselineTires[wheel.id];
       const centerRise = rideAboveRoad(wheel.world) - baselineCenters[wheel.id];
       maxTireRise = Math.max(maxTireRise, tireRise);
       maxCenterRise = Math.max(maxCenterRise, centerRise);
-      if (tireRise > RISE_MM) fail(`${wheel.id} tire rose ${tireRise.toFixed(3)} mm when Space started a drift`);
-      if (centerRise > RISE_MM) fail(`${wheel.id} rose ${centerRise.toFixed(3)} mm when Space started a drift`);
+      if (tireRise > RISE_MM) fail(`${wheel.id} tire rose ${tireRise.toFixed(3)} mm when Space was pressed`);
+      if (centerRise > RISE_MM) fail(`${wheel.id} rose ${centerRise.toFixed(3)} mm when Space was pressed`);
     }
   }
 

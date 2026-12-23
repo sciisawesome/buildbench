@@ -28,7 +28,6 @@ export interface ControlHandlers {
   onSteer: (value: number) => void;
   onSteerDirect: (direct: boolean) => void;
   onThrottle: (value: number) => void;
-  onDrift?: (held: boolean) => void;
   onPedals?: (gas: boolean, brake: boolean) => void;
   onPlace: () => void;
   onReframe: () => void;
@@ -66,9 +65,9 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" id="mode-drive" aria-pressed="false" disabled>Drive</button>
       </div>
       <div class="top-actions">
-        <button type="button" class="quiet-btn btn-secondary reframe-link" id="reframe-cam" hidden>Reframe</button>
-        <button type="button" class="quiet-btn btn-secondary" id="instant-build">Instant Build</button>
-        <button type="button" class="quiet-btn btn-secondary" id="reset-bench">Reset</button>
+        <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
+        <button type="button" class="quiet-btn" id="instant-build">Instant Build</button>
+        <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
       </div>
     </header>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
@@ -91,9 +90,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <span id="lap-readout">LAP 1 · 00:00.0</span>
       <span id="lap-best" hidden>BEST 00:00.0</span>
     </div>
-    <div class="air-streaks" id="air-streaks" aria-hidden="true"><span class="streak-l"></span><span class="streak-r"></span></div>
     <div class="drive-hud" id="drive-hud" hidden>
-      <p class="drive-keys" id="drive-keys" hidden>W/↑ gas · S/↓ brake · A D or ← → steer · Space drift</p>
+      <p class="drive-keys" id="drive-keys" hidden>W/↑ gas · S/↓ brake · A D or ← → steer</p>
       <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
       ${driveConsoleMarkup()}
     </div>
@@ -221,9 +219,9 @@ function guardTouchTarget(el: Element | null, options: { preventHold?: boolean }
 }
 
 function guardTouchTree(root: HTMLElement): void {
-  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-wheel, .drive-pedal, .drive-drift, .drive-console, .parts-row');
+  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-wheel, .drive-pedal, .drive-console, .parts-row');
   for (const node of nodes) {
-    const holdButton = node.id === 'steer-wheel' || node.id === 'drive-gas' || node.id === 'drive-brake' || node.id === 'drive-drift';
+    const holdButton = node.id === 'steer-wheel' || node.id === 'drive-gas' || node.id === 'drive-brake';
     guardTouchTarget(node, { preventHold: holdButton });
   }
 }
@@ -328,11 +326,10 @@ export function syncChrome(
   void ALL_INSTANCE_IDS;
 }
 
-function readDriveKeys(): { gas: boolean; brake: boolean; drift: boolean } {
+function readDriveKeys(): { gas: boolean; brake: boolean } {
   return {
     gas: keyIsDown('w') || keyIsDown('ArrowUp') || keyIsDown('arrowup'),
     brake: keyIsDown('s') || keyIsDown('ArrowDown') || keyIsDown('arrowdown'),
-    drift: keyIsDown(' ') || keyIsDown('shift'),
   };
 }
 

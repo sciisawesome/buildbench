@@ -36,7 +36,7 @@ function hold(
 }
 
 describe('mario kart drive feel', () => {
-  it('keeps hopMm at 0 and skips the landing squash when a drift starts', () => {
+  it('keeps hopMm at 0 and ignores a held drift input', () => {
     const start = rolling();
     const startRide = start.pose.y - projectRoad(start.pose.x, start.pose.z).height;
     let pose = start.pose;
@@ -56,61 +56,22 @@ describe('mario kart drive feel', () => {
     assert.equal(maxHop, 0);
     assert.equal(maxLand, 0);
     assert.ok(Math.abs(maxRide - startRide) < 0.05, `ride rose ${maxRide - startRide}`);
-    assert.equal(kart.drifting, true);
-    assert.ok(Math.abs(kart.slip) > 0.2, `slip ${kart.slip}`);
+    assert.equal(kart.drifting, false);
+    assert.equal(kart.slip, 0);
+    assert.equal(kart.spark, 0);
+    assert.equal(kart.boost, 0);
   });
 
-  it('holds a controlled 18 to 26 degree slip and looks into the drift', () => {
-    const start = rolling();
-    const slid = hold(start.pose, start.kart, 0.28, 24, true);
-    const deg = Math.abs(slid.kart.slip) * (180 / Math.PI);
-    assert.ok(deg >= 18 && deg <= 26, `slip ${deg}`);
-    const look = Math.abs(slid.kart.lookAhead) * (180 / Math.PI);
-    assert.ok(look >= 5 && look <= 7, `look ${look}`);
-    assert.equal(slid.kart.spark, 0);
-    assert.equal(slid.kart.dust, true);
-  });
-
-  it('fires a 0.75 s +28% mini-turbo after 0.8 s and a 1.35 s +45% burst after 1.9 s', () => {
-    const tier1 = hold(rolling().pose, rolling().kart, 0.8, 20, true);
-    assert.equal(tier1.kart.charge, 1);
-    assert.equal(tier1.kart.spark, 1);
-    const before = tier1.pose.speed;
-    const released = stepKart(tier1.pose, tier1.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-    assert.equal(released.kart.turboTier, 1);
-    assert.ok(released.kart.turboLeft > 0.69 && released.kart.turboLeft <= 0.75);
-    assert.equal(released.kart.boost, 0.28);
-    assert.ok(released.pose.speed > before * 1.2);
-
-    let cooled = released;
-    let alive = 0;
-    while (cooled.kart.turboLeft > 0 && alive < 40) {
-      cooled = stepKart(cooled.pose, cooled.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      alive += 1;
-    }
-    assert.ok(alive * 0.05 >= 0.7 && alive * 0.05 <= 0.85, `tier1 window ${alive * 0.05}`);
-
-    const early = hold(rolling().pose, rolling().kart, 0.5, 20, true);
-    const noBurst = stepKart(early.pose, early.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-    assert.equal(noBurst.kart.turboLeft, 0);
-    assert.equal(noBurst.kart.boost, 0);
-
-    const tier2 = hold(rolling().pose, rolling().kart, 1.9, 18, true);
-    assert.equal(tier2.kart.charge, 2);
-    assert.equal(tier2.kart.spark, 2);
-    const superBefore = tier2.pose.speed;
-    const superRelease = stepKart(tier2.pose, tier2.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-    assert.equal(superRelease.kart.turboTier, 2);
-    assert.ok(superRelease.kart.turboLeft > 1.29 && superRelease.kart.turboLeft <= 1.35);
-    assert.equal(superRelease.kart.boost, 0.45);
-    assert.ok(superRelease.pose.speed > superBefore * 1.35);
-    let superFrames = 0;
-    let running = superRelease;
-    while (running.kart.turboLeft > 0 && superFrames < 50) {
-      running = stepKart(running.pose, running.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      superFrames += 1;
-    }
-    assert.ok(superFrames * 0.05 >= 1.3 && superFrames * 0.05 <= 1.45, `tier2 window ${superFrames * 0.05}`);
+  it('does not slide, spark, or boost when drift is held and released', () => {
+    const held = hold(rolling().pose, rolling().kart, 1.9, 24, true);
+    assert.equal(held.kart.drifting, false);
+    assert.equal(held.kart.slip, 0);
+    assert.equal(held.kart.spark, 0);
+    assert.equal(held.kart.dust, false);
+    const released = stepKart(held.pose, held.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    assert.equal(released.kart.turboLeft, 0);
+    assert.equal(released.kart.boost, 0);
+    assert.equal(released.kart.spark, 0);
   });
 
   it('does not surge when the car rolls over a former boost-strip location', () => {
