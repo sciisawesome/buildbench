@@ -68,8 +68,6 @@ let rebuiltKey = '';
 let pose: RoadPose = spawnPose();
 let kart: KartState = createKart(0);
 let throttle = 0;
-let driftButton = false;
-let pedalGas = false;
 let pedalBrake = false;
 let steerAxis = 0;
 let steerDirect = false;
@@ -82,6 +80,7 @@ let reframePending = false;
 let unlocked = allInstalled(state.a);
 let crashed = false;
 let completed = false;
+let driveHintHideAt = 0;
 let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
 const keys = new Set<string>();
@@ -136,17 +135,14 @@ mountChrome(chromeHost, {
   onThrottle: (value) => {
     throttle = value;
   },
-  onDrift: (held) => {
-    driftButton = held;
-  },
-  onPedals: (gas, brake) => {
-    pedalGas = gas;
+  onPedals: (_gas, brake) => {
     pedalBrake = brake;
   },
   onPlace: () => placeSelected(),
   onReframe: () => {
     reframePending = true;
-    viewport.reframe();
+    if (mode === 'build' && allInstalled(state.a)) viewport.frameFinishedCar();
+    else viewport.reframe();
     paint();
   },
   onReassemble: () => reassembleRetry(),
@@ -249,6 +245,7 @@ function placeSelected(): void {
   if (allInstalled(installed)) {
     unlocked = true;
     reframePending = true;
+    viewport.setFinishedFrame(true);
   } else {
     const next = nextOpenPart(installed);
     if (next) pickPart(next);
@@ -314,8 +311,7 @@ function seatPart(part: string, targetId: string | null): void {
   if (allInstalled(result.installed)) {
     unlocked = true;
     reframePending = true;
-    viewport.reframeOverview();
-    window.setTimeout(() => enterDrive(), 1700);
+    viewport.setFinishedFrame(true);
   } else {
     continueGroupSelection(part);
   }
@@ -329,7 +325,7 @@ function instantBuild(): void {
   showHint('');
   setInstalled(ALL_INSTANCE_IDS);
   reframePending = true;
-  viewport.reframeOverview();
+  viewport.frameFinishedCar();
 }
 
 function resetBench(): void {
@@ -351,6 +347,7 @@ function resetBench(): void {
   stopSubsystemAnim();
   viewport.clearTracks();
   viewport.restoreCarParts();
+  viewport.setFinishedFrame(false);
   showRemix(false);
   persist();
   paint();
@@ -370,8 +367,6 @@ function enterDrive(): void {
   completed = false;
   pose = spawnPose();
   kart = freshKart();
-  driftButton = false;
-  pedalGas = false;
   pedalBrake = false;
   stopSubsystemAnim();
   viewport.restoreCarParts();
@@ -381,6 +376,7 @@ function enterDrive(): void {
   pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('drive');
+  driveHintHideAt = 0;
   lastTick = performance.now();
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
   paint();
@@ -393,8 +389,6 @@ function enterBuild(): void {
   throttle = 0;
   steerAxis = 0;
   steerDirect = false;
-  driftButton = false;
-  pedalGas = false;
   pedalBrake = false;
   crashed = false;
   completed = false;
@@ -413,7 +407,8 @@ function enterBuild(): void {
   selected = nextOpenPart(state.a);
   persist();
   paint();
-  frameSelectedSeat();
+  if (allInstalled(state.a)) viewport.frameFinishedCar();
+  else frameSelectedSeat();
 }
 
 function resetDriveLine(): void {
@@ -423,8 +418,6 @@ function resetDriveLine(): void {
   steerAxis = 0;
   steerDirect = false;
   throttle = 0;
-  driftButton = false;
-  pedalGas = false;
   pedalBrake = false;
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
@@ -460,9 +453,7 @@ function driveLoop(now: number): void {
     }
     const keyGas = keys.has('w') || keys.has('arrowup');
     const keyBrake = keys.has('s') || keys.has('arrowdown');
-    const keyDrift = keys.has(' ') || keys.has('shift');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    const gasDown = pedalGas || keyGas || throttle > 0;
     const brakeDown = pedalBrake || keyBrake;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
@@ -477,13 +468,15 @@ function driveLoop(now: number): void {
       }
       steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
-      const drift = driftButton || keyDrift || (gasDown && brakeDown && Math.abs(steerAngle) > 4);
-      const drivePush = drift ? 1 : brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
-      const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, drift, maxSteer: state.p.maxSteer }, tuneGeom());
+      const drivePush = brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
+      const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, maxSteer: state.p.maxSteer }, tuneGeom());
       pose = stepped.pose;
       kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
-      viewport.setBrake(drift ? (brakeDown ? 0.28 : 0) : brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
+      viewport.setBrake(brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
+    }
+    if (!driveHintHideAt && Math.abs(pose.speed) > 0.8) {
+      driveHintHideAt = performance.now() + 3200;
     }
     pushKartFeel();
     paint();
@@ -551,8 +544,10 @@ function buildAnimLoop(): void {
   }
   paint();
   if (animProgress() >= 1) {
+    const finishedHero = buildAnim.name === 'hero';
     buildAnim = null;
     buildAnimHandle = 0;
+    if (finishedHero) viewport.frameFinishedCar();
     paint();
     return;
   }
@@ -636,6 +631,7 @@ function paint(): void {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     inspectActions: Boolean(inspected),
+    keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
     boost: kart.boost > 0,
     crashed,
@@ -677,9 +673,6 @@ function paint(): void {
       throttle = nextThrottle;
       steerAxis = nextSteer;
       steerDirect = false;
-    },
-    setDriftHeld: (held: boolean) => {
-      driftButton = held;
     },
     getKart: () => kart,
     frameDriveAt: (distance: number) => {

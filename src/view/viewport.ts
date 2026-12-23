@@ -101,6 +101,7 @@ export class Viewport {
   private manualPanPx = 0;
   private framedWidth = 0;
   private framedHeight = 0;
+  private finishedFrame = false;
   private camAnimMs = 500;
   private defaultCam = new THREE.Vector3(168, 92, 188);
   private defaultLook = new THREE.Vector3(0, 12, 0);
@@ -248,6 +249,7 @@ export class Viewport {
     this.floor.visible = mode !== 'drive';
     this.driver.visible = false;
     this.heroOrbit = -1;
+    if (mode === 'drive') this.finishedFrame = false;
     if (mode === 'drive') {
       this.renderer.setClearColor(PALETTE.tableMid, 1);
       this.scene.background = new THREE.Color(PALETTE.tableMid);
@@ -707,7 +709,7 @@ export class Viewport {
     }
 
     this.syncSeats(build, params, state, view);
-    if (view.mode === 'build') {
+    if (view.mode === 'build' && !this.finishedFrame) {
       const portrait = (this.host.clientWidth || 800) < 760;
       const deck = Math.max(10, chassisCenterY(params) + 2);
       this.controls.target.y = portrait ? deck : -6;
@@ -1168,7 +1170,9 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
     this.framedWidth = w;
     this.framedHeight = h;
-    if (portrait) {
+    if (this.finishedFrame) {
+      this.applyFinishedCamera(portrait);
+    } else if (portrait) {
       this.targetCam.set(292, 178, 328);
       this.targetLook.set(0, 12, 0);
     } else {
@@ -1220,6 +1224,29 @@ export class Viewport {
   reframeOverview(): void {
     this.follow = false;
     this.applyModeCamera(this.mode === 'drive' ? 'build' : this.mode, true, 350);
+  }
+
+  setFinishedFrame(on: boolean): void {
+    this.finishedFrame = on;
+  }
+
+  frameFinishedCar(ms = 420): void {
+    if (this.mode === 'drive') return;
+    this.follow = false;
+    this.heroOrbit = -1;
+    this.finishedFrame = true;
+    this.controls.enabled = true;
+    this.applyModeCamera('build', true, ms);
+  }
+
+  private applyFinishedCamera(portrait: boolean): void {
+    if (portrait) {
+      this.targetCam.set(292, 142, 248);
+      this.targetLook.set(10, 16, 0);
+    } else {
+      this.targetCam.set(236, 112, 198);
+      this.targetLook.set(12, 12, 0);
+    }
   }
 
   cancelCameraEase(): void {
@@ -1308,6 +1335,7 @@ export class Viewport {
     this.animatingCam = false;
     this.follow = false;
     this.controls.enabled = false;
+    this.finishedFrame = false;
     const ang = 0.55 + t * Math.PI * 0.85;
     const radius = 210;
     this.camera.position.set(Math.cos(ang) * radius, 78, Math.sin(ang) * radius);

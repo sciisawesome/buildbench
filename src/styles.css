@@ -260,13 +260,23 @@ a,
 
 .top-actions {
   display: flex;
-  gap: 26px;
+  gap: 18px;
   padding-top: 10px;
 }
 
 .quiet-btn,
 .manual-toggle {
   font-size: 13px;
+}
+
+.top-actions .quiet-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  font-weight: 500;
 }
 
 .quiet-btn.drive-only {
@@ -677,13 +687,21 @@ a,
 
 .drive-hud {
   position: fixed;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  transform: none;
   display: grid;
-  justify-items: center;
+  justify-items: stretch;
   gap: 8px;
+  padding: 0 28px;
   z-index: 14;
+  pointer-events: none;
+}
+
+.drive-hud .drive-console,
+.drive-hud .drive-keys,
+.drive-hud #drive-status {
   pointer-events: auto;
 }
 
@@ -691,8 +709,7 @@ a,
 #drive-console,
 #steer-wheel,
 #drive-gas,
-#drive-brake,
-#drive-drift {
+#drive-brake {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -702,10 +719,11 @@ a,
 .drive-console {
   display: flex;
   align-items: flex-end;
-  justify-content: center;
+  justify-content: space-between;
   gap: 44px;
-  order: 1;
+  order: 3;
   position: relative;
+  width: 100%;
 }
 
 .drive-pedals {
@@ -721,41 +739,11 @@ a,
   gap: 8px;
 }
 
-.drive-drift {
-  min-height: 44px;
-  min-width: 76px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(17, 19, 21, 0.09);
-  background: #ffffff;
-  color: #111315;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
 @media (min-width: 761px) {
-  .drive-drift {
-    position: absolute;
-    left: calc(100% + 64px);
-    bottom: 10px;
-  }
-
   .brake-stack {
     min-height: 76px;
     justify-content: flex-end;
   }
-}
-
-.drive-drift[data-pressed="true"],
-.drive-drift.is-pressed {
-  background: #f7f8fa;
-  color: #2f6690;
 }
 
 .lap-chip {
@@ -781,35 +769,6 @@ a,
 
 #lap-best {
   color: #2f6690;
-}
-
-.air-streaks {
-  position: fixed;
-  inset: 0;
-  z-index: 9;
-  pointer-events: none;
-  opacity: 0;
-}
-
-body[data-boost="1"] .air-streaks {
-  opacity: 1;
-}
-
-.air-streaks span {
-  position: absolute;
-  top: 22%;
-  bottom: 28%;
-  width: 36px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(247, 248, 250, 0.72), rgba(255, 255, 255, 0));
-}
-
-.air-streaks .streak-l {
-  left: 0;
-}
-
-.air-streaks .streak-r {
-  right: 0;
-  transform: scaleX(-1);
 }
 
 .steer-wheel,
@@ -972,6 +931,7 @@ body[data-boost="1"] .air-streaks {
 
 #drive-status {
   margin: 0;
+  justify-self: center;
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
@@ -985,11 +945,41 @@ body[data-boost="1"] .air-streaks {
   order: 2;
 }
 
+.drive-keys,
 .drive-hints {
   margin: 0;
-  font-size: 11px;
-  color: var(--ink-faint);
-  order: 3;
+  justify-self: center;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(17, 19, 21, 0.12);
+  border-radius: 6px;
+  padding: 6px 10px;
+  order: 1;
+}
+
+@media (min-width: 761px) {
+  .drive-keys {
+    position: fixed;
+    top: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 17;
+    white-space: nowrap;
+  }
+
+  #drive-status {
+    position: fixed;
+    top: 96px;
+    right: 44px;
+    z-index: 17;
+  }
+}
+
+@media (pointer: coarse) {
+  .drive-keys {
+    display: none !important;
+  }
 }
 
 .spec-chip {
@@ -1171,10 +1161,12 @@ body[data-mode="drive"] .mount-hint {
   }
 
   .top-actions .quiet-btn {
-    padding: 0 5px;
-    font-size: 10px;
+    padding: 0;
+    font-size: 11px;
     min-width: 0;
     min-height: 40px;
+    border: 0;
+    background: transparent;
   }
 
   .place-cta {
@@ -1347,6 +1339,10 @@ body[data-mode="drive"] .mount-hint {
     padding-left: 18px;
   }
 
+  .drive-keys {
+    display: none !important;
+  }
+
   .steer-wheel::before {
     top: -22px;
     right: -20px;
@@ -1356,12 +1352,6 @@ body[data-mode="drive"] .mount-hint {
 
   .drive-pedals {
     gap: 14px;
-  }
-
-  .drive-drift {
-    position: static;
-    min-height: 44px;
-    min-width: 76px;
   }
 
   .lap-chip {
@@ -1470,7 +1460,6 @@ body[data-mode="drive"] .mount-hint {
 .stunt-bar button,
 .stunt-complete button,
 .lab-cert button,
-.top-actions .quiet-btn,
 .tune-foot button,
 .tune-sheet .sheet-close {
   min-height: 48px;
@@ -1481,6 +1470,12 @@ body[data-mode="drive"] .mount-hint {
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+}
+
+.place-cta.is-drive {
+  min-height: 56px;
+  font-size: 18px;
+  width: 100%;
 }
 
 .btn-primary,
@@ -1499,7 +1494,6 @@ body[data-mode="drive"] .mount-hint {
 #try-lab,
 #lab-tune,
 #tune-reset,
-.top-actions .quiet-btn,
 .tune-sheet .sheet-close {
   border: 1px solid rgba(17, 19, 21, 0.18);
   background: #ffffff;
@@ -1522,7 +1516,6 @@ body[data-mode="drive"] .mount-hint {
 #try-lab:hover,
 #lab-tune:hover,
 #tune-reset:hover,
-.top-actions .quiet-btn:hover,
 .tune-sheet .sheet-close:hover {
   background: #f7f8fa;
   color: #111315;
@@ -1539,7 +1532,6 @@ body[data-mode="drive"] .mount-hint {
 #try-lab:active,
 #lab-tune:active,
 #tune-reset:active,
-.top-actions .quiet-btn:active,
 .tune-sheet .sheet-close:active {
   transform: translateY(1px);
 }
@@ -1750,7 +1742,9 @@ body.hero-capture .skip-link {
 
   .top-actions .quiet-btn {
     min-width: 0;
-    padding: 0 6px;
-    font-size: 10px;
+    padding: 0;
+    font-size: 11px;
+    border: 0;
+    background: transparent;
   }
 }

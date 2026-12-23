@@ -4,31 +4,17 @@ import {
   roadHalfWidth,
   roadLength,
   stepRoadPose,
-  TREAD_LIFT,
-  wheelPlants,
   type RoadPose,
 } from './road';
 import type { TuneGeom } from './stunt';
 
-export const HOP_S = 0.14;
-export const SLIP_MIN = (18 * Math.PI) / 180;
-export const SLIP_MAX = (26 * Math.PI) / 180;
-export const TIER1_S = 0.8;
-export const TIER2_S = 1.9;
-export const MINI_S = 0.75;
-export const MINI_BOOST = 0.28;
-export const SUPER_S = 1.35;
-export const SUPER_BOOST = 0.45;
-const LOOK_DRIFT = (6 * Math.PI) / 180;
 const LOOK_TURN = (5 * Math.PI) / 180;
-const ROLL_DRIFT = (5.5 * Math.PI) / 180;
 const ROLL_TURN = (4.5 * Math.PI) / 180;
-const FOV_KICK = 5.5;
 
 export interface KartInput {
   throttle: number;
   steerDeg: number;
-  drift: boolean;
+  drift?: boolean;
   maxSteer: number;
 }
 
@@ -101,36 +87,6 @@ function damp(current: number, target: number, dt: number, rate: number): number
   return current + (target - current) * (1 - Math.exp(-rate * dt));
 }
 
-function slidePose(from: RoadPose, moved: RoadPose, slip: number, hopMm: number, tune: TuneGeom): RoadPose {
-  if (Math.abs(slip) <= 0.02 && hopMm === 0) return moved;
-  let x = moved.x;
-  let z = moved.z;
-  if (Math.abs(slip) > 0.02) {
-    const dx = moved.x - from.x;
-    const dz = moved.z - from.z;
-    const c = Math.cos(slip);
-    const s = Math.sin(slip);
-    x = from.x + dx * c - dz * s;
-    z = from.z + dx * s + dz * c;
-    const limit = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 8;
-    let near = projectRoad(x, z);
-    if (Math.abs(near.lateral) > limit) {
-      const clamped = Math.sign(near.lateral || 1) * limit;
-      x = near.x + near.nx * clamped;
-      z = near.z + near.nz * clamped;
-      near = projectRoad(x, z);
-    }
-  }
-  const near = projectRoad(x, z);
-  return {
-    ...moved,
-    x,
-    z,
-    y: near.height + TREAD_LIFT + hopMm,
-    plants: wheelPlants(x, z, moved.yaw, tune, near.height),
-  };
-}
-
 export function stepKart(
   pose: RoadPose,
   kart: KartState,
@@ -142,58 +98,26 @@ export function stepKart(
   const next: KartState = { ...kart };
   const steer = Number.isFinite(input.steerDeg) ? input.steerDeg : 0;
   const maxSteer = Math.max(1, input.maxSteer || 30);
-  const held = Boolean(input.drift);
-  const drifting = held && (pose.speed > 8 || kart.drifting);
-  const started = drifting && !kart.drifting;
 
-  if (started) {
-    next.driftTime = 0;
-    if (Math.abs(steer) > 3) next.slipSign = Math.sign(steer);
-  }
-
-  if (drifting && Math.abs(steer) > 3) {
-    next.driftTime = started ? safeDt : kart.driftTime + safeDt;
-    const ease = clamp(next.driftTime / HOP_S, 0, 1);
-    const amount = clamp(Math.abs(steer) / maxSteer, 0, 1);
-    const mag = SLIP_MIN + (SLIP_MAX - SLIP_MIN) * amount;
-    next.slip = -next.slipSign * mag * ease;
-    next.charge = next.driftTime >= TIER2_S ? 2 : next.driftTime >= TIER1_S ? 1 : 0;
-  } else if (!drifting && kart.drifting) {
-    if (kart.driftTime >= TIER2_S) {
-      next.turboTier = 2;
-      next.turboLeft = SUPER_S;
-    } else if (kart.driftTime >= TIER1_S) {
-      next.turboTier = 1;
-      next.turboLeft = MINI_S;
-    } else {
-      next.turboTier = 0;
-      next.turboLeft = 0;
-    }
-    next.driftTime = 0;
-    next.charge = 0;
-    next.slip = 0;
-  } else if (!drifting) {
-    next.driftTime = 0;
-    next.charge = 0;
-    next.slip = 0;
-  }
-
+  next.drifting = false;
+  next.driftTime = 0;
+  next.slip = 0;
+  next.charge = 0;
+  next.turboTier = 0;
+  next.turboLeft = 0;
   next.hopping = false;
   next.hopT = 0;
   next.hopMm = 0;
+  next.boost = 0;
+  next.dust = false;
+  next.spark = 0;
 
   const length = roadLength();
-  let boost = 0;
-  if (next.turboLeft > 0) boost = Math.max(boost, next.turboTier === 2 ? SUPER_BOOST : MINI_BOOST);
-  next.boost = boost;
-
-  const throttle = drifting ? Math.max(0.85, input.throttle) : input.throttle;
-  let moved = stepRoadPose(pose, safeDt, throttle, steer, tune, {
-    yawScale: drifting ? 0.82 : 1.58,
-    speedScale: 1 + boost,
+  const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
+    yawScale: 1.58,
+    speedScale: 1,
     curbBlend: 0.07,
   });
-  moved = slidePose(pose, moved, next.slip, next.hopMm, tune);
   const planted = projectRoad(moved.x, moved.z);
   const edge = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 8;
   if (Math.abs(planted.lateral) > edge * 0.9) next.curbPulse = 1;
@@ -209,22 +133,17 @@ export function stepKart(
   if (planted.s > 280) next.lapArmed = true;
   next.s = planted.s;
 
-  if (next.turboLeft > 0) next.turboLeft = Math.max(0, next.turboLeft - safeDt);
-  if (next.turboLeft === 0 && !drifting) next.turboTier = 0;
   next.curbPulse = Math.max(0, next.curbPulse - safeDt * 3.4);
   next.landPulse = Math.max(0, next.landPulse - safeDt * 4.2);
 
   const turning = Math.abs(steer) > 8;
-  const lookTarget = drifting ? next.slipSign * LOOK_DRIFT : turning ? Math.sign(steer || 1) * LOOK_TURN : 0;
+  const lookTarget = turning ? Math.sign(steer || 1) * LOOK_TURN : 0;
   next.lookAhead = damp(kart.lookAhead, lookTarget, safeDt, 8);
-  const rollSign = drifting ? next.slipSign : Math.sign(steer || 1);
-  const rollTarget = (drifting || turning) && Math.abs(steer) > 3
-    ? -rollSign * (drifting ? ROLL_DRIFT : ROLL_TURN) * clamp(Math.abs(steer) / maxSteer, 0.45, 1)
+  const rollSign = Math.sign(steer || 1);
+  const rollTarget = turning && Math.abs(steer) > 3
+    ? -rollSign * ROLL_TURN * clamp(Math.abs(steer) / maxSteer, 0.45, 1)
     : 0;
   next.roll = damp(kart.roll, rollTarget, safeDt, 7);
-  next.fovKick = damp(kart.fovKick, boost > 0 ? FOV_KICK : 0, safeDt, 6);
-  next.drifting = drifting;
-  next.dust = drifting && next.hopMm < 6;
-  next.spark = drifting ? next.charge : 0;
+  next.fovKick = damp(kart.fovKick, 0, safeDt, 6);
   return { pose: { ...moved, roll: next.roll, pitch: 0 }, kart: next };
 }

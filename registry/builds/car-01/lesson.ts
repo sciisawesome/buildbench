@@ -40,5 +40,5 @@ export const CAR_LESSON: readonly AssemblyStep[] = [
   step(19, 'Cockpit', 'Open-cockpit cutaway birch body', ['body'], 'A light wooden shell frames the car while leaving the drivetrain, suspension, and steering visible.'),
   step(20, 'Cockpit', 'Rear left & right rubber tires', ['wheel-rl', 'wheel-rr'], 'Grippy rubber tires transfer rear-axle torque directly onto the asphalt.'),
   step(21, 'Cockpit', 'Front left & right steering tires', ['wheel-fl', 'wheel-fr'], 'Front tires translate knuckle angle into clean cornering grip.'),
-  step(22, 'Cockpit', 'Brushed-brass hubcaps', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'], 'Hubcaps lock the wheels onto the axles so the car is ready for real roads.'),
+  step(22, 'Cockpit', 'Brushed-brass hubcaps', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'], "Hubcaps cover the wheel centers and finish the car. It's ready to drive."),
 ];

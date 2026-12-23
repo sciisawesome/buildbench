@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 from PIL import Image, ImageDraw, ImageFont
 
-HERO = "/opt/cursor/artifacts/roadster-hero-v3.png"
+HERO = "/opt/cursor/artifacts/og-hero-source.png"
 OUT = "public/og-buildbench-car.png"
+CARD_COPY = "/opt/cursor/artifacts/og-buildbench-car.png"
 
 hero = Image.open(HERO).convert("RGBA")
-# Crop the car from the studio hero and place it on the OG card.
 w, h = hero.size
-crop = hero.crop((int(w * 0.18), int(h * 0.28), int(w * 0.86), int(h * 0.78)))
-crop.thumbnail((520, 340), Image.Resampling.LANCZOS)
+crop = hero.crop((int(w * 0.26), int(h * 0.30), int(w * 0.74), int(h * 0.72)))
+crop.thumbnail((540, 360), Image.Resampling.LANCZOS)
 
 card = Image.new("RGB", (1200, 630), "#FFFFFF")
 draw = ImageDraw.Draw(card)
+
 
 def font(size, bold=False):
     candidates = [
@@ -31,14 +32,16 @@ def font(size, bold=False):
             continue
     return ImageFont.load_default()
 
+
 draw.text((64, 48), "Multi Potato Heads", fill="#666D75", font=font(22, bold=True))
 draw.text((64, 214), "Interactive Workbench · No. 1", fill="#2F6690", font=font(26))
 draw.text((64, 258), "How to Build a Car", fill="#111315", font=font(54))
-draw.text((64, 340), "Assemble 20 wooden and brass parts,", fill="#4E555E", font=font(24, bold=True))
-draw.text((64, 374), "then take the roadster onto the desk.", fill="#4E555E", font=font(24, bold=True))
+draw.text((64, 340), "Build a wooden car in 22 steps,", fill="#4E555E", font=font(24, bold=True))
+draw.text((64, 374), "then drive it.", fill="#4E555E", font=font(24, bold=True))
 draw.line((64, 548, 1136, 548), fill="#D6D9DE", width=1)
 draw.text((860, 566), "buildbench.nightlab.dev →", fill="#111315", font=font(22, bold=True))
 
-card.paste(crop, (660, 168), crop)
+card.paste(crop, (640, 150), crop)
 card.save(OUT, "PNG")
+card.save(CARD_COPY, "PNG")
 print(f"wrote {OUT}")
