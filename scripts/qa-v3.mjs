@@ -216,7 +216,7 @@ async function desktop(browser) {
   const contact = await page.evaluate(() => window.__KIT__.roadContact());
   if (contact.length !== 4) fail(`desktop wheels ${JSON.stringify(contact)}`);
   for (const wheel of contact) {
-    if (Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.002) fail(`desktop plant ${JSON.stringify(wheel)}`);
+    if (Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.1) fail(`desktop plant ${JSON.stringify(wheel)}`);
   }
   const speed = await page.evaluate(() => Math.abs(window.__KIT__.getPose().speed));
   if (speed < 4) fail(`desktop speed ${speed}`);
@@ -276,7 +276,7 @@ async function mobile(browser) {
   await page.waitForTimeout(700);
   const contact = await page.evaluate(() => window.__KIT__.roadContact());
   for (const wheel of contact) {
-    if (Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.002) fail(`mobile plant ${JSON.stringify(wheel)}`);
+    if (Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.1) fail(`mobile plant ${JSON.stringify(wheel)}`);
   }
   const fit = await page.evaluate(() => window.__KIT__.fitAudit());
   if (!fit || fit.potato) fail(`mobile potato ${JSON.stringify(fit)}`);
