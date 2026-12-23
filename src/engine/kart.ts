@@ -11,7 +11,6 @@ import {
 import type { TuneGeom } from './stunt';
 
 export const HOP_S = 0.14;
-export const HOP_MM = 12;
 export const SLIP_MIN = (18 * Math.PI) / 180;
 export const SLIP_MAX = (26 * Math.PI) / 180;
 export const TIER1_S = 0.8;
@@ -148,8 +147,6 @@ export function stepKart(
   const started = drifting && !kart.drifting;
 
   if (started) {
-    next.hopping = true;
-    next.hopT = 0;
     next.driftTime = 0;
     if (Math.abs(steer) > 3) next.slipSign = Math.sign(steer);
   }
@@ -181,19 +178,9 @@ export function stepKart(
     next.slip = 0;
   }
 
-  if (next.hopping) {
-    next.hopT += safeDt;
-    const u = next.hopT / HOP_S;
-    if (u >= 1) {
-      next.hopping = false;
-      next.hopMm = 0;
-      next.landPulse = 1;
-    } else if (u >= 0.28 && u <= 0.72) next.hopMm = HOP_MM;
-    else {
-      const edge = u < 0.5 ? u / 0.28 : (1 - u) / 0.28;
-      next.hopMm = HOP_MM * Math.sin(edge * Math.PI * 0.5);
-    }
-  } else next.hopMm = 0;
+  next.hopping = false;
+  next.hopT = 0;
+  next.hopMm = 0;
 
   const length = roadLength();
   let boost = 0;
