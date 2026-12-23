@@ -468,9 +468,11 @@ function driveLoop(now: number): void {
       remaining -= dt;
       if (steerDirect && !keySteer) {
         steerAngle = clampSteerAngle(steerAxis * state.p.maxSteer, state.p.maxSteer);
+      } else if (keySteer) {
+        steerDirect = false;
+        steerAngle = clampSteerAngle(keySteer * state.p.maxSteer, state.p.maxSteer);
       } else {
-        if (keySteer) steerDirect = false;
-        steerAngle = stepSteerAngle(steerAngle, keySteer || steerAxis, state.p.maxSteer, dt);
+        steerAngle = stepSteerAngle(steerAngle, steerAxis, state.p.maxSteer, dt);
       }
       steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
@@ -483,7 +485,6 @@ function driveLoop(now: number): void {
       viewport.setBrake(drift ? (brakeDown ? 0.28 : 0) : brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
     }
     pushKartFeel();
-    persist();
     paint();
   } finally {
     if (driving) driveHandle = requestAnimationFrame(driveLoop);

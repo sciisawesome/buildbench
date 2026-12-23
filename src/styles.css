@@ -705,6 +705,7 @@ a,
   justify-content: center;
   gap: 44px;
   order: 1;
+  position: relative;
 }
 
 .drive-pedals {
@@ -721,8 +722,8 @@ a,
 }
 
 .drive-drift {
-  min-height: 36px;
-  min-width: 72px;
+  min-height: 44px;
+  min-width: 76px;
   padding: 0 12px;
   border-radius: 6px;
   border: 1px solid rgba(17, 19, 21, 0.09);
@@ -736,6 +737,19 @@ a,
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+@media (min-width: 761px) {
+  .drive-drift {
+    position: absolute;
+    left: calc(100% + 64px);
+    bottom: 10px;
+  }
+
+  .brake-stack {
+    min-height: 76px;
+    justify-content: flex-end;
+  }
 }
 
 .drive-drift[data-pressed="true"],
@@ -1345,7 +1359,8 @@ body[data-mode="drive"] .mount-hint {
   }
 
   .drive-drift {
-    min-height: 40px;
+    position: static;
+    min-height: 44px;
     min-width: 76px;
   }
 

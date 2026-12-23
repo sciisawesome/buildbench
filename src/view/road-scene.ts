@@ -195,7 +195,7 @@ export class RoadScene {
       mats.forEach((mat, index) => {
         const center = (index + 0.5) / Math.max(1, mats.length);
         const dist = Math.abs(sweep - center);
-        mat.emissiveIntensity = 0.05 + Math.max(0, 1 - dist * 3.1) * 0.2;
+        mat.emissiveIntensity = 0.12 + Math.max(0, 1 - dist * 3.1) * 0.22;
       });
     });
   }
@@ -250,20 +250,20 @@ export class RoadScene {
         const color = brass ? PALETTE.brassSatin : PALETTE.accent;
         const mat = new THREE.MeshStandardMaterial({
           color,
-          roughness: 0.62,
-          metalness: 0.18,
+          roughness: 0.38,
+          metalness: 0.12,
           emissive: color,
-          emissiveIntensity: 0.06,
+          emissiveIntensity: 0.14,
         });
         mats.push(mat);
         const mark = new THREE.Group();
         for (const side of [-1, 1]) {
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(28, 0.22, 3.6), mat);
-          arm.position.set(-6, 0, side * 6.2);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(52, 0.28, 7.4), mat);
+          arm.position.set(-10, 0, side * 11.4);
           arm.rotation.y = side * 0.62;
           mark.add(arm);
         }
-        const along = (chevron - 1) * 22;
+        const along = (chevron - 1) * 38;
         mark.position.set(
           sample.x + sample.tx * along,
           sample.height + 0.24,

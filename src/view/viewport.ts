@@ -490,7 +490,7 @@ export class Viewport {
       this.controls.target.copy(desiredLook);
       this.chaseReady = true;
     } else {
-      const blend = 1 - Math.exp(-7.5 * dt);
+      const blend = 1 - Math.exp(-22 * dt);
       this.camera.position.lerp(desiredCam, blend);
       this.controls.target.lerp(desiredLook, blend);
     }

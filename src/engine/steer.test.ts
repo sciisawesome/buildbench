@@ -3,11 +3,10 @@ import { describe, it } from 'node:test';
 import { stepSteerAngle } from './steer';
 
 describe('steering ramp damping', () => {
-  it('ramps toward full lock instead of snapping instantly', () => {
-    const next = stepSteerAngle(0, 1, 30, 0.05);
-    assert.ok(next > 0);
-    assert.ok(next < 30);
-    assert.ok(next < 8);
+  it('snaps to the held lock on the next step', () => {
+    assert.equal(stepSteerAngle(0, 1, 30, 1 / 60), 30);
+    assert.equal(stepSteerAngle(0, -1, 30, 1 / 60), -30);
+    assert.equal(stepSteerAngle(0, 0.5, 30, 1 / 60), 15);
   });
 
   it('returns toward center with damping after the input is released', () => {

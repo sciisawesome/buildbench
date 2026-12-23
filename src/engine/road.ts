@@ -6,6 +6,14 @@ import type { ParamValues } from '../framework/types';
 import type { TuneGeom } from './stunt';
 
 export const TREAD_LIFT = 0.2;
+/** Drive-loop speed is stored in model units; the HUD shows units / 32 as m/s. */
+export const ROAD_SPEED_MPS = 32;
+export const ROAD_ACCEL = 248;
+export const ROAD_BRAKE = 360;
+export const ROAD_COAST = 0.72;
+export const ROAD_MAX_SPEED = 172;
+export const ROAD_MAX_REVERSE = 24;
+export const ROAD_MAX_SPEED_LEGACY = 86;
 
 const CORNER_R = 480;
 const LONG_STRAIGHT = 920;
@@ -331,10 +339,10 @@ export function stepRoadPose(
   const speedScale = Number.isFinite(handling.speedScale) ? handling.speedScale ?? 1 : 1;
   const curbBlend = Number.isFinite(handling.curbBlend) ? handling.curbBlend ?? 0.22 : 0.22;
   let speed = Number.isFinite(pose.speed) ? pose.speed : 0;
-  if (throttle > 0) speed += throttle * 96 * safeDt;
-  else if (throttle < 0) speed += throttle * 170 * safeDt;
-  else speed *= Math.exp(-0.55 * safeDt);
-  speed = clamp(speed, -14, 86);
+  if (throttle > 0) speed += throttle * ROAD_ACCEL * safeDt;
+  else if (throttle < 0) speed += throttle * ROAD_BRAKE * safeDt;
+  else speed *= Math.exp(-ROAD_COAST * safeDt);
+  speed = clamp(speed, -ROAD_MAX_REVERSE, ROAD_MAX_SPEED);
   const driveSpeed = speed * speedScale;
   const yawRate = bicycleYawRate(driveSpeed, steerDeg, tune.wheelbase) * yawScale;
   let yaw = pose.yaw + yawRate * safeDt;

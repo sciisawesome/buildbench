@@ -54,6 +54,7 @@ export interface KartState {
   best: number | null;
   s: number;
   lapArmed: boolean;
+  lapClock: boolean;
   curbPulse: number;
   landPulse: number;
   lookAhead: number;
@@ -83,6 +84,7 @@ export function createKart(s = 0): KartState {
     best: null,
     s,
     lapArmed: false,
+    lapClock: false,
     curbPulse: 0,
     landPulse: 0,
     lookAhead: 0,
@@ -240,7 +242,8 @@ export function stepKart(
     next.lap += 1;
     next.lapTime = 0;
     next.lapArmed = false;
-  } else next.lapTime += safeDt;
+  } else if (next.lapClock) next.lapTime += safeDt;
+  if (!next.lapClock && Math.abs(moved.speed) > 0.8) next.lapClock = true;
   if (planted.s > 280) next.lapArmed = true;
   next.s = planted.s;
 
