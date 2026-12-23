@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 import {
   createKart,
   formatLapTime,
-  HOP_MM,
   stepKart,
   type KartState,
 } from './kart';
@@ -37,14 +36,28 @@ function hold(
 }
 
 describe('mario kart drive feel', () => {
-  it('hops about 12 mm when a drift starts, then lands', () => {
+  it('keeps hopMm at 0 and skips the landing squash when a drift starts', () => {
     const start = rolling();
-    const air = stepKart(start.pose, start.kart, 0.07, { throttle: 1, steerDeg: 22, drift: true, maxSteer: 30 }, tune);
-    assert.ok(air.kart.hopMm > HOP_MM - 0.2 && air.kart.hopMm <= HOP_MM);
-    assert.ok(air.pose.y > start.pose.y + 10);
-    const landed = hold(start.pose, start.kart, 0.14, 22, true);
-    assert.ok(landed.kart.hopMm < 0.5);
-    assert.ok(landed.kart.landPulse > 0);
+    const startRide = start.pose.y - projectRoad(start.pose.x, start.pose.z).height;
+    let pose = start.pose;
+    let kart = start.kart;
+    let maxHop = 0;
+    let maxLand = 0;
+    let maxRide = startRide;
+    for (let i = 0; i < 8; i += 1) {
+      const stepped = stepKart(pose, kart, 0.05, { throttle: 1, steerDeg: 22, drift: true, maxSteer: 30 }, tune);
+      pose = stepped.pose;
+      kart = stepped.kart;
+      maxHop = Math.max(maxHop, kart.hopMm);
+      maxLand = Math.max(maxLand, kart.landPulse);
+      maxRide = Math.max(maxRide, pose.y - projectRoad(pose.x, pose.z).height);
+      assert.equal(kart.hopping, false);
+    }
+    assert.equal(maxHop, 0);
+    assert.equal(maxLand, 0);
+    assert.ok(Math.abs(maxRide - startRide) < 0.05, `ride rose ${maxRide - startRide}`);
+    assert.equal(kart.drifting, true);
+    assert.ok(Math.abs(kart.slip) > 0.2, `slip ${kart.slip}`);
   });
 
   it('holds a controlled 18 to 26 degree slip and looks into the drift', () => {
