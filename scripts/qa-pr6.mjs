@@ -178,7 +178,7 @@ try {
     twitter: document.querySelector('meta[name="twitter:card"]')?.getAttribute('content'),
     bg: getComputedStyle(document.body).backgroundColor,
   }));
-  if (meta.description !== 'Put together a wooden push-car with working rack-and-pinion steering and drive it in your browser.') {
+  if (meta.description !== 'Put together a wooden electric car with working rack-and-pinion steering and drive it in your browser.') {
     throw new Error(`meta description ${meta.description}`);
   }
   if (meta.ogTitle !== 'How to Build a Car — Multi Potato Heads' || meta.twitter !== 'summary_large_image') {

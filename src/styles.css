@@ -677,13 +677,21 @@ a,
 
 .drive-hud {
   position: fixed;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  transform: none;
   display: grid;
-  justify-items: center;
+  justify-items: stretch;
   gap: 8px;
+  padding: 0 28px;
   z-index: 14;
+  pointer-events: none;
+}
+
+.drive-hud .drive-console,
+.drive-hud .drive-keys,
+.drive-hud #drive-status {
   pointer-events: auto;
 }
 
@@ -702,10 +710,11 @@ a,
 .drive-console {
   display: flex;
   align-items: flex-end;
-  justify-content: center;
+  justify-content: space-between;
   gap: 44px;
-  order: 1;
+  order: 3;
   position: relative;
+  width: 100%;
 }
 
 .drive-pedals {
@@ -741,9 +750,7 @@ a,
 
 @media (min-width: 761px) {
   .drive-drift {
-    position: absolute;
-    left: calc(100% + 64px);
-    bottom: 10px;
+    position: static;
   }
 
   .brake-stack {
@@ -972,6 +979,7 @@ body[data-boost="1"] .air-streaks {
 
 #drive-status {
   margin: 0;
+  justify-self: center;
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
@@ -985,11 +993,41 @@ body[data-boost="1"] .air-streaks {
   order: 2;
 }
 
+.drive-keys,
 .drive-hints {
   margin: 0;
-  font-size: 11px;
-  color: var(--ink-faint);
-  order: 3;
+  justify-self: center;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(17, 19, 21, 0.12);
+  border-radius: 6px;
+  padding: 6px 10px;
+  order: 1;
+}
+
+@media (min-width: 761px) {
+  .drive-keys {
+    position: fixed;
+    top: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 17;
+    white-space: nowrap;
+  }
+
+  #drive-status {
+    position: fixed;
+    top: 96px;
+    right: 44px;
+    z-index: 17;
+  }
+}
+
+@media (pointer: coarse) {
+  .drive-keys {
+    display: none !important;
+  }
 }
 
 .spec-chip {
@@ -1347,6 +1385,10 @@ body[data-mode="drive"] .mount-hint {
     padding-left: 18px;
   }
 
+  .drive-keys {
+    display: none !important;
+  }
+
   .steer-wheel::before {
     top: -22px;
     right: -20px;
@@ -1481,6 +1523,12 @@ body[data-mode="drive"] .mount-hint {
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+}
+
+.place-cta.is-drive {
+  min-height: 56px;
+  font-size: 18px;
+  width: 100%;
 }
 
 .btn-primary,

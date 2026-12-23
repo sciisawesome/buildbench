@@ -7,6 +7,7 @@ import {
   allInstalled,
   canPlace,
   installedFromStep,
+  buildWhisper,
   nextOpenPart,
   stepCaption,
   stepFromInstalled,
@@ -73,11 +74,15 @@ describe('interactive build flow', () => {
     assert.equal(CAR_LESSON.length, 22);
     for (const step of CAR_LESSON) {
       assert.ok(step.caption.trim().length > 12, `step ${step.n} caption`);
-      assert.equal((step.caption.match(/[.!?]/g) ?? []).length, 1, `step ${step.n} sentence count`);
+      const sentences = (step.caption.match(/[.!?]/g) ?? []).length;
+      assert.equal(sentences, step.n === 22 ? 2 : 1, `step ${step.n} sentence count`);
       assert.equal(/honest/i.test(step.caption), false, `step ${step.n} filler`);
     }
     assert.equal(stepCaption([]), CAR_LESSON[0]?.caption);
     assert.equal(stepCaption(['chassis']), CAR_LESSON[1]?.caption);
+    assert.equal(CAR_LESSON[21]?.caption, "Hubcaps cover the wheel centers and finish the car. It's ready to drive.");
+    assert.equal(stepCaption(installedFromStep(22)), CAR_LESSON[21]?.caption);
+    assert.equal(buildWhisper(installedFromStep(22)), 'Your car is ready');
   });
 
   it('names the subsystem animation when a subsystem step is complete', () => {

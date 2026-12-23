@@ -82,6 +82,7 @@ let reframePending = false;
 let unlocked = allInstalled(state.a);
 let crashed = false;
 let completed = false;
+let driveHintUntil = 0;
 let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
 const keys = new Set<string>();
@@ -146,7 +147,8 @@ mountChrome(chromeHost, {
   onPlace: () => placeSelected(),
   onReframe: () => {
     reframePending = true;
-    viewport.reframe();
+    if (mode === 'build' && allInstalled(state.a)) viewport.frameFinishedCar();
+    else viewport.reframe();
     paint();
   },
   onReassemble: () => reassembleRetry(),
@@ -249,6 +251,7 @@ function placeSelected(): void {
   if (allInstalled(installed)) {
     unlocked = true;
     reframePending = true;
+    viewport.setFinishedFrame(true);
   } else {
     const next = nextOpenPart(installed);
     if (next) pickPart(next);
@@ -314,8 +317,7 @@ function seatPart(part: string, targetId: string | null): void {
   if (allInstalled(result.installed)) {
     unlocked = true;
     reframePending = true;
-    viewport.reframeOverview();
-    window.setTimeout(() => enterDrive(), 1700);
+    viewport.setFinishedFrame(true);
   } else {
     continueGroupSelection(part);
   }
@@ -329,7 +331,7 @@ function instantBuild(): void {
   showHint('');
   setInstalled(ALL_INSTANCE_IDS);
   reframePending = true;
-  viewport.reframeOverview();
+  viewport.frameFinishedCar();
 }
 
 function resetBench(): void {
@@ -351,6 +353,7 @@ function resetBench(): void {
   stopSubsystemAnim();
   viewport.clearTracks();
   viewport.restoreCarParts();
+  viewport.setFinishedFrame(false);
   showRemix(false);
   persist();
   paint();
@@ -381,6 +384,7 @@ function enterDrive(): void {
   pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('drive');
+  driveHintUntil = performance.now() + 3600;
   lastTick = performance.now();
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
   paint();
@@ -413,7 +417,8 @@ function enterBuild(): void {
   selected = nextOpenPart(state.a);
   persist();
   paint();
-  frameSelectedSeat();
+  if (allInstalled(state.a)) viewport.frameFinishedCar();
+  else frameSelectedSeat();
 }
 
 function resetDriveLine(): void {
@@ -551,8 +556,10 @@ function buildAnimLoop(): void {
   }
   paint();
   if (animProgress() >= 1) {
+    const finishedHero = buildAnim.name === 'hero';
     buildAnim = null;
     buildAnimHandle = 0;
+    if (finishedHero) viewport.frameFinishedCar();
     paint();
     return;
   }
@@ -636,6 +643,7 @@ function paint(): void {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     inspectActions: Boolean(inspected),
+    keyHint: mode === 'drive' && performance.now() < driveHintUntil,
     lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
     boost: kart.boost > 0,
     crashed,

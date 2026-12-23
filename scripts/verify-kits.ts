@@ -55,7 +55,8 @@ for (const build of BUILDS) {
 for (const step of CAR_LESSON) {
   publicCopy(`${step.title} ${step.instruction} ${step.takeaway} ${step.caption}`, `lesson.${step.n}`);
   if (!step.caption || !step.caption.trim()) fail(`lesson.${step.n} is missing a caption`);
-  if ((step.caption.match(/[.!?]/g) ?? []).length !== 1) fail(`lesson.${step.n} caption must be one sentence`);
+  const sentences = (step.caption.match(/[.!?]/g) ?? []).length;
+  if (sentences !== (step.n === 22 ? 2 : 1)) fail(`lesson.${step.n} caption must be ${step.n === 22 ? 'two sentences' : 'one sentence'}`);
 }
 
 const reference = solveMotion(car01, params, { rollDistance: 0, steerInput: 20 });

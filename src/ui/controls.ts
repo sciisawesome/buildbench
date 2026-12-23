@@ -2,6 +2,7 @@ import type { LabState } from '../state/url';
 import {
   ALL_INSTANCE_IDS,
   TRAY_GROUPS,
+  allInstalled,
   buildWhisper,
   currentLessonStep,
   nextInGroup,
@@ -92,6 +93,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <div class="air-streaks" id="air-streaks" aria-hidden="true"><span class="streak-l"></span><span class="streak-r"></span></div>
     <div class="drive-hud" id="drive-hud" hidden>
+      <p class="drive-keys" id="drive-keys" hidden>W/↑ gas · S/↓ brake · A D or ← → steer · Space drift</p>
       <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
       ${driveConsoleMarkup()}
     </div>
@@ -114,7 +116,11 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstant());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
-  root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
+  root.querySelector('#place-part')?.addEventListener('click', () => {
+    const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
+    if (placeBtn?.dataset.action === 'drive') handlers.onDrive();
+    else handlers.onPlace();
+  });
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
 
@@ -241,6 +247,7 @@ export function syncChrome(
     inspectActions?: boolean;
     lap?: { lap: number; time: number; best: number | null };
     boost?: boolean;
+    keyHint?: boolean;
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
@@ -279,12 +286,26 @@ export function syncChrome(
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
   const open = openLessonStep(state.a);
   const lesson = currentLessonStep(state.a);
+  const finished = allInstalled(state.a);
   if (placeBtn) {
-    placeBtn.hidden = !open;
-    placeBtn.textContent = open ? `Place ${open.title}` : 'Complete';
+    if (finished && mode === 'build' && !inspected) {
+      placeBtn.hidden = false;
+      placeBtn.textContent = 'Drive it';
+      placeBtn.dataset.action = 'drive';
+      placeBtn.classList.add('is-drive');
+    } else {
+      placeBtn.hidden = !open;
+      placeBtn.textContent = open ? `Place ${open.title}` : 'Complete';
+      placeBtn.dataset.action = 'place';
+      placeBtn.classList.remove('is-drive');
+    }
     placeBtn.disabled = false;
   }
   void lesson;
+
+  const keysHint = root.querySelector<HTMLElement>('#drive-keys');
+  const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
+  if (keysHint) keysHint.hidden = mode !== 'drive' || touchUi || !extras.keyHint;
 
   const status = root.querySelector('#drive-status');
   if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`;

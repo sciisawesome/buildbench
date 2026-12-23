@@ -327,9 +327,10 @@ export function partLabel(id: InstanceId): string {
 }
 
 export function buildWhisper(installed: readonly string[]): string {
+  if (!nextOpenPart(installed)) return 'Your car is ready';
   const step = currentLessonStep(installed);
   const total = CAR_LESSON.length;
-  if (!step) return `Cockpit · Step ${total} / ${total} · Roadster complete`;
+  if (!step) return 'Your car is ready';
   return `${step.subsystem} · Step ${step.n} / ${total} · ${step.title}`;
 }
 
