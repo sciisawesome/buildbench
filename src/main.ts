@@ -706,6 +706,8 @@ function paint(): void {
     isDriving: () => driving,
     portScreenPoint: (id: string) => viewport.portScreenPoint(id),
     partScreenPoint: (id: string) => viewport.partScreenPoint(id),
+    partWorldPoint: (id: string) => viewport.partWorldPoint(id),
+    wheelWorldVertices: (id: string) => viewport.wheelWorldVertices(id),
     getPose: () => pose,
     fitAudit: () => viewport.fitAudit(),
     roadContact: () => viewport.roadContact(),

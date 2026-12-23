@@ -784,13 +784,22 @@ export class Viewport {
 
   private snapWheelsToRoad(): void {
     const radius = wheelRadius(this.lastApply?.params ?? {});
+    const hubs: Record<string, string> = {
+      'wheel-fl': 'hub-fl',
+      'wheel-fr': 'hub-fr',
+      'wheel-rl': 'hub-rl',
+      'wheel-rr': 'hub-rr',
+    };
     for (const id of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']) {
       const root = this.instances.get(id)?.root;
       if (!root?.visible) continue;
       root.updateWorldMatrix(true, true);
       const pos = root.getWorldPosition(new THREE.Vector3());
       const road = projectRoad(pos.x, pos.z).height;
-      root.position.y += road + radius + 0.2 - pos.y;
+      const dy = road + radius + 0.2 - pos.y;
+      root.position.y += dy;
+      const hub = this.instances.get(hubs[id] ?? '')?.root;
+      if (hub?.visible) hub.position.y += dy;
     }
   }
 
@@ -946,6 +955,34 @@ export class Viewport {
       x: rect.left + ((projected.x + 1) / 2) * rect.width,
       y: rect.top + ((-projected.y + 1) / 2) * rect.height,
     };
+  }
+
+  partWorldPoint(instanceId: string): { x: number; y: number; z: number } | null {
+    const item = this.instances.get(instanceId);
+    if (!item || !item.root.visible) return null;
+    const world = new THREE.Vector3();
+    item.root.updateWorldMatrix(true, true);
+    item.root.getWorldPosition(world);
+    return { x: world.x, y: world.y, z: world.z };
+  }
+
+  wheelWorldVertices(instanceId: string): Array<{ x: number; y: number; z: number }> {
+    const item = this.instances.get(instanceId);
+    if (!item || !item.root.visible) return [];
+    const points: Array<{ x: number; y: number; z: number }> = [];
+    const world = new THREE.Vector3();
+    item.root.updateWorldMatrix(true, true);
+    item.root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      const position = mesh.geometry?.getAttribute?.('position');
+      if (!position) return;
+      for (let i = 0; i < position.count; i += 1) {
+        world.fromBufferAttribute(position, i);
+        mesh.localToWorld(world);
+        points.push({ x: world.x, y: world.y, z: world.z });
+      }
+    });
+    return points;
   }
 
   recordTracks(params: ParamValues, installed: readonly string[]): void {
