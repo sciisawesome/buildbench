@@ -1,9 +1,8 @@
 import { clamp } from './math';
 
-const RAMP_DEG_PER_SEC = 78;
-const RETURN_DAMPING = 7.4;
+const RETURN_DAMPING = 12;
 
-/** Smooth steering ramp toward the held input, then return-to-center damping. */
+/** Held steer snaps to the commanded lock on the next step; release still damps home. */
 export function stepSteerAngle(
   current: number,
   input: number,
@@ -15,11 +14,7 @@ export function stepSteerAngle(
   const safeDt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0;
   const held = clamp(Number.isFinite(input) ? input : 0, -1, 1);
   const target = held * lock;
-  if (Math.abs(held) > 0.01) {
-    const delta = target - safeCurrent;
-    const step = Math.sign(delta) * Math.min(Math.abs(delta), RAMP_DEG_PER_SEC * safeDt);
-    return clamp(safeCurrent + step, -lock, lock);
-  }
+  if (Math.abs(held) > 0.01) return clamp(target, -lock, lock);
   const next = safeCurrent * Math.exp(-RETURN_DAMPING * safeDt);
   return Math.abs(next) < 0.12 ? 0 : clamp(next, -lock, lock);
 }

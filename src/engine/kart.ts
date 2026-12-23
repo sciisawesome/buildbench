@@ -1,6 +1,5 @@
 import { clamp } from './math';
 import {
-  boostStripSamples,
   projectRoad,
   roadHalfWidth,
   roadLength,
@@ -21,8 +20,6 @@ export const MINI_S = 0.75;
 export const MINI_BOOST = 0.28;
 export const SUPER_S = 1.35;
 export const SUPER_BOOST = 0.45;
-export const STRIP_S = 0.9;
-export const STRIP_BOOST = 0.4;
 const LOOK_DRIFT = (6 * Math.PI) / 180;
 const LOOK_TURN = (5 * Math.PI) / 180;
 const ROLL_DRIFT = (5.5 * Math.PI) / 180;
@@ -47,13 +44,12 @@ export interface KartState {
   charge: 0 | 1 | 2;
   turboTier: 0 | 1 | 2;
   turboLeft: number;
-  stripLeft: number;
-  stripReady: boolean[];
   lap: number;
   lapTime: number;
   best: number | null;
   s: number;
   lapArmed: boolean;
+  lapClock: boolean;
   curbPulse: number;
   landPulse: number;
   lookAhead: number;
@@ -76,13 +72,12 @@ export function createKart(s = 0): KartState {
     charge: 0,
     turboTier: 0,
     turboLeft: 0,
-    stripLeft: 0,
-    stripReady: [true, true, true],
     lap: 1,
     lapTime: 0,
     best: null,
     s,
     lapArmed: false,
+    lapClock: false,
     curbPulse: 0,
     landPulse: 0,
     lookAhead: 0,
@@ -105,11 +100,6 @@ export function formatLapTime(seconds: number): string {
 
 function damp(current: number, target: number, dt: number, rate: number): number {
   return current + (target - current) * (1 - Math.exp(-rate * dt));
-}
-
-function loopGap(a: number, b: number, length: number): number {
-  const delta = Math.abs(a - b);
-  return Math.min(delta, length - delta);
 }
 
 function slidePose(from: RoadPose, moved: RoadPose, slip: number, hopMm: number, tune: TuneGeom): RoadPose {
@@ -150,7 +140,7 @@ export function stepKart(
   tune: TuneGeom,
 ): { pose: RoadPose; kart: KartState } {
   const safeDt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0;
-  const next: KartState = { ...kart, stripReady: kart.stripReady.slice() };
+  const next: KartState = { ...kart };
   const steer = Number.isFinite(input.steerDeg) ? input.steerDeg : 0;
   const maxSteer = Math.max(1, input.maxSteer || 30);
   const held = Boolean(input.drift);
@@ -206,21 +196,8 @@ export function stepKart(
   } else next.hopMm = 0;
 
   const length = roadLength();
-  const preview = projectRoad(
-    pose.x + Math.cos(pose.yaw) * Math.max(pose.speed, 12) * safeDt,
-    pose.z + Math.sin(pose.yaw) * Math.max(pose.speed, 12) * safeDt,
-  );
-  boostStripSamples().forEach((strip, index) => {
-    const along = loopGap(preview.s, strip.s, length);
-    if (along < 36 && pose.speed > 10 && next.stripReady[index]) {
-      next.stripLeft = Math.max(next.stripLeft, STRIP_S);
-      next.stripReady[index] = false;
-    } else if (along > 150) next.stripReady[index] = true;
-  });
-
   let boost = 0;
   if (next.turboLeft > 0) boost = Math.max(boost, next.turboTier === 2 ? SUPER_BOOST : MINI_BOOST);
-  if (next.stripLeft > 0) boost = Math.max(boost, STRIP_BOOST);
   next.boost = boost;
 
   const throttle = drifting ? Math.max(0.85, input.throttle) : input.throttle;
@@ -240,13 +217,13 @@ export function stepKart(
     next.lap += 1;
     next.lapTime = 0;
     next.lapArmed = false;
-  } else next.lapTime += safeDt;
+  } else if (next.lapClock) next.lapTime += safeDt;
+  if (!next.lapClock && Math.abs(moved.speed) > 0.8) next.lapClock = true;
   if (planted.s > 280) next.lapArmed = true;
   next.s = planted.s;
 
   if (next.turboLeft > 0) next.turboLeft = Math.max(0, next.turboLeft - safeDt);
   if (next.turboLeft === 0 && !drifting) next.turboTier = 0;
-  if (next.stripLeft > 0) next.stripLeft = Math.max(0, next.stripLeft - safeDt);
   next.curbPulse = Math.max(0, next.curbPulse - safeDt * 3.4);
   next.landPulse = Math.max(0, next.landPulse - safeDt * 4.2);
 

@@ -490,7 +490,7 @@ export class Viewport {
       this.controls.target.copy(desiredLook);
       this.chaseReady = true;
     } else {
-      const blend = 1 - Math.exp(-7.5 * dt);
+      const blend = 1 - Math.exp(-22 * dt);
       this.camera.position.lerp(desiredCam, blend);
       this.controls.target.lerp(desiredLook, blend);
     }
@@ -783,14 +783,23 @@ export class Viewport {
   }
 
   private snapWheelsToRoad(): void {
+    const radius = wheelRadius(this.lastApply?.params ?? {});
+    const hubs: Record<string, string> = {
+      'wheel-fl': 'hub-fl',
+      'wheel-fr': 'hub-fr',
+      'wheel-rl': 'hub-rl',
+      'wheel-rr': 'hub-rr',
+    };
     for (const id of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']) {
       const root = this.instances.get(id)?.root;
       if (!root?.visible) continue;
       root.updateWorldMatrix(true, true);
-      const box = new THREE.Box3().setFromObject(root);
       const pos = root.getWorldPosition(new THREE.Vector3());
       const road = projectRoad(pos.x, pos.z).height;
-      root.position.y += road - box.min.y;
+      const dy = road + radius + 0.2 - pos.y;
+      root.position.y += dy;
+      const hub = this.instances.get(hubs[id] ?? '')?.root;
+      if (hub?.visible) hub.position.y += dy;
     }
   }
 
@@ -946,6 +955,34 @@ export class Viewport {
       x: rect.left + ((projected.x + 1) / 2) * rect.width,
       y: rect.top + ((-projected.y + 1) / 2) * rect.height,
     };
+  }
+
+  partWorldPoint(instanceId: string): { x: number; y: number; z: number } | null {
+    const item = this.instances.get(instanceId);
+    if (!item || !item.root.visible) return null;
+    const world = new THREE.Vector3();
+    item.root.updateWorldMatrix(true, true);
+    item.root.getWorldPosition(world);
+    return { x: world.x, y: world.y, z: world.z };
+  }
+
+  wheelWorldVertices(instanceId: string): Array<{ x: number; y: number; z: number }> {
+    const item = this.instances.get(instanceId);
+    if (!item || !item.root.visible) return [];
+    const points: Array<{ x: number; y: number; z: number }> = [];
+    const world = new THREE.Vector3();
+    item.root.updateWorldMatrix(true, true);
+    item.root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      const position = mesh.geometry?.getAttribute?.('position');
+      if (!position) return;
+      for (let i = 0; i < position.count; i += 1) {
+        world.fromBufferAttribute(position, i);
+        mesh.localToWorld(world);
+        points.push({ x: world.x, y: world.y, z: world.z });
+      }
+    });
+    return points;
   }
 
   recordTracks(params: ParamValues, installed: readonly string[]): void {
@@ -1312,7 +1349,7 @@ export class Viewport {
     for (const id of ids) {
       const root = this.instances.get(id)?.root;
       if (!root) continue;
-      const box = new THREE.Box3().setFromObject(root);
+      const box = new THREE.Box3().setFromObject(root, true);
       const pos = root.getWorldPosition(new THREE.Vector3());
       rows.push({ id, wheelBottomY: box.min.y, roadTopY: projectRoad(pos.x, pos.z).height });
     }

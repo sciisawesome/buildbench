@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { boostStripSamples, closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
+import { closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
 import { PALETTE } from './palette';
 
 const ASPHALT = '#4A4E54';
@@ -183,7 +183,6 @@ export class RoadScene {
 
     this.root.add(ground, berm, asphalt, curb, marks, shoulders);
     this.addFinish(samples[0]!, half);
-    this.addBoosts();
     this.addLandmarks(samples, half);
     this.root.visible = false;
   }
@@ -195,7 +194,7 @@ export class RoadScene {
       mats.forEach((mat, index) => {
         const center = (index + 0.5) / Math.max(1, mats.length);
         const dist = Math.abs(sweep - center);
-        mat.emissiveIntensity = 0.05 + Math.max(0, 1 - dist * 3.1) * 0.2;
+        mat.emissiveIntensity = 0.16 + Math.max(0, 1 - dist * 3.1) * 0.2;
       });
     });
   }
@@ -234,47 +233,6 @@ export class RoadScene {
         group.add(mesh);
       }
     }
-    this.root.add(group);
-  }
-
-  private addBoosts(): void {
-    const group = new THREE.Group();
-    group.name = 'boost-strips';
-    const strips = boostStripSamples();
-    strips.forEach((sample, index) => {
-      const strip = new THREE.Group();
-      strip.name = 'boost-strip';
-      const mats: THREE.MeshStandardMaterial[] = [];
-      for (let chevron = 0; chevron < 3; chevron += 1) {
-        const brass = (index + chevron) % 2 === 1;
-        const color = brass ? PALETTE.brassSatin : PALETTE.accent;
-        const mat = new THREE.MeshStandardMaterial({
-          color,
-          roughness: 0.62,
-          metalness: 0.18,
-          emissive: color,
-          emissiveIntensity: 0.06,
-        });
-        mats.push(mat);
-        const mark = new THREE.Group();
-        for (const side of [-1, 1]) {
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(28, 0.22, 3.6), mat);
-          arm.position.set(-6, 0, side * 6.2);
-          arm.rotation.y = side * 0.62;
-          mark.add(arm);
-        }
-        const along = (chevron - 1) * 22;
-        mark.position.set(
-          sample.x + sample.tx * along,
-          sample.height + 0.24,
-          sample.z + sample.tz * along,
-        );
-        mark.rotation.y = Math.atan2(sample.tx, sample.tz);
-        strip.add(mark);
-      }
-      this.sweepMats.push(mats);
-      group.add(strip);
-    });
     this.root.add(group);
   }
 

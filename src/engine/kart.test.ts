@@ -7,7 +7,8 @@ import {
   stepKart,
   type KartState,
 } from './kart';
-import { boostStripSamples, projectRoad, roadHalfWidth, roadLength, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
+import { boostStripSamples, projectRoad, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, roadHalfWidth, roadLength, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
+import { stepSteerAngle } from './steer';
 import type { TuneGeom } from './stunt';
 
 const tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadius: 18 };
@@ -99,40 +100,25 @@ describe('mario kart drive feel', () => {
     assert.ok(superFrames * 0.05 >= 1.3 && superFrames * 0.05 <= 1.45, `tier2 window ${superFrames * 0.05}`);
   });
 
-  it('surges +40% for 0.9 s when the car rolls over a boost strip', () => {
+  it('does not surge when the car rolls over a former boost-strip location', () => {
     const strips = boostStripSamples();
     assert.equal(strips.length, 3);
-    const gaps = [
-      Math.abs(strips[0]!.s - strips[1]!.s),
-      Math.abs(strips[1]!.s - strips[2]!.s),
-      Math.abs(strips[0]!.s - strips[2]!.s),
-    ];
-    for (const gap of gaps) assert.ok(gap > 300, `strip gap ${gap}`);
-    const strip = strips[0]!;
-    const pose: RoadPose = {
-      ...roadSpawn(tune),
-      x: strip.x - strip.tx * 28,
-      z: strip.z - strip.tz * 28,
-      yaw: Math.atan2(strip.tz, strip.tx),
-      speed: 55,
-    };
-    let kart = createKart(projectRoad(pose.x, pose.z).s);
-    let stepped = { pose, kart };
-    let hit = false;
-    for (let i = 0; i < 12 && !hit; i += 1) {
-      stepped = stepKart(stepped.pose, stepped.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      hit = stepped.kart.stripLeft > 0;
+    for (const strip of strips) {
+      const pose: RoadPose = {
+        ...roadSpawn(tune),
+        x: strip.x - strip.tx * 28,
+        z: strip.z - strip.tz * 28,
+        yaw: Math.atan2(strip.tz, strip.tx),
+        speed: 55,
+      };
+      let kart = createKart(projectRoad(pose.x, pose.z).s);
+      let stepped = { pose, kart };
+      for (let i = 0; i < 12; i += 1) {
+        stepped = stepKart(stepped.pose, stepped.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+        assert.equal(stepped.kart.boost, 0);
+        assert.ok(stepped.pose.speed <= ROAD_MAX_SPEED + 0.01, `speed ${stepped.pose.speed}`);
+      }
     }
-    assert.equal(hit, true);
-    assert.equal(stepped.kart.boost, 0.4);
-    const before = 55;
-    assert.ok(stepped.pose.speed > before * 1.25);
-    let frames = 0;
-    while (stepped.kart.stripLeft > 0 && frames < 30) {
-      stepped = stepKart(stepped.pose, stepped.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      frames += 1;
-    }
-    assert.ok(frames * 0.05 >= 0.85 && frames * 0.05 <= 1, `strip window ${frames * 0.05}`);
   });
 
   it('increments the lap and keeps the best time after Start/Finish', () => {
@@ -200,5 +186,53 @@ describe('mario kart drive feel', () => {
     }
     const origin = roadSpawn(tune).yaw;
     assert.ok(Math.abs(crisp.yaw - origin) > Math.abs(base.yaw - origin));
+  });
+
+  it('starts steer, gas, and brake on the next physics step', () => {
+    assert.equal(stepSteerAngle(0, -1, 30, 1 / 60), -30);
+    const spawned = roadSpawn(tune);
+    const kart = createKart(projectRoad(spawned.x, spawned.z).s);
+    const gassed = stepKart(spawned, kart, 1 / 60, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    assert.ok(gassed.pose.speed > spawned.speed + 1, `gas speed ${gassed.pose.speed}`);
+    const rollingPose = { ...gassed.pose, speed: 80 };
+    const braked = stepKart(rollingPose, gassed.kart, 1 / 60, { throttle: -1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    assert.ok(braked.pose.speed < rollingPose.speed - 1, `brake speed ${braked.pose.speed}`);
+    const steered = stepKart(
+      { ...gassed.pose, speed: 48 },
+      gassed.kart,
+      1 / 60,
+      { throttle: 1, steerDeg: -30, drift: false, maxSteer: 30 },
+      tune,
+    );
+    assert.ok(Math.abs(steered.pose.yaw - gassed.pose.yaw) > 0.001, `yaw ${steered.pose.yaw}`);
+  });
+
+  it('raises normal top speed above the old 86-unit cap', () => {
+    assert.ok(ROAD_MAX_SPEED > ROAD_MAX_SPEED_LEGACY);
+    let pose = roadSpawn(tune);
+    let kart = createKart(projectRoad(pose.x, pose.z).s);
+    for (let i = 0; i < 40; i += 1) {
+      const stepped = stepKart(pose, kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+      pose = stepped.pose;
+      kart = stepped.kart;
+    }
+    assert.ok(pose.speed > ROAD_MAX_SPEED_LEGACY + 20, `top speed ${pose.speed}`);
+    assert.ok(pose.speed <= ROAD_MAX_SPEED + 0.01, `capped ${pose.speed}`);
+  });
+
+  it('holds the lap timer at zero until the car first moves', () => {
+    let pose = roadSpawn(tune);
+    let kart = createKart(projectRoad(pose.x, pose.z).s);
+    for (let i = 0; i < 20; i += 1) {
+      const stepped = stepKart(pose, kart, 0.05, { throttle: 0, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+      pose = stepped.pose;
+      kart = stepped.kart;
+    }
+    assert.equal(kart.lapClock, false);
+    assert.equal(kart.lapTime, 0);
+    const moved = stepKart(pose, kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    assert.equal(moved.kart.lapClock, true);
+    const later = stepKart(moved.pose, moved.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    assert.ok(later.kart.lapTime > 0, `lap time ${later.kart.lapTime}`);
   });
 });

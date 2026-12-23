@@ -16,6 +16,6 @@
 - Desktop drift: hold Space or Shift. The car keeps driving forward while either is held.
 - Drift also starts if Gas and Brake are both held while the wheel is turned left or right.
 - Touch: birch STEER wheel, BRAKE, GAS, and DRIFT tucked above BRAKE. Hold DRIFT with the right thumb while the left thumb steers. DRIFT keeps forward drive applied. Gas + Brake + steer drifts too.
+- Steer, gas, and brake take effect on the next Drive frame. Keyboard steer snaps to lock; lifting the key damps the wheel home.
 - Starting a drift hops the roadster, extends the coil springs, and slides the tail. Release after 0.8s of continuous drift for a steel-blue Mini-Turbo. Release after 1.9s for a brass Super Mini-Turbo.
-- Three flush chevron strips (straight, sweeper entry, S-bend exit) each give a short speed surge.
-- The checkered inlay on the straight is Start/Finish. The corner chip reads LAP and the running time. After lap 1 it adds BEST beside it. Driving is never interrupted by a modal.
+- The checkered inlay on the straight is Start/Finish. The corner chip reads LAP and the running time. The timer starts when the car first moves. After lap 1 it adds BEST beside it. Driving is never interrupted by a modal.
