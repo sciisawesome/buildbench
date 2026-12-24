@@ -1454,6 +1454,10 @@ body[data-mode="drive"] .mount-hint {
   max-width: 46ch;
 }
 
+#build-caption:empty {
+  display: none;
+}
+
 .btn-primary,
 .btn-secondary,
 .place-cta,

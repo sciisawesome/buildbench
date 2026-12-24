@@ -25,7 +25,7 @@ export type LabMode = 'build' | 'drive';
 export interface ViewportBuildView {
   installed: readonly string[];
   selected: InstanceId | null;
-  justPlaced: string | null;
+  justPlaced: string | readonly string[] | null;
   hovered: string | null;
   dragging: string | null;
   dragPoint: THREE.Vector3 | null;
@@ -640,8 +640,12 @@ export class Viewport {
   ): void {
     const installed = new Set(view.installed);
     if (view.justPlaced) {
-      this.settle.set(view.justPlaced, performance.now());
-      this.spawnRipple(view.justPlaced);
+      const placed = typeof view.justPlaced === 'string' ? [view.justPlaced] : view.justPlaced;
+      const nowPlaced = performance.now();
+      for (const id of placed) {
+        this.settle.set(id, nowPlaced);
+        this.spawnRipple(id);
+      }
     }
     this.lastApply = { build, params, state, view: { ...view, justPlaced: null } };
     this.mode = view.mode;

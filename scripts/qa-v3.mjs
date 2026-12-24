@@ -81,24 +81,51 @@ async function overlapReport(page) {
       }
     }
     const cards = [...document.querySelectorAll('#step-card, #spec-chip')].filter((el) => el instanceof HTMLElement && !el.hidden && getComputedStyle(el).display !== 'none');
+    const placeBtn = document.querySelector('#place-part');
     return {
       hits,
       cards: cards.length,
       step: document.querySelector('#build-step')?.textContent ?? '',
       caption: document.querySelector('#build-caption')?.textContent ?? '',
-      place: document.querySelector('#place-part')?.textContent ?? '',
+      place: placeBtn?.textContent ?? '',
+      placeHidden: !(placeBtn instanceof HTMLElement) || placeBtn.hidden || Boolean(placeBtn.closest('[hidden]')),
+      whisperHidden: Boolean(document.querySelector('#build-whisper')?.hidden),
       cardBg: document.querySelector('#step-card') ? getComputedStyle(document.querySelector('#step-card')).backgroundColor : '',
     };
   });
 }
 
+const BUILD_TAPS = [
+  'chassis',
+  'chassis',
+  'axle',
+  'axle',
+  'axle',
+  'steer',
+  'steer',
+  'steer',
+  'steer',
+  'steer',
+  'rack',
+  'column',
+  'kingpins',
+  'links',
+  'wheel',
+  'caps',
+  'caps',
+  'seat',
+  'body',
+  'wheels',
+  'wheels',
+  'wheels',
+];
+
 async function assertStepClear(page, label) {
   const report = await overlapReport(page);
   if (report.hits.length) fail(`${label} overlap ${report.hits.join(', ')} @ ${report.step}`);
-  if (report.cards !== 1) fail(`${label} card count ${report.cards}`);
-  if (report.cardBg !== 'rgb(255, 255, 255)') fail(`${label} card bg ${report.cardBg}`);
-  if (!/Step \d+ \/ 22/.test(report.step)) fail(`${label} step line ${report.step}`);
-  if (report.caption.trim().length < 12) fail(`${label} caption missing`);
+  if (report.cards !== 0) fail(`${label} card count ${report.cards}`);
+  if (/Step \d+ \/ 22/.test(report.step)) fail(`${label} step line ${report.step}`);
+  if (/^Place /.test(report.place) && !report.placeHidden) fail(`${label} prescribed place ${report.place}`);
   return report;
 }
 
@@ -168,14 +195,13 @@ async function desktop(browser) {
   }));
   if (chrome.brand !== '← Multi Potato Heads') fail(`brand ${chrome.brand}`);
   if (chrome.tabs.join('|') !== 'Build|Drive') fail(`tabs ${chrome.tabs}`);
-  const seen = new Set();
+  if (BUILD_TAPS.length !== 22) fail(`build tap count ${BUILD_TAPS.length}`);
   for (let i = 0; i < 22; i += 1) {
-    const report = await assertStepClear(page, `desktop step ${i + 1}`);
-    if (seen.has(report.step)) fail(`duplicate step card ${report.step}`);
-    seen.add(report.step);
+    await assertStepClear(page, `desktop step ${i + 1}`);
+    const group = BUILD_TAPS[i];
     if (i === 4 || i === 9 || i === 14 || i === 16) {
       const before = await page.evaluate(() => window.__KIT__.mechanismSample());
-      await page.click('#place-part');
+      await page.click(`[data-group="${group}"]`);
       await page.waitForTimeout(420);
       const after = await page.evaluate(() => window.__KIT__.mechanismSample());
       const moved = Math.abs(after.coil - before.coil) + Math.abs(after.motor - before.motor) + Math.abs(after.rackZ - before.rackZ) + Math.abs(after.knuckle - before.knuckle) + Math.abs(after.caliper - before.caliper) + Math.abs(after.shaft - before.shaft);
@@ -203,7 +229,7 @@ async function desktop(browser) {
       await page.click('[data-group="steer"]');
       await page.waitForTimeout(80);
     }
-    await page.click('#place-part');
+    await page.click(`[data-group="${group}"]`);
     await page.waitForTimeout(40);
   }
   const built = await page.evaluate(() => window.__KIT__.getState().a.length);
@@ -249,12 +275,13 @@ async function mobile(browser) {
   for (let i = 0; i < 15; i += 1) {
     await assertStepClear(page, `mobile step ${i + 1}`);
     if (i === 14) break;
-    await page.click('#place-part');
+    await page.click(`[data-group="${BUILD_TAPS[i]}"]`);
     await page.waitForTimeout(30);
   }
   const step15 = await overlapReport(page);
-  if (!/Step 15 \/ 22/.test(step15.step)) fail(`mobile step 15 line ${step15.step}`);
+  if (/Step \d+ \/ 22/.test(step15.step)) fail(`mobile step 15 line ${step15.step}`);
   if (step15.hits.length) fail(`mobile step 15 overlap ${step15.hits.join(', ')}`);
+  if (step15.cards !== 0) fail(`mobile card count ${step15.cards}`);
   const row = await headerRow(page);
   if (row.titleShown) fail('mobile title still on a second row');
   const tops = [row.link?.top, row.tabs?.top, row.actions?.top].filter((n) => Number.isFinite(n));

@@ -3,14 +3,15 @@
 ## Header
 - Build and Drive are the only tabs.
 - ← Multi Potato Heads returns to nightlab.dev.
-- Instant Build seats every part. Reset clears the bench back to step 1. Instant Build, Reset, and Reframe are plain text actions.
+- Instant Build seats every part. Reset clears the bench. Instant Build, Reset, and Reframe are plain text actions.
 
 ## Build
 - 22 steps in six subsystems: Frame, Suspension, Drivetrain, Steering, Brakes, Cockpit.
-- Place seats the open step. A tray group selects the next open part in that group.
+- Tap a tray group to seat the next remaining part in that group when it can attach to what is already built. If it cannot attach yet, a short reason appears.
+- After a stall, a quiet hint can appear. The bench does not keep a step counter or a prescribed next-part prompt.
 - Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
-- Click a fitted tray group again to toggle its placed-group note in the same card.
-- After step 22 the card reads "Your car is ready" and a large Drive it button opens Drive. The camera ends on a front three-quarter view with the whole car visible.
+- Click a fitted tray group again to toggle its placed-group note.
+- After the last part seats, the bench reads "Your car is ready" and a large Drive it button opens Drive. The camera ends on a front three-quarter view with the whole car visible.
 
 ## Drive
 - Desktop gas: W or ↑. Brake: S or ↓. Steer: A D or ← →.

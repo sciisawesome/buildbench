@@ -4,12 +4,9 @@ import {
   TRAY_GROUPS,
   allInstalled,
   buildWhisper,
-  currentLessonStep,
   nextInGroup,
-  openLessonStep,
   partLabel,
   remainingInGroup,
-  stepCaption,
 } from '../engine/build-flow';
 import { formatLapTime } from '../engine/kart';
 import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
@@ -72,16 +69,16 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </header>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
-    <div class="build-whisper" id="build-whisper">
-      <article class="step-card" id="step-card">
-        <p id="build-step">Frame · Step 1 / 22 · Chassis ladder frame</p>
-        <p id="build-caption">Every car starts with a stiff frame to hold the axles, drivetrain, and steering in alignment.</p>
+    <div class="build-whisper" id="build-whisper" hidden>
+      <article class="step-card" id="step-card" hidden>
+        <p id="build-step"></p>
+        <p id="build-caption"></p>
         <div class="spec-actions" id="step-actions" hidden>
           <button type="button" class="btn-secondary" id="spec-remove">Remove</button>
           <button type="button" class="btn-secondary" id="spec-undo">Undo</button>
         </div>
       </article>
-      <button type="button" class="place-cta btn-primary" id="place-part">Place Chassis ladder frame</button>
+      <button type="button" class="place-cta btn-primary" id="place-part" hidden>Drive it</button>
     </div>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock"></div>
@@ -257,7 +254,6 @@ export function syncChrome(
   const whisper = root.querySelector<HTMLElement>('#build-whisper');
   const hud = root.querySelector<HTMLElement>('#drive-hud');
   if (parts) parts.hidden = mode !== 'build';
-  if (whisper) whisper.hidden = mode !== 'build';
   if (hud) hud.hidden = mode !== 'drive';
 
   for (const group of TRAY_GROUPS) {
@@ -272,19 +268,26 @@ export function syncChrome(
   const step = root.querySelector('#build-step');
   const caption = root.querySelector('#build-caption');
   const actions = root.querySelector<HTMLElement>('#step-actions');
+  const card = root.querySelector<HTMLElement>('#step-card');
+  const finished = allInstalled(state.a);
+  const readyCopy = mode === 'build' && finished && !inspected;
   if (mode === 'build' && inspected) {
+    if (card) card.hidden = false;
     if (step) step.textContent = inspected.name;
     if (caption) caption.textContent = inspected.note;
     if (actions) actions.hidden = !extras.inspectActions;
-  } else {
+  } else if (readyCopy) {
+    if (card) card.hidden = false;
     if (step) step.textContent = buildWhisper(state.a);
-    if (caption) caption.textContent = stepCaption(state.a);
+    if (caption) caption.textContent = '';
+    if (actions) actions.hidden = true;
+  } else {
+    if (card) card.hidden = true;
+    if (step) step.textContent = '';
+    if (caption) caption.textContent = '';
     if (actions) actions.hidden = true;
   }
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
-  const open = openLessonStep(state.a);
-  const lesson = currentLessonStep(state.a);
-  const finished = allInstalled(state.a);
   if (placeBtn) {
     if (finished && mode === 'build' && !inspected) {
       placeBtn.hidden = false;
@@ -292,14 +295,14 @@ export function syncChrome(
       placeBtn.dataset.action = 'drive';
       placeBtn.classList.add('is-drive');
     } else {
-      placeBtn.hidden = !open;
-      placeBtn.textContent = open ? `Place ${open.title}` : 'Complete';
-      placeBtn.dataset.action = 'place';
+      placeBtn.hidden = true;
+      placeBtn.textContent = 'Drive it';
+      placeBtn.dataset.action = 'drive';
       placeBtn.classList.remove('is-drive');
     }
     placeBtn.disabled = false;
   }
-  void lesson;
+  if (whisper) whisper.hidden = mode !== 'build' || (!inspected && !finished);
 
   const keysHint = root.querySelector<HTMLElement>('#drive-keys');
   const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;

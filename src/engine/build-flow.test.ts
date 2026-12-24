@@ -9,10 +9,12 @@ import {
   installedFromStep,
   buildWhisper,
   nextOpenPart,
+  stallHint,
   stepCaption,
   stepFromInstalled,
   subsystemCompletedBy,
   tryPlace,
+  trySeatGroup,
 } from './build-flow';
 
 describe('interactive build flow', () => {
@@ -37,9 +39,69 @@ describe('interactive build flow', () => {
     assert.ok(order.indexOf('steer-wheel') < order.indexOf('wheel-rl'));
   });
 
-  it('blocks the body until inner hardware is seated', () => {
+  it('blocks the body until the rack and steering can no longer be covered', () => {
     const blocked = canPlace('body', ['chassis', 'rack']);
     assert.equal(blocked.ok, false);
+    assert.match(blocked.hint ?? '', /rack and steering/);
+  });
+
+  it('lets a later tray group seat once its mounts exist, without waiting on the lesson order', () => {
+    const afterFrame = trySeatGroup('chassis', []);
+    assert.equal(afterFrame.ok, true);
+    assert.deepEqual(afterFrame.installed, ['chassis']);
+    const power = trySeatGroup('steer', ['chassis']);
+    assert.equal(power.ok, true);
+    assert.ok(power.installed.includes('battery'));
+    const springs = canPlace('susp-rl', ['chassis']);
+    assert.equal(springs.ok, true);
+  });
+
+  it('refuses a tray group that has nowhere to attach and names the missing mount', () => {
+    const wheels = trySeatGroup('wheels', []);
+    assert.equal(wheels.ok, false);
+    assert.match(wheels.hint ?? '', /needs the/);
+    const knuckle = canPlace('knuckle-l', ['chassis']);
+    assert.equal(knuckle.ok, false);
+    assert.match(knuckle.hint ?? '', /kingpin/);
+    const links = trySeatGroup('links', ['chassis', 'rack', 'caps']);
+    assert.equal(links.ok, false);
+    assert.match(links.hint ?? '', /knuckle/);
+  });
+
+  it('keeps the 22 lesson steps as the tray seating units', () => {
+    let installed: string[] = [];
+    const taps = [
+      'chassis',
+      'chassis',
+      'axle',
+      'axle',
+      'axle',
+      'steer',
+      'steer',
+      'steer',
+      'steer',
+      'steer',
+      'rack',
+      'column',
+      'kingpins',
+      'links',
+      'wheel',
+      'caps',
+      'caps',
+      'seat',
+      'body',
+      'wheels',
+      'wheels',
+      'wheels',
+    ];
+    assert.equal(taps.length, 22);
+    for (const group of taps) {
+      const result = trySeatGroup(group, installed);
+      assert.equal(result.ok, true, `${group} after ${installed.join(',')}`);
+      installed = result.installed;
+    }
+    assert.equal(allInstalled(installed), true);
+    assert.equal(CAR_LESSON.length, 22);
   });
 
   it('rejects a drop onto the wrong port and keeps the tray unchanged', () => {
@@ -82,7 +144,11 @@ describe('interactive build flow', () => {
     assert.equal(stepCaption(['chassis']), CAR_LESSON[1]?.caption);
     assert.equal(CAR_LESSON[21]?.caption, "Hubcaps cover the wheel centers and finish the car. It's ready to drive.");
     assert.equal(stepCaption(installedFromStep(22)), CAR_LESSON[21]?.caption);
+    assert.equal(buildWhisper([]), '');
+    assert.equal(buildWhisper(['chassis']), '');
     assert.equal(buildWhisper(installedFromStep(22)), 'Your car is ready');
+    assert.equal(/Step \d+ \/ 22/.test(buildWhisper([])), false);
+    assert.match(stallHint([]), /ladder frame/);
   });
 
   it('names the subsystem animation when a subsystem step is complete', () => {

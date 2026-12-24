@@ -8,13 +8,14 @@ import {
   canPlace,
   isInstanceId,
   mountTargets,
-  nextInGroup,
   nextOpenPart,
-  openLessonStep,
   placedGroupSummary,
+  remainingInGroup,
+  stallHint,
   stepCaption,
   subsystemCompletedBy,
   tryPlace,
+  trySeatGroup,
   type InstanceId,
   type SubsystemAnim,
 } from './engine/build-flow';
@@ -52,8 +53,8 @@ const chromeHost: HTMLElement = chromeEl;
 const viewport = new Viewport(viewportHost);
 
 let state = bootState();
-let selected: InstanceId | null = nextOpenPart([]);
-let justPlaced: string | null = null;
+let selected: InstanceId | null = null;
+let justPlaced: string[] | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
 let groupFocus: string | null = null;
@@ -83,6 +84,9 @@ let completed = false;
 let driveHintHideAt = 0;
 let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
+let lastBuildAction = performance.now();
+let stallHintOn = false;
+const STALL_MS = 10000;
 const keys = new Set<string>();
 
 function spawnPose(): RoadPose {
@@ -122,7 +126,7 @@ mountChrome(chromeHost, {
   onDrive: () => enterDrive(),
   onBuild: () => enterBuild(),
   onInstant: () => instantBuild(),
-  onPickGroup: (groupId) => pickGroup(groupId),
+  onPickGroup: (groupId) => seatOrInspectGroup(groupId),
   onDockPointerDown: (groupId, event) => beginDockDrag(groupId, event),
   onRemove: () => removeInspected(),
   onUndo: () => undoRemove(),
@@ -138,7 +142,7 @@ mountChrome(chromeHost, {
   onPedals: (_gas, brake) => {
     pedalBrake = brake;
   },
-  onPlace: () => placeSelected(),
+  onPlace: () => undefined,
   onReframe: () => {
     reframePending = true;
     if (mode === 'build' && allInstalled(state.a)) viewport.frameFinishedCar();
@@ -190,6 +194,11 @@ function setInstalled(ids: readonly string[]): void {
   paint();
 }
 
+function noteBuildAction(): void {
+  lastBuildAction = performance.now();
+  stallHintOn = false;
+}
+
 function pickPart(id: string, autoFrame = true): void {
   if (!isInstanceId(id) || state.a.includes(id)) return;
   selected = id;
@@ -209,35 +218,13 @@ function frameSelectedSeat(): void {
   if (world) viewport.frameSeat(world);
 }
 
-function continueGroupSelection(part: InstanceId): void {
-  const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
-  const next = group ? nextInGroup(group, state.a) : nextOpenPart(state.a);
-  if (next && canPlace(next, state.a).ok) pickPart(next);
-  else if (nextOpenPart(state.a)) pickPart(nextOpenPart(state.a)!);
-}
-
-function placeSelected(): void {
-  const step = openLessonStep(state.a);
-  if (!step) return;
-  let installed = state.a;
-  let last: InstanceId | null = null;
-  for (const raw of step.add) {
-    if (!isInstanceId(raw) || installed.includes(raw)) continue;
-    const id = raw;
-    const target = mountTargets(id)[0];
-    const result = tryPlace(id, target?.id ?? '', installed);
-    if (!result.ok) {
-      showHint(result.hint ?? 'That part cannot seat yet.');
-      paint();
-      return;
-    }
-    installed = result.installed;
-    last = id;
-  }
-  justPlaced = last;
+function afterSeat(added: InstanceId[], installed: readonly string[]): void {
+  const last = added.at(-1) ?? null;
+  justPlaced = added;
   selected = null;
   inspected = null;
   groupFocus = null;
+  noteBuildAction();
   showHint('');
   setInstalled(installed);
   const anim = last ? subsystemCompletedBy(last, installed) : null;
@@ -246,17 +233,27 @@ function placeSelected(): void {
     unlocked = true;
     reframePending = true;
     viewport.setFinishedFrame(true);
-  } else {
-    const next = nextOpenPart(installed);
-    if (next) pickPart(next);
   }
 }
 
-function pickGroup(groupId: string): void {
-  const id = groupPickId(groupId, state.a);
-  if (id) {
-    groupFocus = null;
-    pickPart(id);
+function placeSelected(): void {
+  if (!selected) return;
+  const target = mountTargets(selected)[0];
+  seatPart(selected, target?.id ?? null);
+}
+
+function seatOrInspectGroup(groupId: string): void {
+  noteBuildAction();
+  const remaining = TRAY_GROUPS.find((group) => group.id === groupId);
+  if (remaining && remainingInGroup(remaining, state.a).length) {
+    const result = trySeatGroup(groupId, state.a);
+    if (!result.ok) {
+      showHint(result.hint ?? 'That part cannot attach yet.');
+      paint();
+      return;
+    }
+    const added = result.installed.filter((id) => !state.a.includes(id));
+    afterSeat(added, result.installed);
     return;
   }
   const summary = placedGroupSummary(groupId);
@@ -301,20 +298,7 @@ function seatPart(part: string, targetId: string | null): void {
     paint();
     return;
   }
-  justPlaced = part;
-  selected = null;
-  inspected = null;
-  showHint('');
-  setInstalled(result.installed);
-  const subsystem = subsystemCompletedBy(part, result.installed);
-  if (subsystem) startSubsystemAnim(subsystem);
-  if (allInstalled(result.installed)) {
-    unlocked = true;
-    reframePending = true;
-    viewport.setFinishedFrame(true);
-  } else {
-    continueGroupSelection(part);
-  }
+  afterSeat([part], result.installed);
 }
 
 function instantBuild(): void {
@@ -331,7 +315,7 @@ function instantBuild(): void {
 function resetBench(): void {
   enterBuild();
   state = defaultState();
-  selected = nextOpenPart([]);
+  selected = null;
   justPlaced = null;
   inspected = null;
   groupFocus = null;
@@ -350,8 +334,9 @@ function resetBench(): void {
   viewport.setFinishedFrame(false);
   showRemix(false);
   persist();
+  noteBuildAction();
+  showHint('');
   paint();
-  frameSelectedSeat();
 }
 
 function enterDrive(): void {
@@ -404,11 +389,11 @@ function enterBuild(): void {
   pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('build');
-  selected = nextOpenPart(state.a);
+  selected = null;
   persist();
+  noteBuildAction();
   paint();
   if (allInstalled(state.a)) viewport.frameFinishedCar();
-  else frameSelectedSeat();
 }
 
 function resetDriveLine(): void {
@@ -572,6 +557,15 @@ function showHint(text: string): void {
   if (!el) return;
   el.hidden = !text;
   el.textContent = text;
+}
+
+function maybeShowStallHint(): void {
+  if (mode !== 'build' || allInstalled(state.a) || hint || stallHintOn) return;
+  if (performance.now() - lastBuildAction < STALL_MS) return;
+  const text = stallHint(state.a);
+  if (!text) return;
+  stallHintOn = true;
+  showHint(text);
 }
 
 function inspectPart(id: InstanceId): void {
@@ -894,7 +888,7 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (key === 'r') reassembleRetry();
   }
-  if ((event.key === ' ' || event.key === 'Enter') && mode === 'build') {
+  if ((event.key === ' ' || event.key === 'Enter') && mode === 'build' && selected) {
     event.preventDefault();
     placeSelected();
   }
@@ -919,7 +913,7 @@ document.addEventListener('gesturestart', preventGesture as EventListener);
 document.addEventListener('gesturechange', preventGesture as EventListener);
 
 paint();
-if (selected) frameSelectedSeat();
+window.setInterval(() => maybeShowStallHint(), 1000);
 
 declare global {
   interface Window {
