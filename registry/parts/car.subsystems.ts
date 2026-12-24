@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
 import {
+  axleY,
   driveshaftSpan,
   frontSpringX,
   frontX,
   halfKingpin,
   rearSpringX,
   rearX,
+  springBaseY,
   springPerchLocalY,
   springZ,
 } from '../../src/engine/layout';
@@ -67,13 +69,17 @@ export const suspensionCorner: PartPrimitive = {
   mechanical: { massHint: 'light', notes: 'A trailing arm and coil spring that lets one wheel follow the road.' },
   draw(_p, ctx, sink) {
     const perchY = springPerchLocalY(ctx.build);
-    const coilTop = perchY - 0.4;
-    const coilHeight = Math.max(8, coilTop - 0.2);
-    const arm = sink.box([18, 1.5, 2.2], [-7, 0.2, 0]);
-    const coil = tag(sink.cylinder(1.65, coilHeight, 'y', [2.2, 0.2 + coilHeight / 2, 0]), 'coil');
-    const perch = sink.cylinder(2.5, 0.7, 'y', [2.2, perchY, 0]);
-    const eye = sink.tube(1.8, 0.7, 1.6, 'z', [-15, 0.4, 0]);
-    return { root: sink.union([arm, coil, perch, eye]) };
+    const axleLocalY = axleY(ctx.build) - springBaseY(ctx.build);
+    const coilBottom = 0.45;
+    const coilTop = perchY + 0.15;
+    const coilHeight = Math.max(8, coilTop - coilBottom);
+    const arm = sink.box([22.4, 1.5, 3.2], [-4.8, 0.2, 0]);
+    const seat = sink.cylinder(2.45, 1.3, 'y', [2.2, 0.55, 0]);
+    const coil = tag(sink.cylinder(1.65, coilHeight, 'y', [2.2, coilBottom + coilHeight / 2, 0]), 'coil');
+    const perch = sink.cylinder(2.7, 1.05, 'y', [2.2, perchY, 0]);
+    const upright = sink.box([2.4, Math.max(2.2, axleLocalY - 0.2), 2.4], [-15, (axleLocalY + 0.2) / 2, 0]);
+    const eye = sink.tube(3.35, 2.15, 2.4, 'z', [-15, axleLocalY, 0]);
+    return { root: sink.union([arm, seat, coil, perch, upright, eye]) };
   },
 };
 

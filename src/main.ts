@@ -846,7 +846,7 @@ function paint(): void {
   const motion = solveMotion(car01, params, motionInput, assembly, state.a);
   const checks = runChecks(motion, params, assembly);
   const phase = currentHandoverPhase();
-  const onRoad = mode === 'drive' || phase === 'road' || phase === 'reduced' || phase === 'ready';
+  const onRoad = mode === 'drive' || phase === 'road' || phase === 'reduced';
   viewport.apply(car01, params, motion, state.step, {
     installed: mode === 'build' && !handoverRunning() ? state.a : ALL_INSTANCE_IDS,
     selected: handoverRunning() ? null : selected,
@@ -857,7 +857,8 @@ function paint(): void {
     inspected: handoverRunning() ? null : inspected,
     mode,
   });
-  if (mode === 'drive' || onRoad) viewport.setWheelPlants(pose.plants);
+  if (onRoad) viewport.setWheelPlants(pose.plants);
+  else viewport.setWheelPlants({ fl: 0, fr: 0, rl: 0, rr: 0 });
   viewport.setCarPose(pose.x, pose.z, pose.yaw, onRoad ? pose.roll : 0, onRoad ? pose.y : 0);
   viewport.resize();
   if (!driveWarmed && mode === 'build') {
