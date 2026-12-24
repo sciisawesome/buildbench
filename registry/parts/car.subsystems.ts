@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
-import { frontX, halfKingpin, rearX } from '../../src/engine/layout';
+import { PALETTE } from '../../src/view/palette';
+import {
+  axleY,
+  driveshaftSpan,
+  frontSpringX,
+  frontX,
+  halfKingpin,
+  rearSpringX,
+  rearX,
+  springBaseY,
+  springPerchLocalY,
+  springZ,
+} from '../../src/engine/layout';
 
 const SLATE = '#3B424A';
 const ALUMINUM = '#B8BEC6';
@@ -8,6 +20,31 @@ const ALUMINUM = '#B8BEC6';
 function tag(handle: unknown, name: string): unknown {
   (handle as { name: string }).name = name;
   return handle;
+}
+
+function coilSpring(height: number, at: [number, number, number]): THREE.Group {
+  const turns = 7;
+  const steps = turns * 18;
+  const radius = 1.72;
+  const wire = 0.38;
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2;
+    points.push(new THREE.Vector3(Math.cos(angle) * radius, (t - 0.5) * height, Math.sin(angle) * radius));
+  }
+  const curve = new THREE.CatmullRomCurve3(points);
+  const mesh = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, steps, wire, 8, false),
+    new THREE.MeshStandardMaterial({ color: PALETTE.birch, roughness: 0.62, metalness: 0.04 }),
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  const group = new THREE.Group();
+  group.name = 'coil';
+  group.position.set(at[0], at[1], at[2]);
+  group.add(mesh);
+  return group;
 }
 
 function paint(handle: unknown, color: string, roughness: number, metalness: number): void {
@@ -56,12 +93,19 @@ export const suspensionCorner: PartPrimitive = {
   params: {},
   ports: [mount],
   mechanical: { massHint: 'light', notes: 'A trailing arm and coil spring that lets one wheel follow the road.' },
-  draw(_p, _ctx, sink) {
-    const arm = sink.box([18, 1.5, 2.2], [-7, 0.2, 0]);
-    const coil = tag(sink.cylinder(1.65, 8.4, 'y', [2.2, 4.4, 0]), 'coil');
-    const perch = sink.cylinder(2.5, 0.7, 'y', [2.2, 8.6, 0]);
-    const eye = sink.tube(1.8, 0.7, 1.6, 'z', [-15, 0.4, 0]);
-    return { root: sink.union([arm, coil, perch, eye]) };
+  draw(_p, ctx, sink) {
+    const perchY = springPerchLocalY(ctx.build);
+    const axleLocalY = axleY(ctx.build) - springBaseY(ctx.build);
+    const coilBottom = 0.35;
+    const coilTop = perchY + 0.2;
+    const coilHeight = Math.max(8, coilTop - coilBottom);
+    const arm = sink.box([22.4, 1.5, 3.2], [-4.8, 0.2, 0]);
+    const seat = sink.cylinder(2.45, 1.3, 'y', [2.2, 0.55, 0]);
+    const coil = coilSpring(coilHeight, [2.2, coilBottom + coilHeight / 2, 0]);
+    const perch = sink.cylinder(2.7, 1.05, 'y', [2.2, perchY, 0]);
+    const upright = sink.box([2.4, Math.max(2.2, axleLocalY - 0.2), 2.4], [-15, (axleLocalY + 0.2) / 2, 0]);
+    const eye = sink.tube(3.35, 2.15, 2.4, 'z', [-15, axleLocalY, 0]);
+    return { root: sink.union([arm, seat, coil, perch, upright, eye]) };
   },
 };
 
@@ -75,12 +119,12 @@ export const suspensionPins: PartPrimitive = {
   draw(_p, ctx, sink) {
     const b = ctx.build;
     const pins = [
-      [rearX(b) + 8, 3.2, -halfKingpin(b)],
-      [rearX(b) + 8, 3.2, halfKingpin(b)],
-      [frontX(b) - 4, 3.2, -halfKingpin(b)],
-      [frontX(b) - 4, 3.2, halfKingpin(b)],
+      [rearSpringX(b) + 2.2, 0.4, springZ(b, -1)],
+      [rearSpringX(b) + 2.2, 0.4, springZ(b, 1)],
+      [frontSpringX(b) - 2.2, 0.4, springZ(b, -1)],
+      [frontSpringX(b) - 2.2, 0.4, springZ(b, 1)],
     ] as const;
-    const meshes = pins.map(([x, y, z]) => sink.cylinder(0.7, 4.2, 'y', [x, y, z]));
+    const meshes = pins.map(([x, y, z]) => sink.cylinder(0.7, 4.6, 'y', [x, y, z]));
     return { root: sink.union(meshes) };
   },
 };
@@ -113,15 +157,15 @@ export const driveMotor: PartPrimitive = {
   ports: [mount],
   mechanical: { rotates: true, massHint: 'medium', notes: 'A compact motor that turns stored energy into shaft torque.' },
   draw(_p, _ctx, sink) {
-    const body = sink.cylinder(4.6, 10, 'x', [-2, 0, 0]);
+    const body = sink.cylinder(4.6, 10, 'x', [2, 0, 0]);
     paint(body, SLATE, 0.5, 0.48);
-    const bell = sink.cylinder(3.2, 2.2, 'x', [4.2, 0, 0]);
+    const bell = sink.cylinder(3.2, 2.2, 'x', [-4.2, 0, 0]);
     paint(bell, ALUMINUM, 0.36, 0.6);
     const shaftMesh = sink.cylinder(1.05, 8, 'x', [0, 0, 0]);
     paint(shaftMesh, ALUMINUM, 0.32, 0.7);
     const pivot = new THREE.Group();
     pivot.name = 'motor-shaft';
-    pivot.position.set(8.2, 0, 0);
+    pivot.position.set(-8.2, 0, 0);
     pivot.add(shaftMesh as THREE.Object3D);
     const root = sink.union([body, bell, pivot]);
     return { root };
@@ -136,12 +180,14 @@ export const driveshaft: PartPrimitive = {
   ports: [mount],
   mechanical: { rotates: true, massHint: 'light', notes: 'A rigid shaft that carries motor torque back to the differential.' },
   draw(_p, ctx, sink) {
-    const length = Math.max(16, Math.abs(-16 - rearX(ctx.build)) - 6);
-    const shaft = tag(sink.cylinder(1.05, length, 'x'), 'driveshaft-shaft');
+    const span = driveshaftSpan(ctx.build);
+    const shaft = tag(sink.cylinder(1.05, span.length, 'x'), 'driveshaft-shaft');
     paint(shaft, ALUMINUM, 0.34, 0.66);
-    const yoke = sink.cylinder(1.8, 2.2, 'x', [-length / 2 + 1, 0, 0]);
-    paint(yoke, SLATE, 0.48, 0.4);
-    return { root: sink.union([shaft, yoke]) };
+    const frontCoupling = sink.cylinder(1.9, 2.4, 'x', [span.length / 2 - 0.4, 0, 0]);
+    paint(frontCoupling, SLATE, 0.48, 0.4);
+    const rearCoupling = sink.cylinder(2.3, 2.6, 'x', [-span.length / 2 + 0.5, 0, 0]);
+    paint(rearCoupling, SLATE, 0.48, 0.4);
+    return { root: sink.union([shaft, frontCoupling, rearCoupling]) };
   },
 };
 

@@ -35,8 +35,6 @@ export function benchPose(id: InstanceId, b: ParamValues): { position: Vec3; rot
       return { position: [-8, 10, matZ + 8], rotation: quatIdentity() };
     case 'steer-wheel':
       return { position: [20, 12, matZ + 8], rotation: quatFromAxisAngle([0, 0, 1], -0.55) };
-    case 'seat':
-      return { position: [8, 8, matZ + 8], rotation: quatIdentity() };
     case 'wheel-fl':
       return { position: [-26, r, matZ + 28], rotation: quatIdentity() };
     case 'wheel-fr':
@@ -61,6 +59,5 @@ export function seatSlideOffset(id: InstanceId): Vec3 {
   if (id === 'rack') return [-10, 8, 0];
   if (id === 'link-l' || id === 'link-r') return [-8, 6, 0];
   if (id === 'steer-pinion' || id === 'column' || id === 'steer-wheel') return [0, 14, 0];
-  if (id === 'seat') return [0, 10, 0];
   return [0, 10, 0];
 }

@@ -1,4 +1,4 @@
-import { isInstanceId, type InstanceId } from './build-flow';
+import { isInstanceId, physicalRequires, type InstanceId } from './build-flow';
 
 export interface InspectState {
   inspected: InstanceId | null;
@@ -17,14 +17,6 @@ export function clickInstalledPart(
   return { inspected: clickedId, installed: nextInstalled, removed: false };
 }
 
-const DEPENDENTS: Partial<Record<InstanceId, readonly InstanceId[]>> = {
-  'rear-axle': ['wheel-rl', 'wheel-rr'],
-  'knuckle-l': ['wheel-fl'],
-  'knuckle-r': ['wheel-fr'],
-  body: ['steer-wheel', 'seat', 'wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'],
-  column: ['steer-wheel'],
-};
-
 export function removeInstalledPart(
   installed: readonly string[],
   id: string,
@@ -33,7 +25,18 @@ export function removeInstalledPart(
   if (!isInstanceId(id) || id === 'chassis' || !nextInstalled.includes(id)) {
     return { inspected: isInstanceId(id) ? id : null, installed: nextInstalled, removed: false };
   }
-  const drop = new Set<InstanceId>([id, ...(DEPENDENTS[id] ?? [])]);
+  const drop = new Set<InstanceId>([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const part of nextInstalled) {
+      if (drop.has(part)) continue;
+      if (physicalRequires(part).some((host) => drop.has(host))) {
+        drop.add(part);
+        grew = true;
+      }
+    }
+  }
   return {
     inspected: id,
     installed: nextInstalled.filter((item) => !drop.has(item)),

@@ -306,10 +306,20 @@ a,
   right: 44px;
   bottom: 24px;
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
   z-index: 14;
+  pointer-events: none;
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+
+.tray-cue {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.3;
   pointer-events: none;
 }
 
@@ -347,7 +357,29 @@ a,
   font-size: 10.5px;
 }
 
-.part-slot:hover,
+.part-slot[data-ready="true"],
+.part-slot[data-needed="true"] {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.part-slot[data-ready="true"] span,
+.part-slot[data-needed="true"] span {
+  color: var(--ink);
+  font-weight: 550;
+  border-bottom: 1px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+.part-slot[data-ready="false"][data-fitted="false"] {
+  opacity: 0.46;
+}
+
+.part-slot[data-fitted="true"] {
+  opacity: 0.7;
+}
+
+.part-slot[data-ready="true"]:hover,
 .part-slot[aria-pressed="true"] {
   transform: translateY(-2px);
 }
@@ -1039,7 +1071,7 @@ a,
 
 .mount-hint,
 .place-fallback {
-  bottom: 112px;
+  bottom: 128px;
 }
 
 .place-fallback {
@@ -1204,6 +1236,12 @@ body[data-mode="drive"] .mount-hint {
     display: grid;
     justify-items: center;
     gap: 8px;
+  }
+
+  .tray-cue {
+    font-size: 12.5px;
+    padding: 0 18px;
+    text-align: center;
   }
 
   .parts-row {
@@ -1452,6 +1490,10 @@ body[data-mode="drive"] .mount-hint {
   color: var(--ink-body);
   line-height: 1.35;
   max-width: 46ch;
+}
+
+#build-caption:empty {
+  display: none;
 }
 
 .btn-primary,
@@ -1746,5 +1788,54 @@ body.hero-capture .skip-link {
     font-size: 11px;
     border: 0;
     background: transparent;
+  }
+}
+
+body[data-handover="fade"] .parts-edge,
+body[data-handover="fade"] #mount-hint,
+body[data-handover="fade"] #tray-cue,
+body[data-handover="fade"] .build-whisper {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 250ms ease, transform 250ms ease;
+  pointer-events: none;
+}
+
+body[data-handover="check"] .parts-edge,
+body[data-handover="check"] #mount-hint,
+body[data-handover="check"] #tray-cue,
+body[data-handover="check"] .build-whisper,
+body[data-handover="road"] .parts-edge,
+body[data-handover="road"] #mount-hint,
+body[data-handover="road"] #tray-cue,
+body[data-handover="road"] .build-whisper,
+body[data-handover="reduced"] .parts-edge,
+body[data-handover="reduced"] #mount-hint,
+body[data-handover="reduced"] #tray-cue,
+body[data-handover="reduced"] .build-whisper {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.drive-hud.is-entering {
+  animation: drive-hud-in 200ms ease forwards;
+}
+
+@keyframes drive-hud-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-handover="fade"] .parts-edge,
+  body[data-handover="fade"] #mount-hint,
+  body[data-handover="fade"] #tray-cue,
+  body[data-handover="fade"] .build-whisper {
+    transition: none;
+    transform: none;
+  }
+  .drive-hud.is-entering {
+    animation: none;
+    opacity: 1;
   }
 }

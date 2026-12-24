@@ -10,7 +10,6 @@ import { retainerPins } from './car.retainer-pins';
 import { steeringPinion, steeringColumn } from './car.steering-column';
 import { roadsterBody } from './car.body';
 import { cockpitWheel } from './car.steer-wheel';
-import { seatBolster } from './car.seat';
 import {
   axleBearings,
   batteryPack,
@@ -39,7 +38,6 @@ export const PARTS: readonly PartPrimitive[] = [
   steeringColumn,
   roadsterBody,
   cockpitWheel,
-  seatBolster,
   cradle,
   suspensionCorner,
   suspensionPins,
@@ -66,7 +64,6 @@ export {
   steeringColumn,
   roadsterBody,
   cockpitWheel,
-  seatBolster,
   cradle,
   suspensionCorner,
   suspensionPins,

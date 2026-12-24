@@ -8,13 +8,14 @@ import {
   canPlace,
   isInstanceId,
   mountTargets,
-  nextInGroup,
   nextOpenPart,
-  openLessonStep,
   placedGroupSummary,
+  neededTrayGroup,
+  remainingInGroup,
   stepCaption,
   subsystemCompletedBy,
   tryPlace,
+  trySeatGroup,
   type InstanceId,
   type SubsystemAnim,
 } from './engine/build-flow';
@@ -37,6 +38,17 @@ import { TRAY_GROUPS } from './engine/build-flow';
 import { partLabel } from './engine/build-flow';
 import { createKart, stepKart, type KartState } from './engine/kart';
 import { projectRoad, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
+import {
+  HANDOVER_CHECK_MS,
+  HANDOVER_FADE_MS,
+  HANDOVER_LIVE_MS,
+  HANDOVER_REDUCED_MS,
+  HANDOVER_ROAD_MS,
+  handoverCheckMotion,
+  handoverPhase,
+  prefersReducedMotion,
+  type HandoverPhase,
+} from './engine/handover';
 
 const STORAGE_KEY = 'buildbench-car-01';
 const ANIM_MS = 1500;
@@ -52,11 +64,12 @@ const chromeHost: HTMLElement = chromeEl;
 const viewport = new Viewport(viewportHost);
 
 let state = bootState();
-let selected: InstanceId | null = nextOpenPart([]);
-let justPlaced: string | null = null;
+let selected: InstanceId | null = null;
+let justPlaced: string[] | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
 let groupFocus: string | null = null;
+let neededGroup: string | null = null;
 let dragging: InstanceId | null = null;
 let dragPoint: THREE.Vector3 | null = null;
 let hint = '';
@@ -83,6 +96,20 @@ let completed = false;
 let driveHintHideAt = 0;
 let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
+let seatCueTimer = 0;
+let handoverStarted = 0;
+let handoverBegan = 0;
+let handoverHandle = 0;
+let handoverDone = false;
+let handoverSkipped = false;
+let handoverReduced = false;
+let handoverLiveAt = 0;
+let handoverSkipAt = 0;
+let handoverTimer = 0;
+let handoverHold = false;
+let handoverHeldElapsed = 0;
+let driveWarmed = false;
+let controlsEntering = false;
 const keys = new Set<string>();
 
 function spawnPose(): RoadPose {
@@ -119,10 +146,13 @@ mountChrome(chromeHost, {
     if (mode === 'drive') resetDriveLine();
     else resetBench();
   },
-  onDrive: () => enterDrive(),
+  onDrive: () => {
+    if (handoverRunning()) skipHandover(false);
+    else enterDrive();
+  },
   onBuild: () => enterBuild(),
   onInstant: () => instantBuild(),
-  onPickGroup: (groupId) => pickGroup(groupId),
+  onPickGroup: (groupId) => pickOrPlaceGroup(groupId),
   onDockPointerDown: (groupId, event) => beginDockDrag(groupId, event),
   onRemove: () => removeInspected(),
   onUndo: () => undoRemove(),
@@ -138,7 +168,7 @@ mountChrome(chromeHost, {
   onPedals: (_gas, brake) => {
     pedalBrake = brake;
   },
-  onPlace: () => placeSelected(),
+  onPlace: () => undefined,
   onReframe: () => {
     reframePending = true;
     if (mode === 'build' && allInstalled(state.a)) viewport.frameFinishedCar();
@@ -209,54 +239,70 @@ function frameSelectedSeat(): void {
   if (world) viewport.frameSeat(world);
 }
 
-function continueGroupSelection(part: InstanceId): void {
-  const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
-  const next = group ? nextInGroup(group, state.a) : nextOpenPart(state.a);
-  if (next && canPlace(next, state.a).ok) pickPart(next);
-  else if (nextOpenPart(state.a)) pickPart(nextOpenPart(state.a)!);
-}
-
-function placeSelected(): void {
-  const step = openLessonStep(state.a);
-  if (!step) return;
-  let installed = state.a;
-  let last: InstanceId | null = null;
-  for (const raw of step.add) {
-    if (!isInstanceId(raw) || installed.includes(raw)) continue;
-    const id = raw;
-    const target = mountTargets(id)[0];
-    const result = tryPlace(id, target?.id ?? '', installed);
-    if (!result.ok) {
-      showHint(result.hint ?? 'That part cannot seat yet.');
-      paint();
-      return;
-    }
-    installed = result.installed;
-    last = id;
-  }
-  justPlaced = last;
+function afterSeat(added: InstanceId[], installed: readonly string[]): void {
+  const last = added.at(-1) ?? null;
+  justPlaced = added;
   selected = null;
   inspected = null;
   groupFocus = null;
   showHint('');
-  setInstalled(installed);
-  const anim = last ? subsystemCompletedBy(last, installed) : null;
-  if (anim) startSubsystemAnim(anim, anim === 'hero' ? 1200 : ANIM_MS);
   if (allInstalled(installed)) {
     unlocked = true;
     reframePending = true;
     viewport.setFinishedFrame(true);
-  } else {
-    const next = nextOpenPart(installed);
-    if (next) pickPart(next);
+    state = clampState({ ...state, a: installed as LabState['a'] });
+    persist();
+    startHandover();
+    return;
   }
+  setInstalled(installed);
+  const group = TRAY_GROUPS.find((item) => last && item.instances.includes(last));
+  if (group) showSeatCue(`${group.label} is on.`);
+  const anim = last ? subsystemCompletedBy(last, installed) : null;
+  if (anim) startSubsystemAnim(anim, anim === 'hero' ? 1200 : ANIM_MS);
 }
 
-function pickGroup(groupId: string): void {
-  const id = groupPickId(groupId, state.a);
-  if (id) {
-    groupFocus = null;
-    pickPart(id);
+function placeSelected(): void {
+  putSelectedInPlace();
+}
+
+function putSelectedInPlace(): void {
+  if (!selected) return;
+  const group = TRAY_GROUPS.find((item) => item.instances.includes(selected!));
+  if (!group) return;
+  const result = trySeatGroup(group.id, state.a);
+  if (!result.ok) {
+    neededGroup = neededTrayGroup(group.id, state.a);
+    showHint(result.hint ?? 'That part cannot attach yet.');
+    paint();
+    revealNeededGroup();
+    return;
+  }
+  neededGroup = null;
+  const added = result.installed.filter((id) => !state.a.includes(id));
+  afterSeat(added, result.installed);
+}
+
+function pickOrPlaceGroup(groupId: string): void {
+  const remaining = TRAY_GROUPS.find((group) => group.id === groupId);
+  if (remaining && remainingInGroup(remaining, state.a).length) {
+    if (selected && remaining.instances.includes(selected)) {
+      putSelectedInPlace();
+      return;
+    }
+    const result = trySeatGroup(groupId, state.a);
+    if (!result.ok) {
+      selected = null;
+      neededGroup = neededTrayGroup(groupId, state.a);
+      showHint(result.hint ?? 'That part cannot attach yet.');
+      paint();
+      revealNeededGroup();
+      return;
+    }
+    neededGroup = null;
+    showHint('');
+    const next = remainingInGroup(remaining, state.a)[0];
+    if (next) pickPart(next);
     return;
   }
   const summary = placedGroupSummary(groupId);
@@ -291,8 +337,11 @@ function seatPart(part: string, targetId: string | null): void {
   }
   const ready = canPlace(part, state.a);
   if (!ready.ok) {
-    showHint(ready.hint ?? 'That part cannot seat yet.');
+    const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
+    neededGroup = group ? neededTrayGroup(group.id, state.a) : null;
+    showHint((group ? trySeatGroup(group.id, state.a).hint : ready.hint) ?? 'That part cannot seat yet.');
     paint();
+    revealNeededGroup();
     return;
   }
   const result = tryPlace(part, targetId, state.a);
@@ -301,37 +350,33 @@ function seatPart(part: string, targetId: string | null): void {
     paint();
     return;
   }
-  justPlaced = part;
-  selected = null;
-  inspected = null;
-  showHint('');
-  setInstalled(result.installed);
-  const subsystem = subsystemCompletedBy(part, result.installed);
-  if (subsystem) startSubsystemAnim(subsystem);
-  if (allInstalled(result.installed)) {
-    unlocked = true;
-    reframePending = true;
-    viewport.setFinishedFrame(true);
-  } else {
-    continueGroupSelection(part);
-  }
+  afterSeat([part], result.installed);
 }
 
 function instantBuild(): void {
+  const alreadyDone = handoverDone && allInstalled(state.a);
+  stopHandover(false);
   enterBuild();
   selected = null;
   justPlaced = null;
   unlocked = true;
   showHint('');
-  setInstalled(ALL_INSTANCE_IDS);
+  state = clampState({ ...state, a: ALL_INSTANCE_IDS as unknown as LabState['a'] });
+  persist();
   reframePending = true;
-  viewport.frameFinishedCar();
+  viewport.setFinishedFrame(true);
+  if (alreadyDone) {
+    viewport.frameFinishedCar();
+    paint();
+    return;
+  }
+  startHandover();
 }
 
 function resetBench(): void {
   enterBuild();
   state = defaultState();
-  selected = nextOpenPart([]);
+  selected = null;
   justPlaced = null;
   inspected = null;
   groupFocus = null;
@@ -345,17 +390,180 @@ function resetBench(): void {
   crashed = false;
   completed = false;
   stopSubsystemAnim();
+  stopHandover(false);
+  handoverDone = false;
+  handoverHold = false;
+  handoverBegan = 0;
+  handoverLiveAt = 0;
   viewport.clearTracks();
   viewport.restoreCarParts();
+  viewport.showBuildCues();
   viewport.setFinishedFrame(false);
   showRemix(false);
   persist();
+  seatCue = '';
+  neededGroup = null;
+  showHint('');
   paint();
-  frameSelectedSeat();
+}
+
+function handoverRunning(): boolean {
+  return Boolean(handoverHandle) && !handoverDone;
+}
+
+function handoverElapsed(): number {
+  if (handoverHold) return handoverHeldElapsed;
+  return handoverStarted ? performance.now() - handoverStarted : 0;
+}
+
+function holdHandover(on: boolean): void {
+  if (on) {
+    if (!handoverRunning() || handoverHold) return;
+    handoverHeldElapsed = handoverElapsed();
+    handoverHold = true;
+    if (handoverTimer) window.clearTimeout(handoverTimer);
+    handoverTimer = 0;
+    return;
+  }
+  if (!handoverHold) return;
+  handoverHold = false;
+  handoverStarted = performance.now() - handoverHeldElapsed;
+  const remain = (handoverReduced ? HANDOVER_REDUCED_MS : HANDOVER_LIVE_MS) - handoverHeldElapsed;
+  if (handoverTimer) window.clearTimeout(handoverTimer);
+  handoverTimer = window.setTimeout(() => {
+    handoverTimer = 0;
+    if (handoverRunning()) arriveDrive(false);
+  }, Math.max(0, remain));
+}
+
+function currentHandoverPhase(): HandoverPhase {
+  if (!handoverStarted || handoverDone) return handoverDone ? 'ready' : 'idle';
+  return handoverPhase(handoverElapsed(), handoverReduced);
+}
+
+function startHandover(): void {
+  if (handoverDone) return;
+  stopSubsystemAnim();
+  handoverReduced = prefersReducedMotion();
+  handoverSkipped = false;
+  handoverStarted = performance.now();
+  handoverBegan = handoverStarted;
+  handoverLiveAt = 0;
+  handoverSkipAt = 0;
+  selected = null;
+  inspected = null;
+  groupFocus = null;
+  showHint('');
+  seatCue = '';
+  if (!driveWarmed) {
+    viewport.warmupDrive();
+    driveWarmed = true;
+  }
+  viewport.beginHandover();
+  viewport.setWheelPlants({ fl: 0, fr: 0, rl: 0, rr: 0 });
+  document.body.dataset.handover = handoverReduced ? 'reduced' : 'fade';
+  if (!handoverHandle) handoverHandle = requestAnimationFrame(handoverLoop);
+  if (handoverTimer) window.clearTimeout(handoverTimer);
+  handoverTimer = window.setTimeout(() => {
+    handoverTimer = 0;
+    if (handoverRunning()) arriveDrive(false);
+  }, handoverReduced ? HANDOVER_REDUCED_MS : HANDOVER_LIVE_MS);
+}
+
+function stopHandover(markDone: boolean): void {
+  if (handoverHandle) cancelAnimationFrame(handoverHandle);
+  handoverHandle = 0;
+  if (handoverTimer) window.clearTimeout(handoverTimer);
+  handoverTimer = 0;
+  handoverStarted = 0;
+  handoverHold = false;
+  if (markDone) handoverDone = true;
+  document.body.dataset.handover = markDone ? 'ready' : 'idle';
+}
+
+function skipHandover(fromGas: boolean): void {
+  if (!handoverRunning()) return;
+  handoverSkipped = true;
+  handoverSkipAt = performance.now();
+  arriveDrive(fromGas);
+}
+
+function arriveDrive(fromGas: boolean): void {
+  const skipStarted = handoverSkipAt || performance.now();
+  handoverLiveAt = performance.now();
+  stopHandover(true);
+  viewport.finishHandoverScene();
+  mode = 'drive';
+  driving = true;
+  steerDirect = false;
+  selected = null;
+  inspected = null;
+  groupFocus = null;
+  dragging = null;
+  crashed = false;
+  completed = false;
+  pose = spawnPose();
+  kart = freshKart();
+  pedalBrake = false;
+  throttle = fromGas ? 1 : 0;
+  viewport.restoreCarParts();
+  viewport.setWheelPlants(pose.plants);
+  viewport.setBrake(0);
+  viewport.setSpringPulse(0);
+  pushKartFeel();
+  viewport.clearHeroOrbit();
+  viewport.setMode('drive', false);
+  driveHintHideAt = 0;
+  lastTick = performance.now();
+  controlsEntering = !handoverSkipped;
+  if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
+  paint();
+  if (handoverSkipped) handoverSkipAt = skipStarted;
+}
+
+function handoverLoop(): void {
+  if (!handoverStarted || handoverDone) {
+    handoverHandle = 0;
+    return;
+  }
+  const elapsed = handoverElapsed();
+  const phase = handoverPhase(elapsed, handoverReduced);
+  document.body.dataset.handover = phase;
+  if (handoverHold) {
+    paint();
+    handoverHandle = requestAnimationFrame(handoverLoop);
+    return;
+  }
+  if (handoverReduced) {
+    const t = Math.min(1, elapsed / HANDOVER_REDUCED_MS);
+    viewport.frameHandoverReduced(t, pose.x, pose.z, pose.yaw);
+  } else if (phase === 'check') {
+    viewport.frameHandoverCheck(0);
+  } else if (phase === 'road') {
+    const roadT = Math.min(1, (elapsed - HANDOVER_FADE_MS - HANDOVER_CHECK_MS) / HANDOVER_ROAD_MS);
+    if (roadT <= 0.02) viewport.unlockHandoverCam();
+    viewport.frameHandoverRoad(roadT, pose.x, pose.z, pose.yaw);
+  } else if (phase === 'fade') {
+    viewport.frameHandoverCheck(0);
+    viewport.setCueFade(1 - elapsed / HANDOVER_FADE_MS);
+  }
+  if (phase === 'check' || phase === 'road') viewport.hideBuildCues();
+  paint();
+  if (phase === 'ready' || elapsed >= (handoverReduced ? HANDOVER_REDUCED_MS : HANDOVER_LIVE_MS)) {
+    arriveDrive(false);
+    return;
+  }
+  handoverHandle = requestAnimationFrame(handoverLoop);
 }
 
 function enterDrive(): void {
   if (!unlocked && !allInstalled(state.a)) return;
+  if (handoverRunning()) {
+    skipHandover(false);
+    return;
+  }
+  stopHandover(true);
+  viewport.finishHandoverScene();
   mode = 'drive';
   driving = true;
   steerDirect = false;
@@ -383,6 +591,7 @@ function enterDrive(): void {
 }
 
 function enterBuild(): void {
+  if (handoverRunning()) stopHandover(true);
   mode = 'build';
   driving = false;
   inspected = null;
@@ -404,11 +613,11 @@ function enterBuild(): void {
   pushKartFeel();
   viewport.clearHeroOrbit();
   viewport.setMode('build');
-  selected = nextOpenPart(state.a);
+  viewport.showBuildCues();
+  selected = null;
   persist();
   paint();
   if (allInstalled(state.a)) viewport.frameFinishedCar();
-  else frameSelectedSeat();
 }
 
 function resetDriveLine(): void {
@@ -503,6 +712,17 @@ function animProgress(): number {
 }
 
 function animMotion(): { steerInput: number; rollDistance: number } {
+  if (handoverRunning()) {
+    viewport.setSpringPulse(0);
+    const elapsed = handoverElapsed();
+    if (!handoverReduced && elapsed >= HANDOVER_FADE_MS && elapsed < HANDOVER_FADE_MS + HANDOVER_CHECK_MS) {
+      const check = handoverCheckMotion(elapsed - HANDOVER_FADE_MS, state.p.wheelRadius);
+      viewport.setBrake(check.brake);
+      return { steerInput: check.steerInput, rollDistance: check.rollDistance };
+    }
+    viewport.setBrake(0);
+    return { steerInput: 0, rollDistance: 0 };
+  }
   if (!buildAnim || mode !== 'build') {
     viewport.setSpringPulse(0);
     if (mode !== 'drive') viewport.setBrake(0);
@@ -566,12 +786,31 @@ function showRemix(on: boolean): void {
   if (el) el.hidden = !on;
 }
 
+let seatCue = '';
+
 function showHint(text: string): void {
   hint = text;
   const el = document.querySelector<HTMLElement>('#mount-hint');
   if (!el) return;
   el.hidden = !text;
   el.textContent = text;
+}
+
+function revealNeededGroup(): void {
+  if (!neededGroup) return;
+  const slot = document.querySelector<HTMLElement>(`[data-group="${neededGroup}"]`);
+  slot?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+function showSeatCue(text: string): void {
+  seatCue = text;
+  if (seatCueTimer) window.clearTimeout(seatCueTimer);
+  paint();
+  seatCueTimer = window.setTimeout(() => {
+    seatCue = '';
+    seatCueTimer = 0;
+    paint();
+  }, 1200);
 }
 
 function inspectPart(id: InstanceId): void {
@@ -606,19 +845,26 @@ function paint(): void {
   const motionInput = animMotion();
   const motion = solveMotion(car01, params, motionInput, assembly, state.a);
   const checks = runChecks(motion, params, assembly);
+  const phase = currentHandoverPhase();
+  const onRoad = mode === 'drive' || phase === 'road' || phase === 'reduced';
   viewport.apply(car01, params, motion, state.step, {
-    installed: mode === 'build' ? state.a : ALL_INSTANCE_IDS,
-    selected,
+    installed: mode === 'build' && !handoverRunning() ? state.a : ALL_INSTANCE_IDS,
+    selected: handoverRunning() ? null : selected,
     justPlaced,
-    hovered,
-    dragging,
+    hovered: handoverRunning() ? null : hovered,
+    dragging: handoverRunning() ? null : dragging,
     dragPoint,
-    inspected,
+    inspected: handoverRunning() ? null : inspected,
     mode,
   });
-  if (mode === 'drive') viewport.setWheelPlants(pose.plants);
-  viewport.setCarPose(pose.x, pose.z, pose.yaw, mode === 'drive' ? pose.roll : 0, mode === 'drive' ? pose.y : 0);
+  if (onRoad) viewport.setWheelPlants(pose.plants);
+  else viewport.setWheelPlants({ fl: 0, fr: 0, rl: 0, rr: 0 });
+  viewport.setCarPose(pose.x, pose.z, pose.yaw, onRoad ? pose.roll : 0, onRoad ? pose.y : 0);
   viewport.resize();
+  if (!driveWarmed && mode === 'build') {
+    viewport.warmupDrive();
+    driveWarmed = true;
+  }
   const groupCopy = groupFocus ? placedGroupSummary(groupFocus) : null;
   const inspectedCopy = groupCopy
     ?? (inspected
@@ -631,7 +877,11 @@ function paint(): void {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     inspectActions: Boolean(inspected),
+    neededGroup,
+    selected,
     keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
+    handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
+    hideTray: allInstalled(state.a),
     lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
     boost: kart.boost > 0,
     crashed,
@@ -641,6 +891,11 @@ function paint(): void {
   });
   document.body.dataset.mode = mode;
   document.body.dataset.installed = String(state.a.length);
+  const hud = document.querySelector<HTMLElement>('#drive-hud');
+  if (hud) hud.classList.toggle('is-entering', mode === 'drive' && controlsEntering);
+  if (controlsEntering && handoverLiveAt && performance.now() - handoverLiveAt > 220) controlsEntering = false;
+  const cue = document.querySelector<HTMLElement>('#tray-cue');
+  if (cue && !cue.hidden && seatCue) cue.textContent = seatCue;
   justPlaced = null;
 
   const debug = {
@@ -697,6 +952,21 @@ function paint(): void {
     getNote: () => '',
     getMode: () => mode,
     isDriving: () => driving,
+    holdHandover,
+    getHandover: () => ({
+      phase: currentHandoverPhase(),
+      elapsed: handoverElapsed(),
+      done: handoverDone,
+      skipped: handoverSkipped,
+      reduced: handoverReduced,
+      liveAt: handoverLiveAt,
+      started: handoverStarted,
+      skipMs: handoverSkipAt && handoverLiveAt ? handoverLiveAt - handoverSkipAt : 0,
+      liveMs: handoverBegan && handoverLiveAt ? handoverLiveAt - handoverBegan : 0,
+      frames: viewport.handoverFrameTimes(),
+      scale: viewport.carScale(),
+      size: viewport.carWorldSize(),
+    }),
     portScreenPoint: (id: string) => viewport.portScreenPoint(id),
     partScreenPoint: (id: string) => viewport.partScreenPoint(id),
     partWorldPoint: (id: string) => viewport.partWorldPoint(id),
@@ -744,6 +1014,9 @@ function paint(): void {
     reassembleRetry,
     getStunt: () => ({ bowled: 0, bestJump: 0, crashed, completed }),
     getDrive: () => ({ bowled: 0, bestJump: 0, crashed, completed }),
+    setInspectCamera: (pos: [number, number, number], look: [number, number, number], hideFloor = false) => {
+      viewport.setInspectCamera(pos, look, hideFloor);
+    },
     setHeroCapture: (on: boolean) => {
       instantBuild();
       viewport.setHeroCapture(on);
@@ -770,6 +1043,10 @@ canvasHost.addEventListener('touchstart', (event) => event.preventDefault(), { p
 canvasHost.addEventListener(
   'pointerdown',
   (event) => {
+    if (handoverRunning()) {
+      skipHandover(false);
+      return;
+    }
     if (mode !== 'build') return;
     reframePending = false;
     viewport.cancelCameraEase();
@@ -819,7 +1096,7 @@ canvasHost.addEventListener('pointerup', (event) => {
   if (selected) {
     const seat = placementSeat(selected, event.clientX, event.clientY, hit);
     if (seat) {
-      seatPart(selected, seat);
+      putSelectedInPlace();
       return;
     }
   }
@@ -890,11 +1167,16 @@ function seatDraggedPart(part: InstanceId, clientX: number, clientY: number): vo
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   keys.add(key);
+  if (handoverRunning()) {
+    const gas = key === 'w' || key === 'arrowup';
+    skipHandover(gas);
+    if (gas) throttle = 1;
+  }
   if (mode === 'drive' && (key === ' ' || key.startsWith('arrow') || key === 'r')) {
     event.preventDefault();
     if (key === 'r') reassembleRetry();
   }
-  if ((event.key === ' ' || event.key === 'Enter') && mode === 'build') {
+  if ((event.key === ' ' || event.key === 'Enter') && mode === 'build' && selected) {
     event.preventDefault();
     placeSelected();
   }
@@ -918,8 +1200,18 @@ const preventGesture = (event: Event) => {
 document.addEventListener('gesturestart', preventGesture as EventListener);
 document.addEventListener('gesturechange', preventGesture as EventListener);
 
+window.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (!handoverRunning()) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('#reset-bench, #instant-build, #mode-build, #reframe-cam, .brand-link')) return;
+    skipHandover(false);
+  },
+  { capture: true },
+);
+
 paint();
-if (selected) frameSelectedSeat();
 
 declare global {
   interface Window {
@@ -933,6 +1225,19 @@ declare global {
       setHeroCapture: (on: boolean) => void;
       getMode: () => LabMode;
       canvas: () => HTMLCanvasElement;
+      holdHandover: (on: boolean) => void;
+      getHandover: () => {
+        phase: string;
+        elapsed: number;
+        done: boolean;
+        skipped: boolean;
+        reduced: boolean;
+        liveMs: number;
+        skipMs: number;
+        frames: number[];
+        scale: { x: number; y: number; z: number };
+        size: { x: number; y: number; z: number };
+      };
     };
     __BUILDBENCH_DEBUG__?: {
       getCaption: () => string;

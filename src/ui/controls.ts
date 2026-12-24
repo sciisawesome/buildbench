@@ -3,13 +3,11 @@ import {
   ALL_INSTANCE_IDS,
   TRAY_GROUPS,
   allInstalled,
-  buildWhisper,
-  currentLessonStep,
+  groupCanSeat,
   nextInGroup,
-  openLessonStep,
   partLabel,
   remainingInGroup,
-  stepCaption,
+  trayCue,
 } from '../engine/build-flow';
 import { formatLapTime } from '../engine/kart';
 import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
@@ -49,7 +47,6 @@ const ICONS: Record<string, string> = {
   column: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="24" y="6" width="4" height="30" fill="#D8A64A"/></svg>`,
   body: `<svg viewBox="0 0 52 42" aria-hidden="true"><path d="M6 24 C10 12 20 10 28 12 C40 14 46 18 48 24 L44 28 H10 Z" fill="#E5CBA7" stroke="#6E4924"/></svg>`,
   wheel: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="12" fill="none" stroke="#D8A64A" stroke-width="2.4"/><circle cx="26" cy="21" r="3" fill="#D8A64A"/></svg>`,
-  seat: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="14" y="20" width="24" height="8" rx="2" fill="#E5CBA7"/><rect x="14" y="10" width="6" height="12" fill="#E5CBA7"/></svg>`,
 };
 
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {
@@ -72,18 +69,19 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </header>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
-    <div class="build-whisper" id="build-whisper">
-      <article class="step-card" id="step-card">
-        <p id="build-step">Frame · Step 1 / 22 · Chassis ladder frame</p>
-        <p id="build-caption">Every car starts with a stiff frame to hold the axles, drivetrain, and steering in alignment.</p>
+    <div class="build-whisper" id="build-whisper" hidden>
+      <article class="step-card" id="step-card" hidden>
+        <p id="build-step"></p>
+        <p id="build-caption"></p>
         <div class="spec-actions" id="step-actions" hidden>
           <button type="button" class="btn-secondary" id="spec-remove">Remove</button>
           <button type="button" class="btn-secondary" id="spec-undo">Undo</button>
         </div>
       </article>
-      <button type="button" class="place-cta btn-primary" id="place-part">Place Chassis ladder frame</button>
+      <button type="button" class="place-cta btn-primary" id="place-part" hidden></button>
     </div>
     <div class="parts-edge" id="parts-edge">
+      <p class="tray-cue" id="tray-cue">Tap a part that can go on now.</p>
       <div class="parts-row" id="parts-dock"></div>
     </div>
     <div class="lap-chip" id="lap-chip" hidden>
@@ -114,11 +112,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstant());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
-  root.querySelector('#place-part')?.addEventListener('click', () => {
-    const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
-    if (placeBtn?.dataset.action === 'drive') handlers.onDrive();
-    else handlers.onPlace();
-  });
+  root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
 
@@ -243,9 +237,13 @@ export function syncChrome(
     bowled?: number;
     bestJump?: number;
     inspectActions?: boolean;
+    neededGroup?: string | null;
+    selected?: string | null;
     lap?: { lap: number; time: number; best: number | null };
     boost?: boolean;
     keyHint?: boolean;
+    handover?: 'idle' | 'fade' | 'check' | 'road' | 'reduced' | 'ready';
+    hideTray?: boolean;
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
@@ -256,50 +254,62 @@ export function syncChrome(
   const parts = root.querySelector<HTMLElement>('#parts-edge');
   const whisper = root.querySelector<HTMLElement>('#build-whisper');
   const hud = root.querySelector<HTMLElement>('#drive-hud');
-  if (parts) parts.hidden = mode !== 'build';
-  if (whisper) whisper.hidden = mode !== 'build';
+  const finished = allInstalled(state.a);
+  const handover = extras.handover ?? 'idle';
+  const hideTray = Boolean(extras.hideTray) || (finished && handover !== 'fade') || (handover !== 'idle' && handover !== 'fade');
+  if (parts) parts.hidden = mode !== 'build' || hideTray;
+  if (parts) parts.classList.toggle('is-leaving', handover === 'fade');
   if (hud) hud.hidden = mode !== 'drive';
 
-  for (const group of TRAY_GROUPS) {
-    const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
-    if (!slot) continue;
-    const remaining = remainingInGroup(group, state.a);
-    slot.dataset.fitted = remaining.length ? 'false' : 'true';
-    const label = slot.querySelector('span');
-    if (label) label.innerHTML = `${group.label}${remaining.length === 0 ? '<i class="fit-mark"> ✓</i>' : ''}`;
+  if (mode === 'build') {
+    for (const group of TRAY_GROUPS) {
+      const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
+      if (!slot) continue;
+      const remaining = remainingInGroup(group, state.a);
+      const fitted = remaining.length === 0;
+      const ready = !fitted && groupCanSeat(group.id, state.a);
+      slot.dataset.fitted = fitted ? 'true' : 'false';
+      slot.dataset.ready = ready ? 'true' : 'false';
+      slot.dataset.needed = extras.neededGroup === group.id ? 'true' : 'false';
+      slot.setAttribute(
+        'aria-pressed',
+        extras.selected && (group.instances as readonly string[]).includes(extras.selected) ? 'true' : 'false',
+      );
+      const label = slot.querySelector('span');
+      if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
+    }
   }
 
   const step = root.querySelector('#build-step');
   const caption = root.querySelector('#build-caption');
   const actions = root.querySelector<HTMLElement>('#step-actions');
-  if (mode === 'build' && inspected) {
+  const card = root.querySelector<HTMLElement>('#step-card');
+  if (mode === 'build' && inspected && handover === 'idle') {
+    if (card) card.hidden = false;
     if (step) step.textContent = inspected.name;
     if (caption) caption.textContent = inspected.note;
     if (actions) actions.hidden = !extras.inspectActions;
   } else {
-    if (step) step.textContent = buildWhisper(state.a);
-    if (caption) caption.textContent = stepCaption(state.a);
+    if (card) card.hidden = true;
+    if (step) step.textContent = '';
+    if (caption) caption.textContent = '';
     if (actions) actions.hidden = true;
   }
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
-  const open = openLessonStep(state.a);
-  const lesson = currentLessonStep(state.a);
-  const finished = allInstalled(state.a);
   if (placeBtn) {
-    if (finished && mode === 'build' && !inspected) {
-      placeBtn.hidden = false;
-      placeBtn.textContent = 'Drive it';
-      placeBtn.dataset.action = 'drive';
-      placeBtn.classList.add('is-drive');
-    } else {
-      placeBtn.hidden = !open;
-      placeBtn.textContent = open ? `Place ${open.title}` : 'Complete';
-      placeBtn.dataset.action = 'place';
-      placeBtn.classList.remove('is-drive');
-    }
+    placeBtn.hidden = true;
+    placeBtn.textContent = '';
+    placeBtn.dataset.action = '';
+    placeBtn.classList.remove('is-drive');
     placeBtn.disabled = false;
   }
-  void lesson;
+  if (whisper) whisper.hidden = mode !== 'build' || !inspected || handover !== 'idle';
+  const cue = root.querySelector<HTMLElement>('#tray-cue');
+  if (cue) {
+    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected) && handover === 'idle';
+    cue.hidden = !showCue;
+    cue.textContent = trayCue(state.a, extras.selected ?? null);
+  }
 
   const keysHint = root.querySelector<HTMLElement>('#drive-keys');
   const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;

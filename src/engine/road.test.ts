@@ -57,13 +57,11 @@ describe('grounded road', () => {
     assert.ok(Math.hypot(end.x - prev.x, end.z - prev.z) > 1, 'closing segment has no length');
   });
 
-  it('mounts the birch seat flush on the chassis deck', () => {
+  it('keeps the finished car free of a cockpit seat', () => {
     const params = defaultBuildParams();
-    const seat = solveAssembly(car01, params).poses.seat;
-    assert.ok(seat);
-    const seatMin = seat.position[1] - 1.2;
-    const deck = chassisDeckTop(params);
-    assert.ok(seatMin <= deck + 0.001);
-    assert.ok(deck - seatMin <= 0.51);
+    const poses = solveAssembly(car01, params).poses;
+    assert.equal(poses.seat, undefined);
+    assert.ok(car01.parts.every((part) => part.id !== 'seat' && part.part !== 'car.seat'));
+    assert.ok(chassisDeckTop(params) > 0);
   });
 });

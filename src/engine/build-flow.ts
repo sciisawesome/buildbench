@@ -32,7 +32,6 @@ export const ALL_INSTANCE_IDS = [
   'caliper-fr',
   'caliper-rl',
   'caliper-rr',
-  'seat',
   'body',
   'wheel-rl',
   'wheel-rr',
@@ -76,7 +75,6 @@ const GROUP_NOTES: Record<string, string> = {
   knuckles: 'Knuckles hang on the kingpins and swing both front tires together.',
   wheel: 'The tilted brass wheel is the leverage that aims both front tires.',
   caps: 'Slate calipers clamp the spinning rotors when you press Brake.',
-  seat: 'The birch seat is bolted flush to the chassis floor.',
   body: 'The cutaway birch shell leaves the drivetrain, suspension, and steering visible.',
   wheels: 'Rubber tires and brass hubcaps put motor torque and steering onto the road.',
 };
@@ -99,34 +97,67 @@ export const TRAY_GROUPS: readonly TrayGroup[] = [
   { id: 'knuckles', label: 'Knuckles', instances: ['knuckle-l', 'knuckle-r'] },
   { id: 'wheel', label: 'Wheel', instances: ['steer-wheel'] },
   { id: 'caps', label: 'Brakes', instances: ['rotor-fl', 'rotor-fr', 'rotor-rl', 'rotor-rr', 'caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr'] },
-  { id: 'seat', label: 'Seat', instances: ['seat'] },
   { id: 'body', label: 'Body', instances: ['body'] },
   { id: 'wheels', label: 'Wheels', instances: ['wheel-rl', 'wheel-rr', 'wheel-fl', 'wheel-fr', 'hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'] },
 ];
 
-function lessonRequires(): Record<InstanceId, readonly InstanceId[]> {
-  const map = {} as Record<InstanceId, InstanceId[]>;
-  const prior: InstanceId[] = [];
-  for (const step of CAR_LESSON) {
-    const earlier: InstanceId[] = [];
-    for (const raw of step.add) {
-      if (!(ALL_INSTANCE_IDS as readonly string[]).includes(raw)) continue;
-      const id = raw as InstanceId;
-      map[id] = [...prior, ...earlier];
-      earlier.push(id);
-    }
-    prior.push(...earlier);
-  }
-  return map;
-}
-
-const REQUIRES: Record<InstanceId, readonly InstanceId[]> = lessonRequires();
-
-const HINTS: Partial<Record<InstanceId, string>> = {
-  chassis: 'Lay the ladder frame first. Every later part seats on its mounts.',
-  rack: 'Seat the rack while the front nose is still open.',
-  body: 'Lower the cutaway shell only after the mechanisms are seated.',
+const REQUIRES: Record<InstanceId, readonly InstanceId[]> = {
+  chassis: [],
+  cradle: ['chassis'],
+  'susp-rl': ['chassis'],
+  'susp-rr': ['chassis'],
+  'susp-fl': ['chassis'],
+  'susp-fr': ['chassis'],
+  'susp-pins': ['susp-rl', 'susp-rr', 'susp-fl', 'susp-fr'],
+  battery: ['chassis'],
+  motor: ['chassis'],
+  driveshaft: ['motor'],
+  'rear-axle': ['chassis'],
+  bearings: ['rear-axle'],
+  rack: ['chassis'],
+  caps: ['rack'],
+  'steer-pinion': ['chassis', 'rack'],
+  column: ['steer-pinion'],
+  'link-l': ['rack', 'knuckle-l'],
+  'link-r': ['rack', 'knuckle-r'],
+  'kingpin-l': ['chassis'],
+  'kingpin-r': ['chassis'],
+  'knuckle-l': ['kingpin-l'],
+  'knuckle-r': ['kingpin-r'],
+  'steer-wheel': ['column'],
+  'rotor-fl': ['knuckle-l'],
+  'rotor-fr': ['knuckle-r'],
+  'rotor-rl': ['rear-axle'],
+  'rotor-rr': ['rear-axle'],
+  'caliper-fl': ['rotor-fl'],
+  'caliper-fr': ['rotor-fr'],
+  'caliper-rl': ['rotor-rl'],
+  'caliper-rr': ['rotor-rr'],
+  body: ['chassis', 'rack', 'caps', 'steer-pinion', 'column', 'kingpin-l', 'kingpin-r', 'knuckle-l', 'knuckle-r', 'link-l', 'link-r'],
+  'wheel-fl': ['knuckle-l'],
+  'wheel-fr': ['knuckle-r'],
+  'wheel-rl': ['rear-axle'],
+  'wheel-rr': ['rear-axle'],
+  'hub-fl': ['wheel-fl'],
+  'hub-fr': ['wheel-fr'],
+  'hub-rl': ['wheel-rl'],
+  'hub-rr': ['wheel-rr'],
 };
+
+const OPEN_NOSE: ReadonlySet<InstanceId> = new Set(['rack', 'caps', 'steer-pinion']);
+
+const BODY_COVERS: readonly InstanceId[] = [
+  'rack',
+  'caps',
+  'steer-pinion',
+  'column',
+  'kingpin-l',
+  'kingpin-r',
+  'knuckle-l',
+  'knuckle-r',
+  'link-l',
+  'link-r',
+];
 
 const DECK: MountTarget = { id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis deck' };
 
@@ -154,7 +185,6 @@ const TARGETS: Partial<Record<InstanceId, readonly MountTarget[]>> = {
   ],
   body: [{ id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis deck' }],
   'steer-wheel': [{ id: 'column.wheel', instance: 'column', port: 'wheel', label: 'Column head' }],
-  seat: [{ id: 'body.cockpit', instance: 'body', port: 'cockpit', label: 'Cockpit well' }],
   'wheel-fl': [{ id: 'knuckle-l.stub', instance: 'knuckle-l', port: 'stub', label: 'Left knuckle stub' }],
   'wheel-fr': [{ id: 'knuckle-r.stub', instance: 'knuckle-r', port: 'stub', label: 'Right knuckle stub' }],
   'wheel-rl': [{ id: 'rear-axle.seat-l', instance: 'rear-axle', port: 'seat-l', label: 'Left rear axle seat' }],
@@ -208,9 +238,31 @@ export function nextOpenPart(installed: readonly string[]): InstanceId | null {
   return ALL_INSTANCE_IDS.find((id) => !have.has(id)) ?? null;
 }
 
+export function physicalRequires(part: InstanceId): readonly InstanceId[] {
+  return REQUIRES[part];
+}
+
 export function missingPrereqs(part: InstanceId, installed: readonly string[]): InstanceId[] {
   const have = new Set(installed);
   return REQUIRES[part].filter((id) => !have.has(id));
+}
+
+export function attachHint(part: InstanceId, installed: readonly string[]): string {
+  if (installed.includes(part)) return 'That part is already on the car.';
+  if (OPEN_NOSE.has(part) && installed.includes('body')) {
+    return 'The shell covers that mount. Seat this part before the body.';
+  }
+  if (part === 'body') {
+    const missing = BODY_COVERS.filter((id) => !installed.includes(id));
+    if (missing.length) {
+      return 'The shell covers the rack and steering, so those parts need to be seated first.';
+    }
+  }
+  const missing = missingPrereqs(part, installed);
+  const host = missing[0];
+  if (!host) return `${partLabel(part)} cannot attach yet.`;
+  if (part === 'chassis') return 'The ladder frame seats on the empty bench.';
+  return `${partLabel(part)} needs the ${partLabel(host).toLowerCase()} first.`;
 }
 
 export function mountTargets(part: InstanceId): readonly MountTarget[] {
@@ -221,11 +273,116 @@ export function canPlace(part: InstanceId, installed: readonly string[]): PlaceR
   if (installed.includes(part)) {
     return { ok: false, hint: 'That part is already on the car.', installed: uniqueInstalled(installed) };
   }
+  if (OPEN_NOSE.has(part) && installed.includes('body')) {
+    return { ok: false, hint: attachHint(part, installed), installed: uniqueInstalled(installed) };
+  }
   const missing = missingPrereqs(part, installed);
   if (missing.length) {
-    return { ok: false, hint: HINTS[part] ?? `Seat ${partLabel(part)} after the parts ahead of it.`, installed: uniqueInstalled(installed) };
+    return { ok: false, hint: attachHint(part, installed), installed: uniqueInstalled(installed) };
   }
   return { ok: true, hint: null, installed: uniqueInstalled([...installed, part]) };
+}
+
+export function nextLessonStepForGroup(
+  groupId: string,
+  installed: readonly string[],
+): (typeof CAR_LESSON)[number] | null {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  if (!group) return null;
+  const have = new Set(installed);
+  return (
+    CAR_LESSON.find((step) =>
+      step.add.some((raw) => isInstanceId(raw) && group.instances.includes(raw) && !have.has(raw)),
+    ) ?? null
+  );
+}
+
+export function trySeatLessonStep(
+  step: (typeof CAR_LESSON)[number],
+  installed: readonly string[],
+  only?: readonly InstanceId[],
+): PlaceResult {
+  let current = uniqueInstalled(installed);
+  let seated = false;
+  for (const raw of step.add) {
+    if (!isInstanceId(raw) || current.includes(raw)) continue;
+    if (only && !only.includes(raw)) continue;
+    const ready = canPlace(raw, current);
+    if (!ready.ok) return ready;
+    current = ready.installed;
+    seated = true;
+  }
+  if (!seated) {
+    return { ok: false, hint: 'Those parts are already on the car.', installed: current };
+  }
+  return { ok: true, hint: null, installed: current };
+}
+
+export function groupForInstance(id: InstanceId): TrayGroup | undefined {
+  return TRAY_GROUPS.find((group) => group.instances.includes(id));
+}
+
+function groupNeedsWord(label: string): 'need' | 'needs' {
+  return /s$/.test(label) ? 'need' : 'needs';
+}
+
+export function neededTrayGroup(groupId: string, installed: readonly string[]): string | null {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  const step = nextLessonStepForGroup(groupId, installed);
+  if (!group || !step) return null;
+  let current = uniqueInstalled(installed);
+  for (const raw of step.add) {
+    if (!isInstanceId(raw) || current.includes(raw) || !group.instances.includes(raw)) continue;
+    const ready = canPlace(raw, current);
+    if (ready.ok) {
+      current = ready.installed;
+      continue;
+    }
+    if (OPEN_NOSE.has(raw) && current.includes('body')) return 'body';
+    if (raw === 'body') {
+      const missing = BODY_COVERS.find((id) => !current.includes(id));
+      return missing ? groupForInstance(missing)?.id ?? null : null;
+    }
+    const host = missingPrereqs(raw, current)[0];
+    return host ? groupForInstance(host)?.id ?? null : null;
+  }
+  return null;
+}
+
+export function trayRefusalHint(groupId: string, installed: readonly string[]): string {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  const neededId = neededTrayGroup(groupId, installed);
+  const needed = TRAY_GROUPS.find((item) => item.id === neededId);
+  if (group && needed && needed.id !== group.id) {
+    return `${group.label} ${groupNeedsWord(group.label)} ${needed.label} first.`;
+  }
+  const fallback = trySeatLessonStep(nextLessonStepForGroup(groupId, installed) ?? CAR_LESSON[0]!, installed, group?.instances);
+  return fallback.hint ?? 'That part cannot attach yet.';
+}
+
+export function trySeatGroup(groupId: string, installed: readonly string[]): PlaceResult {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  const step = nextLessonStepForGroup(groupId, installed);
+  if (!group || !step) {
+    return { ok: false, hint: 'Those parts are already on the car.', installed: uniqueInstalled(installed) };
+  }
+  const result = trySeatLessonStep(step, installed, group.instances);
+  if (result.ok) return result;
+  return { ...result, hint: trayRefusalHint(groupId, installed) };
+}
+
+export function groupCanSeat(groupId: string, installed: readonly string[]): boolean {
+  return trySeatGroup(groupId, installed).ok;
+}
+
+export function readyGroupIds(installed: readonly string[]): string[] {
+  return TRAY_GROUPS.filter((group) => groupCanSeat(group.id, installed)).map((group) => group.id);
+}
+
+export function trayCue(installed: readonly string[], selected: string | null = null): string {
+  if (allInstalled(installed)) return '';
+  if (selected) return 'This is where it goes.';
+  return '';
 }
 
 export function tryPlace(part: string, targetId: string, installed: readonly string[]): PlaceResult {
@@ -298,8 +455,6 @@ export function partLabel(id: InstanceId): string {
       return 'Cutaway birch body';
     case 'steer-wheel':
       return 'Cockpit steering wheel';
-    case 'seat':
-      return 'Birch cockpit seat';
     case 'wheel-fl':
       return 'Front-left tire';
     case 'wheel-fr':
@@ -327,11 +482,8 @@ export function partLabel(id: InstanceId): string {
 }
 
 export function buildWhisper(installed: readonly string[]): string {
-  if (!nextOpenPart(installed)) return 'Your car is ready';
-  const step = currentLessonStep(installed);
-  const total = CAR_LESSON.length;
-  if (!step) return 'Your car is ready';
-  return `${step.subsystem} · Step ${step.n} / ${total} · ${step.title}`;
+  void installed;
+  return '';
 }
 
 export function currentLessonStep(installed: readonly string[]): (typeof CAR_LESSON)[number] | null {
@@ -357,7 +509,7 @@ const ANIM_AT: Record<number, SubsystemAnim> = {
   10: 'drivetrain',
   15: 'steering',
   17: 'brakes',
-  22: 'hero',
+  21: 'hero',
 };
 
 export function subsystemCompletedBy(part: InstanceId, installed: readonly string[]): SubsystemAnim | null {

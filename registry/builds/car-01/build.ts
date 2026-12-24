@@ -134,7 +134,6 @@ export const car01: AssemblyBuild = {
     { id: 'caliper-fr', part: 'car.caliper', mirror: 'z' },
     { id: 'caliper-rl', part: 'car.caliper' },
     { id: 'caliper-rr', part: 'car.caliper', mirror: 'z' },
-    { id: 'seat', part: 'car.seat' },
     { id: 'body', part: 'car.body' },
     { id: 'wheel-rl', part: 'car.wheel-chunky' },
     { id: 'wheel-rr', part: 'car.wheel-chunky' },

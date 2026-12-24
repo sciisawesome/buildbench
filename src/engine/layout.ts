@@ -167,6 +167,54 @@ export function chassisDeckTop(b: ParamValues): number {
   return chassisCenterY(b) + CHASSIS_THICKNESS / 2;
 }
 
+/** Ride line the springs stand on, below the raised chassis deck. */
+export function springBaseY(b: ParamValues): number {
+  return axleY(b) - CHASSIS_DROP + CHASSIS_THICKNESS / 2;
+}
+
+/** Local Y of axle and kingpin mounts after the chassis is lifted above the motor. */
+export function chassisAxleLocalY(b: ParamValues): number {
+  return axleY(b) - chassisCenterY(b);
+}
+
+export function rearSpringX(b: ParamValues): number {
+  return rearX(b) + 16;
+}
+
+export function frontSpringX(b: ParamValues): number {
+  return frontX(b) - 14;
+}
+
+/** Motor sits under the deck, shaft pointing back at the rear axle. */
+export const MOTOR_X = -16;
+export const MOTOR_SHAFT_PIVOT = 8.2;
+export const MOTOR_SHAFT_HALF = 4;
+export const DIFF_GEAR_RADIUS = 6.4;
+
+export function motorOutputX(): number {
+  return MOTOR_X - MOTOR_SHAFT_PIVOT - MOTOR_SHAFT_HALF;
+}
+
+export function diffInputX(b: ParamValues): number {
+  return rearX(b) + DIFF_GEAR_RADIUS;
+}
+
+/** Driveshaft overlaps the motor shaft and the differential so both joints touch. */
+export function driveshaftSpan(b: ParamValues): { mid: number; length: number; front: number; rear: number } {
+  const front = motorOutputX() + 1.1;
+  const rear = diffInputX(b) - 1.1;
+  const length = Math.max(8, front - rear);
+  return { front, rear, length, mid: (front + rear) / 2 };
+}
+
+export function springPerchLocalY(b: ParamValues): number {
+  return chassisDeckTop(b) - springBaseY(b) + 0.2;
+}
+
+export function springZ(b: ParamValues, side: -1 | 1): number {
+  return side * halfKingpin(b);
+}
+
 export function kingpinTrack(b: ParamValues): number {
   return Math.max(28, chassisWidth(b) - 4);
 }
@@ -180,7 +228,8 @@ export function axleY(b: ParamValues): number {
 }
 
 export function chassisCenterY(b: ParamValues): number {
-  return axleY(b) - CHASSIS_DROP + CHASSIS_THICKNESS / 2;
+  // Lift the deck above the motor so the engine sits visibly under the frame.
+  return axleY(b) + 10;
 }
 
 export function rearX(b: ParamValues): number {
@@ -225,7 +274,7 @@ export function wheelInnerGap(b: ParamValues): number {
 }
 
 export function groundClearance(b: ParamValues): number {
-  return wheelRadius(b) - CHASSIS_DROP;
+  return chassisCenterY(b) - CHASSIS_THICKNESS / 2;
 }
 
 export function defaultBuildParams(): Record<string, number> {
