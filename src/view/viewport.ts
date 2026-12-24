@@ -650,10 +650,12 @@ export class Viewport {
     }
     this.lastApply = { build, params, state, view: { ...view, justPlaced: null } };
     this.mode = view.mode;
-    const empty = view.mode === 'build' && !installed.has('chassis');
-    if (empty !== this.emptyBench) {
-      this.emptyBench = empty;
-      if (!this.finishedFrame) this.applyModeCamera('build', false);
+    if (view.mode === 'build') {
+      const empty = !installed.has('chassis');
+      if (empty !== this.emptyBench) {
+        this.emptyBench = empty;
+        if (!this.finishedFrame) this.applyModeCamera('build', false);
+      }
     }
     const now = performance.now();
 
