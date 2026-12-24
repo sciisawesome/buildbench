@@ -261,21 +261,23 @@ export function syncChrome(
   if (parts) parts.hidden = mode !== 'build';
   if (hud) hud.hidden = mode !== 'drive';
 
-  for (const group of TRAY_GROUPS) {
-    const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
-    if (!slot) continue;
-    const remaining = remainingInGroup(group, state.a);
-    const fitted = remaining.length === 0;
-    const ready = !fitted && groupCanSeat(group.id, state.a);
-    slot.dataset.fitted = fitted ? 'true' : 'false';
-    slot.dataset.ready = ready ? 'true' : 'false';
-    slot.dataset.needed = extras.neededGroup === group.id ? 'true' : 'false';
-    slot.setAttribute(
-      'aria-pressed',
-      extras.selected && (group.instances as readonly string[]).includes(extras.selected) ? 'true' : 'false',
-    );
-    const label = slot.querySelector('span');
-    if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
+  if (mode === 'build') {
+    for (const group of TRAY_GROUPS) {
+      const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
+      if (!slot) continue;
+      const remaining = remainingInGroup(group, state.a);
+      const fitted = remaining.length === 0;
+      const ready = !fitted && groupCanSeat(group.id, state.a);
+      slot.dataset.fitted = fitted ? 'true' : 'false';
+      slot.dataset.ready = ready ? 'true' : 'false';
+      slot.dataset.needed = extras.neededGroup === group.id ? 'true' : 'false';
+      slot.setAttribute(
+        'aria-pressed',
+        extras.selected && (group.instances as readonly string[]).includes(extras.selected) ? 'true' : 'false',
+      );
+      const label = slot.querySelector('span');
+      if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
+    }
   }
 
   const step = root.querySelector('#build-step');
