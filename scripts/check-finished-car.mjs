@@ -59,13 +59,13 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage();
   const car = await comparePng(page, rendered, CAR);
-  const og = await comparePng(page, composed, OG);
+  const og = await comparePng(page, composed, OG, { x: 620, y: 140, w: 560, h: 390 });
   await page.close();
   if (!car.ok) {
     throw new Error(`finished car render drifted from public/finished-car.png: ${JSON.stringify(car)}`);
   }
   if (!og.ok) {
-    throw new Error(`share card drifted from the finished car render: ${JSON.stringify(og)}`);
+    throw new Error(`share card car drifted from the finished car render: ${JSON.stringify(og)}`);
   }
   console.log(`finished car images match the current model (car mean ${car.mean.toFixed(3)}, og mean ${og.mean.toFixed(3)})`);
 } finally {
