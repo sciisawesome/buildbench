@@ -538,13 +538,13 @@ function handoverLoop(): void {
     const t = Math.min(1, elapsed / HANDOVER_REDUCED_MS);
     viewport.frameHandoverReduced(t, pose.x, pose.z, pose.yaw);
   } else if (phase === 'check') {
-    const checkT = Math.min(1, (elapsed - HANDOVER_FADE_MS) / 420);
-    viewport.frameHandoverCheck(checkT);
+    viewport.frameHandoverCheck(0);
   } else if (phase === 'road') {
     const roadT = Math.min(1, (elapsed - HANDOVER_FADE_MS - HANDOVER_CHECK_MS) / HANDOVER_ROAD_MS);
     if (roadT <= 0.02) viewport.unlockHandoverCam();
     viewport.frameHandoverRoad(roadT, pose.x, pose.z, pose.yaw);
   } else if (phase === 'fade') {
+    viewport.frameHandoverCheck(0);
     viewport.setCueFade(1 - elapsed / HANDOVER_FADE_MS);
   }
   if (phase === 'check' || phase === 'road') viewport.hideBuildCues();

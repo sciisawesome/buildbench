@@ -13,9 +13,9 @@ import {
 } from './handover';
 
 describe('handover timeline', () => {
-  it('reaches live controls at 2350 ms, inside the 2600 ms budget', () => {
-    assert.equal(HANDOVER_LIVE_MS, 2350);
-    assert.ok(HANDOVER_LIVE_MS <= 2600);
+  it('reaches live controls at 2750 ms, after the 1500 ms camera arc', () => {
+    assert.equal(HANDOVER_LIVE_MS, 2750);
+    assert.ok(HANDOVER_LIVE_MS <= 2950);
     assert.equal(handoverPhase(0, false), 'fade');
     assert.equal(handoverPhase(HANDOVER_FADE_MS, false), 'check');
     assert.equal(handoverPhase(HANDOVER_FADE_MS + 1000, false), 'road');

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
 import { PALETTE } from './palette';
-import { createRevealUniforms, patchRevealTree, setReveal, type RevealUniforms } from './reveal';
+import { createRevealUniforms, ensureRoadRevealAttributes, patchRevealTree, setReveal, setStripReveal, type RevealUniforms } from './reveal';
+import { projectRoad, roadLength } from '../engine/road';
 
 const ASPHALT = '#4A4E54';
 const CURB = '#D5D8DC';
 const MARK = '#F4F5F7';
-const GROUND = '#E9E7E2';
-const BERM = '#DDE2DC';
+const GROUND = '#F7F8FA';
+const BERM = '#F7F8FA';
 const SAGE = '#B5C2B7';
 const BIRCH_CROWN = '#DFC8A6';
 const BIRCH = '#E5CBA7';
@@ -38,18 +39,26 @@ function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: numb
   const positions: number[] = [];
   const uvs: number[] = [];
   const total = samples[samples.length - 1]?.s || 1;
+  const roadS: number[] = [];
+  const roadLat: number[] = [];
   samples.forEach((sample) => {
     const u = sample.s / total;
     for (const side of [-1, 1]) {
       positions.push(sample.x + sample.nx * half * side, sample.height + lift, sample.z + sample.nz * half * side);
       uvs.push(u * 12, side === -1 ? 0 : 1);
+      roadS.push(sample.s);
+      roadLat.push(half * side);
       positions.push(sample.x + sample.nx * half * side, sample.height - drop, sample.z + sample.nz * half * side);
       uvs.push(u * 12, side === -1 ? 0 : 1);
+      roadS.push(sample.s);
+      roadLat.push(half * side);
     }
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('roadS', new THREE.Float32BufferAttribute(roadS, 1));
+  geometry.setAttribute('roadLat', new THREE.Float32BufferAttribute(roadLat, 1));
   geometry.setIndex(closedRibbonIndices(samples.length));
   geometry.computeVertexNormals();
   return geometry;
@@ -85,6 +94,7 @@ function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean
       mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
       mesh.receiveShadow = true;
       mesh.renderOrder = 2;
+      ensureRoadRevealAttributes(mesh.geometry, sample.s, edge);
       group.add(mesh);
     }
   }
@@ -93,6 +103,8 @@ function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean
 
 function curbStrips(samples: readonly RoadSample[], inner: number, outer: number, height: number): THREE.BufferGeometry {
   const positions: number[] = [];
+  const roadS: number[] = [];
+  const roadLat: number[] = [];
   samples.forEach((sample) => {
     for (const side of [-1, 1] as const) {
       positions.push(
@@ -103,10 +115,14 @@ function curbStrips(samples: readonly RoadSample[], inner: number, outer: number
         sample.height + height * 0.28,
         sample.z + sample.nz * outer * side,
       );
+      roadS.push(sample.s, sample.s);
+      roadLat.push(inner * side, outer * side);
     }
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('roadS', new THREE.Float32BufferAttribute(roadS, 1));
+  geometry.setAttribute('roadLat', new THREE.Float32BufferAttribute(roadLat, 1));
   geometry.setIndex(closedCurbIndices(samples.length));
   geometry.computeVertexNormals();
   return geometry;
@@ -137,6 +153,7 @@ export class RoadScene {
   visible = false;
   private readonly sweepMats: THREE.MeshStandardMaterial[][] = [];
   private readonly reveal: RevealUniforms = createRevealUniforms(0);
+  private landmarks: THREE.Object3D[] = [];
 
   constructor() {
     this.root.name = 'grounded-road';
@@ -164,14 +181,27 @@ export class RoadScene {
 
     const berm = new THREE.Mesh(
       ribbonGeometry(samples, half + 46, -1.2, 16),
-      new THREE.MeshStandardMaterial({ color: BERM, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(BERM),
+        emissiveIntensity: 0.42,
+        roughness: 0.96,
+        metalness: 0,
+        side: THREE.DoubleSide,
+      }),
     );
     berm.receiveShadow = true;
     berm.name = 'sage-berm';
 
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(2600, 64),
-      new THREE.MeshStandardMaterial({ color: GROUND, roughness: 0.95, metalness: 0 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: new THREE.Color(GROUND),
+        emissiveIntensity: 0.42,
+        roughness: 0.96,
+        metalness: 0,
+      }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -16;
@@ -186,6 +216,13 @@ export class RoadScene {
     this.root.add(ground, berm, asphalt, curb, marks, shoulders);
     this.addFinish(samples[0]!, half);
     this.addLandmarks(samples, half);
+    patchRevealTree(asphalt, this.reveal);
+    patchRevealTree(berm, this.reveal);
+    patchRevealTree(curb, this.reveal);
+    patchRevealTree(marks, this.reveal);
+    patchRevealTree(shoulders, this.reveal);
+    const finish = this.root.getObjectByName('start-finish');
+    if (finish) patchRevealTree(finish, this.reveal);
     this.root.visible = false;
   }
 
@@ -232,6 +269,7 @@ export class RoadScene {
         mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
         mesh.castShadow = false;
         mesh.receiveShadow = true;
+        ensureRoadRevealAttributes(mesh.geometry, sample.s, across);
         group.add(mesh);
       }
     }
@@ -264,10 +302,21 @@ export class RoadScene {
       posts.add(post);
     }
     this.root.add(trees, posts);
-    patchRevealTree(this.root, this.reveal);
+    this.landmarks = [trees, posts];
   }
 
   setReveal(radius: number, originX: number, originZ: number, enabled: boolean): void {
     setReveal(this.reveal, radius, originX, originZ, enabled);
+    this.setLandmarksVisible(true);
+  }
+
+  setStripReveal(x: number, z: number, along: number, halfWidth: number, enabled: boolean): void {
+    const carS = projectRoad(x, z).s;
+    setStripReveal(this.reveal, carS, along, halfWidth, roadLength(), enabled);
+    this.setLandmarksVisible(!enabled);
+  }
+
+  setLandmarksVisible(on: boolean): void {
+    for (const item of this.landmarks) item.visible = on;
   }
 }
