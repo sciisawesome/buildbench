@@ -2,3 +2,9 @@ node_modules/
 dist/
 .wrangler/
 .DS_Store
+
+# local secrets, never commit
+secrets/
+cloudflare.env
+.env
+.env.*
