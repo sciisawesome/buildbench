@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
+import { PALETTE } from '../../src/view/palette';
 import {
   axleY,
   driveshaftSpan,
@@ -19,6 +20,31 @@ const ALUMINUM = '#B8BEC6';
 function tag(handle: unknown, name: string): unknown {
   (handle as { name: string }).name = name;
   return handle;
+}
+
+function coilSpring(height: number, at: [number, number, number]): THREE.Group {
+  const turns = 7;
+  const steps = turns * 18;
+  const radius = 1.72;
+  const wire = 0.38;
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2;
+    points.push(new THREE.Vector3(Math.cos(angle) * radius, (t - 0.5) * height, Math.sin(angle) * radius));
+  }
+  const curve = new THREE.CatmullRomCurve3(points);
+  const mesh = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, steps, wire, 8, false),
+    new THREE.MeshStandardMaterial({ color: PALETTE.birch, roughness: 0.62, metalness: 0.04 }),
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  const group = new THREE.Group();
+  group.name = 'coil';
+  group.position.set(at[0], at[1], at[2]);
+  group.add(mesh);
+  return group;
 }
 
 function paint(handle: unknown, color: string, roughness: number, metalness: number): void {
@@ -70,12 +96,12 @@ export const suspensionCorner: PartPrimitive = {
   draw(_p, ctx, sink) {
     const perchY = springPerchLocalY(ctx.build);
     const axleLocalY = axleY(ctx.build) - springBaseY(ctx.build);
-    const coilBottom = 0.45;
-    const coilTop = perchY + 0.15;
+    const coilBottom = 0.35;
+    const coilTop = perchY + 0.2;
     const coilHeight = Math.max(8, coilTop - coilBottom);
     const arm = sink.box([22.4, 1.5, 3.2], [-4.8, 0.2, 0]);
     const seat = sink.cylinder(2.45, 1.3, 'y', [2.2, 0.55, 0]);
-    const coil = tag(sink.cylinder(1.65, coilHeight, 'y', [2.2, coilBottom + coilHeight / 2, 0]), 'coil');
+    const coil = coilSpring(coilHeight, [2.2, coilBottom + coilHeight / 2, 0]);
     const perch = sink.cylinder(2.7, 1.05, 'y', [2.2, perchY, 0]);
     const upright = sink.box([2.4, Math.max(2.2, axleLocalY - 0.2), 2.4], [-15, (axleLocalY + 0.2) / 2, 0]);
     const eye = sink.tube(3.35, 2.15, 2.4, 'z', [-15, axleLocalY, 0]);

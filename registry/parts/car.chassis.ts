@@ -154,8 +154,7 @@ function motorMount(sink: { box: Function }, b: Parameters<typeof chassisCenterY
   const cheekY = (cheekTop + cheekBottom) / 2;
   const cheekL = sink.box([10.4, cheekH, 1.8], [MOTOR_X + 1.2, cheekY, -5.35]);
   const cheekR = sink.box([10.4, cheekH, 1.8], [MOTOR_X + 1.2, cheekY, 5.35]);
-  const strap = sink.box([3.2, 1.6, 12.4], [MOTOR_X + 1.2, motorCenter - 5.2, 0]);
-  return [saddle, cheekL, cheekR, strap];
+  return [saddle, cheekL, cheekR];
 }
 
 function cornerPost(sink: { box: Function }, x: number, z: number, axleLocalY: number) {
