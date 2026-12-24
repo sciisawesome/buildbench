@@ -7,8 +7,10 @@
 
 ## Build
 - 22 steps in six subsystems: Frame, Suspension, Drivetrain, Steering, Brakes, Cockpit.
-- From the empty bench, tray groups that can attach now look ready. Groups that cannot attach yet stay quieter. Tap a ready group to seat its next remaining part. If a waiting group is tapped, a short reason appears.
-- The bench asks the person to tap a part that can go on now. It does not keep a step counter or a prescribed next-part prompt.
+- Tray groups that can attach now stay highlighted. The rest stay dimmed but tappable.
+- Tap a part to select it. The bench shows where that part belongs. Tap the shown place, or tap the same tray part again, to put it in place.
+- If a waiting group is tapped, the hint names the tray button to tap next, highlights that button, and on a phone scrolls it into view.
+- The bench does not keep a step counter or a prescribed next-part prompt.
 - Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
 - Click a fitted tray group again to toggle its placed-group note.
 - After the last part seats, the bench reads "Your car is ready" and a large Drive it button opens Drive. The camera ends on a front three-quarter view with the whole car visible.

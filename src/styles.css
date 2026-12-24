@@ -356,11 +356,14 @@ a,
   font-size: 10.5px;
 }
 
-.part-slot[data-ready="true"] {
+.part-slot[data-ready="true"],
+.part-slot[data-needed="true"] {
   color: var(--ink);
+  opacity: 1;
 }
 
-.part-slot[data-ready="true"] span {
+.part-slot[data-ready="true"] span,
+.part-slot[data-needed="true"] span {
   color: var(--ink);
   font-weight: 550;
   border-bottom: 1px solid var(--accent);

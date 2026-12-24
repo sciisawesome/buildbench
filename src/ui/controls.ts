@@ -243,6 +243,8 @@ export function syncChrome(
     bowled?: number;
     bestJump?: number;
     inspectActions?: boolean;
+    neededGroup?: string | null;
+    selected?: string | null;
     lap?: { lap: number; time: number; best: number | null };
     boost?: boolean;
     keyHint?: boolean;
@@ -267,6 +269,11 @@ export function syncChrome(
     const ready = !fitted && groupCanSeat(group.id, state.a);
     slot.dataset.fitted = fitted ? 'true' : 'false';
     slot.dataset.ready = ready ? 'true' : 'false';
+    slot.dataset.needed = extras.neededGroup === group.id ? 'true' : 'false';
+    slot.setAttribute(
+      'aria-pressed',
+      extras.selected && (group.instances as readonly string[]).includes(extras.selected) ? 'true' : 'false',
+    );
     const label = slot.querySelector('span');
     if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
   }
@@ -311,9 +318,9 @@ export function syncChrome(
   if (whisper) whisper.hidden = mode !== 'build' || (!inspected && !finished);
   const cue = root.querySelector<HTMLElement>('#tray-cue');
   if (cue) {
-    const showCue = mode === 'build' && !finished && !inspected;
+    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected);
     cue.hidden = !showCue;
-    cue.textContent = trayCue(state.a);
+    cue.textContent = trayCue(state.a, extras.selected ?? null);
   }
 
   const keysHint = root.querySelector<HTMLElement>('#drive-keys');

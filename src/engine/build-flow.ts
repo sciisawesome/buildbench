@@ -323,13 +323,57 @@ export function trySeatLessonStep(
   return { ok: true, hint: null, installed: current };
 }
 
+export function groupForInstance(id: InstanceId): TrayGroup | undefined {
+  return TRAY_GROUPS.find((group) => group.instances.includes(id));
+}
+
+function groupNeedsWord(label: string): 'need' | 'needs' {
+  return /s$/.test(label) ? 'need' : 'needs';
+}
+
+export function neededTrayGroup(groupId: string, installed: readonly string[]): string | null {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  const step = nextLessonStepForGroup(groupId, installed);
+  if (!group || !step) return null;
+  let current = uniqueInstalled(installed);
+  for (const raw of step.add) {
+    if (!isInstanceId(raw) || current.includes(raw) || !group.instances.includes(raw)) continue;
+    const ready = canPlace(raw, current);
+    if (ready.ok) {
+      current = ready.installed;
+      continue;
+    }
+    if (OPEN_NOSE.has(raw) && current.includes('body')) return 'body';
+    if (raw === 'body') {
+      const missing = BODY_COVERS.find((id) => !current.includes(id));
+      return missing ? groupForInstance(missing)?.id ?? null : null;
+    }
+    const host = missingPrereqs(raw, current)[0];
+    return host ? groupForInstance(host)?.id ?? null : null;
+  }
+  return null;
+}
+
+export function trayRefusalHint(groupId: string, installed: readonly string[]): string {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
+  const neededId = neededTrayGroup(groupId, installed);
+  const needed = TRAY_GROUPS.find((item) => item.id === neededId);
+  if (group && needed && needed.id !== group.id) {
+    return `${group.label} ${groupNeedsWord(group.label)} ${needed.label} first.`;
+  }
+  const fallback = trySeatLessonStep(nextLessonStepForGroup(groupId, installed) ?? CAR_LESSON[0]!, installed, group?.instances);
+  return fallback.hint ?? 'That part cannot attach yet.';
+}
+
 export function trySeatGroup(groupId: string, installed: readonly string[]): PlaceResult {
   const group = TRAY_GROUPS.find((item) => item.id === groupId);
   const step = nextLessonStepForGroup(groupId, installed);
   if (!group || !step) {
     return { ok: false, hint: 'Those parts are already on the car.', installed: uniqueInstalled(installed) };
   }
-  return trySeatLessonStep(step, installed, group.instances);
+  const result = trySeatLessonStep(step, installed, group.instances);
+  if (result.ok) return result;
+  return { ...result, hint: trayRefusalHint(groupId, installed) };
 }
 
 export function groupCanSeat(groupId: string, installed: readonly string[]): boolean {
@@ -340,9 +384,10 @@ export function readyGroupIds(installed: readonly string[]): string[] {
   return TRAY_GROUPS.filter((group) => groupCanSeat(group.id, installed)).map((group) => group.id);
 }
 
-export function trayCue(installed: readonly string[]): string {
+export function trayCue(installed: readonly string[], selected: string | null = null): string {
   if (allInstalled(installed)) return '';
-  return 'Tap a part that can go on now.';
+  if (selected) return 'This is where it goes.';
+  return '';
 }
 
 export function tryPlace(part: string, targetId: string, installed: readonly string[]): PlaceResult {

@@ -201,7 +201,6 @@ async function desktop(browser) {
     frameReady: document.querySelector('[data-group="chassis"]')?.dataset.ready ?? '',
     wheelsReady: document.querySelector('[data-group="wheels"]')?.dataset.ready ?? '',
   }));
-  if (startReady.cue !== 'Tap a part that can go on now.') fail(`start cue ${startReady.cue}`);
   if (startReady.frameReady !== 'true') fail(`frame not ready at start ${startReady.frameReady}`);
   if (startReady.wheelsReady !== 'false') fail(`wheels looked ready at start ${startReady.wheelsReady}`);
   if (BUILD_TAPS.length !== 23) fail(`build tap count ${BUILD_TAPS.length}`);
@@ -210,6 +209,8 @@ async function desktop(browser) {
     const group = BUILD_TAPS[i];
     if (i === 4 || i === 9 || i === 15 || i === 17) {
       const before = await page.evaluate(() => window.__KIT__.mechanismSample());
+      await page.click(`[data-group="${group}"]`);
+      await page.waitForTimeout(80);
       await page.click(`[data-group="${group}"]`);
       await page.waitForTimeout(420);
       const after = await page.evaluate(() => window.__KIT__.mechanismSample());
@@ -238,6 +239,8 @@ async function desktop(browser) {
       await page.click('[data-group="steer"]');
       await page.waitForTimeout(80);
     }
+    await page.click(`[data-group="${group}"]`);
+    await page.waitForTimeout(40);
     await page.click(`[data-group="${group}"]`);
     await page.waitForTimeout(40);
   }
@@ -284,6 +287,8 @@ async function mobile(browser) {
   for (let i = 0; i < 15; i += 1) {
     await assertStepClear(page, `mobile step ${i + 1}`);
     if (i === 14) break;
+    await page.click(`[data-group="${BUILD_TAPS[i]}"]`);
+    await page.waitForTimeout(30);
     await page.click(`[data-group="${BUILD_TAPS[i]}"]`);
     await page.waitForTimeout(30);
   }

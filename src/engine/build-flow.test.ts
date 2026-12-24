@@ -8,6 +8,7 @@ import {
   canPlace,
   installedFromStep,
   buildWhisper,
+  neededTrayGroup,
   nextOpenPart,
   readyGroupIds,
   stepCaption,
@@ -60,13 +61,14 @@ describe('interactive build flow', () => {
   it('refuses a tray group that has nowhere to attach and names the missing mount', () => {
     const wheels = trySeatGroup('wheels', []);
     assert.equal(wheels.ok, false);
-    assert.match(wheels.hint ?? '', /needs the/);
+    assert.equal(wheels.hint, 'Wheels need Power first.');
+    assert.equal(neededTrayGroup('wheels', []), 'steer');
     const knuckle = canPlace('knuckle-l', ['chassis']);
     assert.equal(knuckle.ok, false);
     assert.match(knuckle.hint ?? '', /kingpin/);
     const links = trySeatGroup('links', ['chassis', 'rack', 'caps']);
     assert.equal(links.ok, false);
-    assert.match(links.hint ?? '', /knuckle/);
+    assert.equal(links.hint, 'Tie-rods need Knuckles first.');
   });
 
   it('keeps the 22 lesson steps as the tray seating units', () => {
@@ -108,7 +110,8 @@ describe('interactive build flow', () => {
 
   it('shows only the tray groups that can attach right now', () => {
     assert.deepEqual(readyGroupIds([]), ['chassis']);
-    assert.equal(trayCue([]), 'Tap a part that can go on now.');
+    assert.equal(trayCue([]), '');
+    assert.equal(trayCue([], 'chassis'), 'This is where it goes.');
     const afterFrame = trySeatGroup('chassis', []);
     const ready = readyGroupIds(afterFrame.installed);
     assert.ok(ready.includes('chassis'));

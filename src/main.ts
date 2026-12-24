@@ -10,6 +10,7 @@ import {
   mountTargets,
   nextOpenPart,
   placedGroupSummary,
+  neededTrayGroup,
   remainingInGroup,
   stepCaption,
   subsystemCompletedBy,
@@ -57,6 +58,7 @@ let justPlaced: string[] | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
 let groupFocus: string | null = null;
+let neededGroup: string | null = null;
 let dragging: InstanceId | null = null;
 let dragPoint: THREE.Vector3 | null = null;
 let hint = '';
@@ -123,7 +125,7 @@ mountChrome(chromeHost, {
   onDrive: () => enterDrive(),
   onBuild: () => enterBuild(),
   onInstant: () => instantBuild(),
-  onPickGroup: (groupId) => seatOrInspectGroup(groupId),
+  onPickGroup: (groupId) => pickOrPlaceGroup(groupId),
   onDockPointerDown: (groupId, event) => beginDockDrag(groupId, event),
   onRemove: () => removeInspected(),
   onUndo: () => undoRemove(),
@@ -230,22 +232,46 @@ function afterSeat(added: InstanceId[], installed: readonly string[]): void {
 }
 
 function placeSelected(): void {
-  if (!selected) return;
-  const target = mountTargets(selected)[0];
-  seatPart(selected, target?.id ?? null);
+  putSelectedInPlace();
 }
 
-function seatOrInspectGroup(groupId: string): void {
+function putSelectedInPlace(): void {
+  if (!selected) return;
+  const group = TRAY_GROUPS.find((item) => item.instances.includes(selected!));
+  if (!group) return;
+  const result = trySeatGroup(group.id, state.a);
+  if (!result.ok) {
+    neededGroup = neededTrayGroup(group.id, state.a);
+    showHint(result.hint ?? 'That part cannot attach yet.');
+    paint();
+    revealNeededGroup();
+    return;
+  }
+  neededGroup = null;
+  const added = result.installed.filter((id) => !state.a.includes(id));
+  afterSeat(added, result.installed);
+}
+
+function pickOrPlaceGroup(groupId: string): void {
   const remaining = TRAY_GROUPS.find((group) => group.id === groupId);
   if (remaining && remainingInGroup(remaining, state.a).length) {
-    const result = trySeatGroup(groupId, state.a);
-    if (!result.ok) {
-      showHint(result.hint ?? 'That part cannot attach yet.');
-      paint();
+    if (selected && remaining.instances.includes(selected)) {
+      putSelectedInPlace();
       return;
     }
-    const added = result.installed.filter((id) => !state.a.includes(id));
-    afterSeat(added, result.installed);
+    const result = trySeatGroup(groupId, state.a);
+    if (!result.ok) {
+      selected = null;
+      neededGroup = neededTrayGroup(groupId, state.a);
+      showHint(result.hint ?? 'That part cannot attach yet.');
+      paint();
+      revealNeededGroup();
+      return;
+    }
+    neededGroup = null;
+    showHint('');
+    const next = remainingInGroup(remaining, state.a)[0];
+    if (next) pickPart(next);
     return;
   }
   const summary = placedGroupSummary(groupId);
@@ -280,8 +306,11 @@ function seatPart(part: string, targetId: string | null): void {
   }
   const ready = canPlace(part, state.a);
   if (!ready.ok) {
-    showHint(ready.hint ?? 'That part cannot seat yet.');
+    const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
+    neededGroup = group ? neededTrayGroup(group.id, state.a) : null;
+    showHint((group ? trySeatGroup(group.id, state.a).hint : ready.hint) ?? 'That part cannot seat yet.');
     paint();
+    revealNeededGroup();
     return;
   }
   const result = tryPlace(part, targetId, state.a);
@@ -327,6 +356,7 @@ function resetBench(): void {
   showRemix(false);
   persist();
   seatCue = '';
+  neededGroup = null;
   showHint('');
   paint();
 }
@@ -552,6 +582,12 @@ function showHint(text: string): void {
   el.textContent = text;
 }
 
+function revealNeededGroup(): void {
+  if (!neededGroup) return;
+  const slot = document.querySelector<HTMLElement>(`[data-group="${neededGroup}"]`);
+  slot?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
 function showSeatCue(text: string): void {
   seatCue = text;
   if (seatCueTimer) window.clearTimeout(seatCueTimer);
@@ -620,6 +656,8 @@ function paint(): void {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     inspectActions: Boolean(inspected),
+    neededGroup,
+    selected,
     keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
     boost: kart.boost > 0,
@@ -810,7 +848,7 @@ canvasHost.addEventListener('pointerup', (event) => {
   if (selected) {
     const seat = placementSeat(selected, event.clientX, event.clientY, hit);
     if (seat) {
-      seatPart(selected, seat);
+      putSelectedInPlace();
       return;
     }
   }
