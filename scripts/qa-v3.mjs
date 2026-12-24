@@ -1,18 +1,35 @@
 #!/usr/bin/env node
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const BASE = process.env.QA_URL ?? 'http://127.0.0.1:4173/';
-const SHOT = '/opt/cursor/artifacts';
+// Screenshots go to QA_SHOT_DIR, else a qa-v3 folder in the system temp directory.
+const SHOT = process.env.QA_SHOT_DIR ?? join(tmpdir(), 'qa-v3');
 mkdirSync(SHOT, { recursive: true });
 
 function fail(message) {
   throw new Error(message);
 }
 
+// CHROME_PATH wins; otherwise use an installed Chrome, otherwise Playwright's own Chromium.
+function chromePath() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  for (const candidate of [
+    '/usr/local/bin/google-chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 async function launch() {
   return chromium.launch({
-    executablePath: '/usr/local/bin/google-chrome',
+    executablePath: chromePath(),
     args: ['--use-gl=angle', '--ignore-gpu-blocklist'],
   });
 }
