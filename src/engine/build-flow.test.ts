@@ -20,13 +20,13 @@ import {
 } from './build-flow';
 
 describe('interactive build flow', () => {
-  it('starts empty and advances the 22-step inside-out lesson', () => {
-    assert.equal(ALL_INSTANCE_IDS.length, 41);
-    assert.equal(CAR_LESSON.length, 22);
+  it('starts empty and advances the 21-step inside-out lesson', () => {
+    assert.equal(ALL_INSTANCE_IDS.length, 40);
+    assert.equal(CAR_LESSON.length, 21);
     assert.equal(stepFromInstalled([]), 1);
     assert.equal(stepFromInstalled(['chassis']), 2);
     assert.deepEqual(installedFromStep(1), ['chassis']);
-    assert.equal(installedFromStep(22).length, ALL_INSTANCE_IDS.length);
+    assert.equal(installedFromStep(21).length, ALL_INSTANCE_IDS.length);
     assert.equal(nextOpenPart([]), 'chassis');
     assert.equal(ALL_INSTANCE_IDS.at(-1), 'hub-rr');
   });
@@ -36,7 +36,6 @@ describe('interactive build flow', () => {
     assert.ok(order.indexOf('rack') < order.indexOf('body'));
     assert.ok(order.indexOf('caps') < order.indexOf('body'));
     assert.ok(order.indexOf('link-l') < order.indexOf('body'));
-    assert.ok(order.indexOf('seat') < order.indexOf('body'));
     assert.ok(order.indexOf('body') < order.indexOf('wheel-fl'));
     assert.ok(order.indexOf('steer-wheel') < order.indexOf('wheel-rl'));
   });
@@ -71,7 +70,7 @@ describe('interactive build flow', () => {
     assert.equal(links.hint, 'Tie-rods need Knuckles first.');
   });
 
-  it('keeps the 22 lesson steps as the tray seating units', () => {
+  it('keeps the 21 lesson steps as the tray seating units', () => {
     let installed: string[] = [];
     const taps = [
       'chassis',
@@ -92,14 +91,13 @@ describe('interactive build flow', () => {
       'wheel',
       'caps',
       'caps',
-      'seat',
       'body',
       'wheels',
       'wheels',
       'wheels',
     ];
-    assert.equal(taps.length, 23);
-    assert.equal(CAR_LESSON.length, 22);
+    assert.equal(taps.length, 22);
+    assert.equal(CAR_LESSON.length, 21);
     for (const group of taps) {
       const result = trySeatGroup(group, installed);
       assert.equal(result.ok, true, `${group} after ${installed.join(',')}`);
@@ -119,7 +117,7 @@ describe('interactive build flow', () => {
     assert.ok(ready.includes('steer'));
     assert.equal(ready.includes('wheels'), false);
     assert.equal(ready.includes('knuckles'), false);
-    assert.equal(trayCue(installedFromStep(22)), '');
+    assert.equal(trayCue(installedFromStep(21)), '');
   });
 
   it('rejects a drop onto the wrong port and keeps the tray unchanged', () => {
@@ -138,7 +136,7 @@ describe('interactive build flow', () => {
   });
 
   it('marks the kit complete only after every instance', () => {
-    assert.equal(allInstalled(ALL_INSTANCE_IDS.slice(0, 40)), false);
+    assert.equal(allInstalled(ALL_INSTANCE_IDS.slice(0, 39)), false);
     assert.equal(allInstalled([...ALL_INSTANCE_IDS]), true);
   });
 
@@ -150,22 +148,22 @@ describe('interactive build flow', () => {
     }
   });
 
-  it('gives every one of the 22 steps a non-empty one-sentence caption', () => {
-    assert.equal(CAR_LESSON.length, 22);
+  it('gives every one of the 21 steps a non-empty one-sentence caption', () => {
+    assert.equal(CAR_LESSON.length, 21);
     for (const step of CAR_LESSON) {
       assert.ok(step.caption.trim().length > 12, `step ${step.n} caption`);
       const sentences = (step.caption.match(/[.!?]/g) ?? []).length;
-      assert.equal(sentences, step.n === 22 ? 2 : 1, `step ${step.n} sentence count`);
+      assert.equal(sentences, step.n === 21 ? 2 : 1, `step ${step.n} sentence count`);
       assert.equal(/honest/i.test(step.caption), false, `step ${step.n} filler`);
     }
     assert.equal(stepCaption([]), CAR_LESSON[0]?.caption);
     assert.equal(stepCaption(['chassis']), CAR_LESSON[1]?.caption);
-    assert.equal(CAR_LESSON[21]?.caption, "Hubcaps cover the wheel centers and finish the car. It's ready to drive.");
-    assert.equal(stepCaption(installedFromStep(22)), CAR_LESSON[21]?.caption);
+    assert.equal(CAR_LESSON[20]?.caption, "Hubcaps cover the wheel centers and finish the car. It's ready to drive.");
+    assert.equal(stepCaption(installedFromStep(21)), CAR_LESSON[20]?.caption);
     assert.equal(buildWhisper([]), '');
     assert.equal(buildWhisper(['chassis']), '');
-    assert.equal(buildWhisper(installedFromStep(22)), '');
-    assert.equal(/Step \d+ \/ 22/.test(buildWhisper([])), false);
+    assert.equal(buildWhisper(installedFromStep(21)), '');
+    assert.equal(/Step \d+ \/ 21/.test(buildWhisper([])), false);
     assert.equal(/Place /.test(trayCue([])), false);
   });
 

@@ -32,7 +32,6 @@ export const ALL_INSTANCE_IDS = [
   'caliper-fr',
   'caliper-rl',
   'caliper-rr',
-  'seat',
   'body',
   'wheel-rl',
   'wheel-rr',
@@ -76,7 +75,6 @@ const GROUP_NOTES: Record<string, string> = {
   knuckles: 'Knuckles hang on the kingpins and swing both front tires together.',
   wheel: 'The tilted brass wheel is the leverage that aims both front tires.',
   caps: 'Slate calipers clamp the spinning rotors when you press Brake.',
-  seat: 'The birch seat is bolted flush to the chassis floor.',
   body: 'The cutaway birch shell leaves the drivetrain, suspension, and steering visible.',
   wheels: 'Rubber tires and brass hubcaps put motor torque and steering onto the road.',
 };
@@ -99,7 +97,6 @@ export const TRAY_GROUPS: readonly TrayGroup[] = [
   { id: 'knuckles', label: 'Knuckles', instances: ['knuckle-l', 'knuckle-r'] },
   { id: 'wheel', label: 'Wheel', instances: ['steer-wheel'] },
   { id: 'caps', label: 'Brakes', instances: ['rotor-fl', 'rotor-fr', 'rotor-rl', 'rotor-rr', 'caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr'] },
-  { id: 'seat', label: 'Seat', instances: ['seat'] },
   { id: 'body', label: 'Body', instances: ['body'] },
   { id: 'wheels', label: 'Wheels', instances: ['wheel-rl', 'wheel-rr', 'wheel-fl', 'wheel-fr', 'hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'] },
 ];
@@ -136,7 +133,6 @@ const REQUIRES: Record<InstanceId, readonly InstanceId[]> = {
   'caliper-fr': ['rotor-fr'],
   'caliper-rl': ['rotor-rl'],
   'caliper-rr': ['rotor-rr'],
-  seat: ['chassis'],
   body: ['chassis', 'rack', 'caps', 'steer-pinion', 'column', 'kingpin-l', 'kingpin-r', 'knuckle-l', 'knuckle-r', 'link-l', 'link-r'],
   'wheel-fl': ['knuckle-l'],
   'wheel-fr': ['knuckle-r'],
@@ -189,7 +185,6 @@ const TARGETS: Partial<Record<InstanceId, readonly MountTarget[]>> = {
   ],
   body: [{ id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis deck' }],
   'steer-wheel': [{ id: 'column.wheel', instance: 'column', port: 'wheel', label: 'Column head' }],
-  seat: [{ id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis floor' }],
   'wheel-fl': [{ id: 'knuckle-l.stub', instance: 'knuckle-l', port: 'stub', label: 'Left knuckle stub' }],
   'wheel-fr': [{ id: 'knuckle-r.stub', instance: 'knuckle-r', port: 'stub', label: 'Right knuckle stub' }],
   'wheel-rl': [{ id: 'rear-axle.seat-l', instance: 'rear-axle', port: 'seat-l', label: 'Left rear axle seat' }],
@@ -460,8 +455,6 @@ export function partLabel(id: InstanceId): string {
       return 'Cutaway birch body';
     case 'steer-wheel':
       return 'Cockpit steering wheel';
-    case 'seat':
-      return 'Birch cockpit seat';
     case 'wheel-fl':
       return 'Front-left tire';
     case 'wheel-fr':
@@ -516,7 +509,7 @@ const ANIM_AT: Record<number, SubsystemAnim> = {
   10: 'drivetrain',
   15: 'steering',
   17: 'brakes',
-  22: 'hero',
+  21: 'hero',
 };
 
 export function subsystemCompletedBy(part: InstanceId, installed: readonly string[]): SubsystemAnim | null {

@@ -114,7 +114,6 @@ const BUILD_TAPS = [
   'wheel',
   'caps',
   'caps',
-  'seat',
   'body',
   'wheels',
   'wheels',
@@ -203,7 +202,7 @@ async function desktop(browser) {
   }));
   if (startReady.frameReady !== 'true') fail(`frame not ready at start ${startReady.frameReady}`);
   if (startReady.wheelsReady !== 'false') fail(`wheels looked ready at start ${startReady.wheelsReady}`);
-  if (BUILD_TAPS.length !== 23) fail(`build tap count ${BUILD_TAPS.length}`);
+  if (BUILD_TAPS.length !== 22) fail(`build tap count ${BUILD_TAPS.length}`);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
     await assertStepClear(page, `desktop step ${i + 1}`);
     const group = BUILD_TAPS[i];
@@ -245,13 +244,14 @@ async function desktop(browser) {
     await page.waitForTimeout(40);
   }
   const built = await page.evaluate(() => window.__KIT__.getState().a.length);
-  if (built !== 41) fail(`desktop build ended at ${built}`);
+  if (built !== 40) fail(`desktop build ended at ${built}`);
   await page.waitForTimeout(500);
   const fit = await page.evaluate(() => window.__KIT__.fitAudit());
   const mode = await page.evaluate(() => window.__KIT__.getMode());
   if (mode !== 'build') fail(`complete shot left build: ${mode}`);
   if (!fit || fit.potato) fail(`desktop potato or missing fit ${JSON.stringify(fit)}`);
-  if (!(fit.seatBaseMinY <= fit.chassisDeckTopY + 0.001)) fail(`desktop seat gap ${JSON.stringify(fit)}`);
+  const seated = await page.evaluate(() => window.__KIT__.getState().a.includes('seat') || Boolean(document.querySelector('[data-group="seat"]')));
+  if (seated) fail('desktop still has the Seat part');
   await page.screenshot({ path: `${SHOT}/qa-v41-build-complete-desktop.png` });
   await page.click('#mode-drive');
   await page.waitForTimeout(500);

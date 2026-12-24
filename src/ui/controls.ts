@@ -47,7 +47,6 @@ const ICONS: Record<string, string> = {
   column: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="24" y="6" width="4" height="30" fill="#D8A64A"/></svg>`,
   body: `<svg viewBox="0 0 52 42" aria-hidden="true"><path d="M6 24 C10 12 20 10 28 12 C40 14 46 18 48 24 L44 28 H10 Z" fill="#E5CBA7" stroke="#6E4924"/></svg>`,
   wheel: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="12" fill="none" stroke="#D8A64A" stroke-width="2.4"/><circle cx="26" cy="21" r="3" fill="#D8A64A"/></svg>`,
-  seat: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="14" y="20" width="24" height="8" rx="2" fill="#E5CBA7"/><rect x="14" y="10" width="6" height="12" fill="#E5CBA7"/></svg>`,
 };
 
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {

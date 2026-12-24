@@ -1393,17 +1393,15 @@ export class Viewport {
     this.heroOrbit = -1;
   }
 
-  fitAudit(): { seatBaseMinY: number; chassisDeckTopY: number; potato: boolean } | null {
-    const seat = this.instances.get('seat')?.root.getObjectByName('seat-base');
+  fitAudit(): { chassisDeckTopY: number; potato: boolean } | null {
     const deck = this.instances.get('chassis')?.root.getObjectByName('chassis-deck');
-    if (!seat || !deck) return null;
-    const seatBox = new THREE.Box3().setFromObject(seat);
+    if (!deck) return null;
     const deckBox = new THREE.Box3().setFromObject(deck);
     let potato = false;
     this.carRoot.traverse((node) => {
       if (/potato|helmet/i.test(node.name)) potato = true;
     });
-    return { seatBaseMinY: seatBox.min.y, chassisDeckTopY: deckBox.max.y, potato: potato || this.driver.children.length > 0 };
+    return { chassisDeckTopY: deckBox.max.y, potato: potato || this.driver.children.length > 0 };
   }
 
   roadSummary(): { visible: boolean; trees: number; curb: boolean; asphalt: boolean; boosts: number; finish: boolean } {
@@ -1468,7 +1466,7 @@ export class Viewport {
 
   private pulseDrop(id: string): number {
     if (this.springPulse === 0) return 0;
-    if (id === 'chassis' || id === 'cradle' || id === 'seat' || id === 'body' || id === 'battery' || id === 'motor' || id === 'column' || id === 'steer-wheel' || id === 'rack' || id === 'caps') {
+    if (id === 'chassis' || id === 'cradle' || id === 'body' || id === 'battery' || id === 'motor' || id === 'column' || id === 'steer-wheel' || id === 'rack' || id === 'caps') {
       return this.springPulse * 2.6;
     }
     return 0;

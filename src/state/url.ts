@@ -1,4 +1,5 @@
 import { CAR_BUILD_PARAMS, PREVIEW_PARAMS } from '../../registry/builds/car-01/build';
+import { CAR_LESSON } from '../../registry/builds/car-01/lesson';
 import type { ParamSpec } from '../framework/types';
 import { clamp } from '../engine/math';
 import {
@@ -79,7 +80,7 @@ export function clampToSpec(key: string, value: number): number {
 export function clampState(raw: LabState): LabState {
   const next = defaultState();
   next.a = uniqueInstalled(raw.a ?? []);
-  next.step = next.a.length ? stepFromInstalled(next.a) : clamp(Math.round(raw.step || 1), 1, 22);
+  next.step = next.a.length ? stepFromInstalled(next.a) : clamp(Math.round(raw.step || 1), 1, CAR_LESSON.length);
   if (!next.a.length && next.step > 1) next.a = installedFromStep(next.step);
   if (next.a.length) next.step = stepFromInstalled(next.a);
   next.p.wheelbase = clampToSpec('wheelbase', raw.p.wheelbase);

@@ -25,7 +25,6 @@ const PURPOSE: Partial<Record<InstanceId, string>> = {
   column: 'Shaft from the cockpit wheel down to the pinion.',
   body: 'Open cutaway birch shell that leaves the mechanisms visible.',
   'steer-wheel': 'Tilted brass cockpit wheel that turns the column.',
-  seat: 'Birch seat bolted flush to the chassis floor.',
   'wheel-fl': 'Front-left tire that steers with the knuckle.',
   'wheel-fr': 'Front-right tire that steers with the knuckle.',
   'wheel-rl': 'Rear-left tire driven by the axle.',

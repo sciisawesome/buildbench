@@ -36,9 +36,8 @@ export const CAR_LESSON: readonly AssemblyStep[] = [
   step(15, 'Steering', 'Tilted brass cockpit steering wheel', ['steer-wheel'], 'The steering wheel gives you leverage to rotate the column and aim both front tires.'),
   step(16, 'Brakes', 'Brake rotors', ['rotor-fl', 'rotor-fr', 'rotor-rl', 'rotor-rr'], 'Spinning metal discs bolted to each hub give the brakes a surface to grip.'),
   step(17, 'Brakes', 'Brake calipers', ['caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr'], 'When you press Brake, calipers squeeze the spinning rotors to turn speed into stopping friction.'),
-  step(18, 'Cockpit', 'Flush-mounted birch cockpit seat', ['seat'], 'Bolted directly to the chassis floor so the driver sits low and centered.'),
-  step(19, 'Cockpit', 'Open-cockpit cutaway birch body', ['body'], 'A light wooden shell frames the car while leaving the drivetrain, suspension, and steering visible.'),
-  step(20, 'Cockpit', 'Rear left & right rubber tires', ['wheel-rl', 'wheel-rr'], 'Grippy rubber tires transfer rear-axle torque directly onto the asphalt.'),
-  step(21, 'Cockpit', 'Front left & right steering tires', ['wheel-fl', 'wheel-fr'], 'Front tires translate knuckle angle into clean cornering grip.'),
-  step(22, 'Cockpit', 'Brushed-brass hubcaps', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'], "Hubcaps cover the wheel centers and finish the car. It's ready to drive."),
+  step(18, 'Cockpit', 'Open-cockpit cutaway birch body', ['body'], 'A light wooden shell frames the car while leaving the drivetrain, suspension, and steering visible.'),
+  step(19, 'Cockpit', 'Rear left & right rubber tires', ['wheel-rl', 'wheel-rr'], 'Grippy rubber tires transfer rear-axle torque directly onto the asphalt.'),
+  step(20, 'Cockpit', 'Front left & right steering tires', ['wheel-fl', 'wheel-fr'], 'Front tires translate knuckle angle into clean cornering grip.'),
+  step(21, 'Cockpit', 'Brushed-brass hubcaps', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'], "Hubcaps cover the wheel centers and finish the car. It's ready to drive."),
 ];

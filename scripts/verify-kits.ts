@@ -56,7 +56,7 @@ for (const step of CAR_LESSON) {
   publicCopy(`${step.title} ${step.instruction} ${step.takeaway} ${step.caption}`, `lesson.${step.n}`);
   if (!step.caption || !step.caption.trim()) fail(`lesson.${step.n} is missing a caption`);
   const sentences = (step.caption.match(/[.!?]/g) ?? []).length;
-  if (sentences !== (step.n === 22 ? 2 : 1)) fail(`lesson.${step.n} caption must be ${step.n === 22 ? 'two sentences' : 'one sentence'}`);
+  if (sentences !== (step.n === 21 ? 2 : 1)) fail(`lesson.${step.n} caption must be ${step.n === 21 ? 'two sentences' : 'one sentence'}`);
 }
 
 const reference = solveMotion(car01, params, { rollDistance: 0, steerInput: 20 });
@@ -75,12 +75,12 @@ for (const steer of [-30, -10, 0, 10, 30]) {
   }
 }
 
-if (car01.parts.length !== 41) fail(`expected 41 instances, got ${car01.parts.length}`);
-if (ALL_INSTANCE_IDS.length !== 41) fail(`expected 41 instance ids, got ${ALL_INSTANCE_IDS.length}`);
-if (PARTS.length !== 24) fail(`expected 24 part definitions, got ${PARTS.length}`);
-if (car01.assemblySteps.length !== 22) fail('expected 22 assembly steps');
+if (car01.parts.length !== 40) fail(`expected 40 instances, got ${car01.parts.length}`);
+if (ALL_INSTANCE_IDS.length !== 40) fail(`expected 40 instance ids, got ${ALL_INSTANCE_IDS.length}`);
+if (PARTS.length !== 23) fail(`expected 23 part definitions, got ${PARTS.length}`);
+if (car01.assemblySteps.length !== 21) fail('expected 21 assembly steps');
 if (ALL_INSTANCE_IDS[ALL_INSTANCE_IDS.length - 1] !== 'hub-rr') fail('hubcaps must snap on last');
-if (ALL_INSTANCE_IDS.indexOf('seat') > ALL_INSTANCE_IDS.indexOf('body')) fail('seat must mount before the body');
+if (ALL_INSTANCE_IDS.includes('seat' as never)) fail('cockpit seat must stay off the car');
 if (ALL_INSTANCE_IDS.indexOf('wheel-fl') < ALL_INSTANCE_IDS.indexOf('body')) fail('wheels must follow the body');
 if (ALL_INSTANCE_IDS.indexOf('hub-fl') < ALL_INSTANCE_IDS.indexOf('wheel-fr')) fail('hubcaps follow the tires');
 

@@ -6,7 +6,7 @@
 - Instant Build seats every part. Reset clears the bench. Instant Build, Reset, and Reframe are plain text actions.
 
 ## Build
-- 22 steps in six subsystems: Frame, Suspension, Drivetrain, Steering, Brakes, Cockpit.
+- 21 steps in six subsystems: Frame, Suspension, Drivetrain, Steering, Brakes, Cockpit.
 - Tray groups that can attach now stay highlighted. The rest stay dimmed but tappable.
 - Tap a part to select it. The bench shows where that part belongs. Tap the shown place, or tap the same tray part again, to put it in place.
 - If a waiting group is tapped, the hint names the tray button to tap next, highlights that button, and on a phone scrolls it into view.

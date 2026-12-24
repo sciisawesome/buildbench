@@ -114,8 +114,6 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
       return pose([0, chassisY + 2, 0]);
     case 'steer-wheel':
       return pose(columnTip(b), quatFromAxisAngle([0, 0, 1], COLUMN_TILT));
-    case 'seat':
-      return pose([-8, chassisDeckTop(b) + 1.2 - 0.5, 0]);
     case 'cradle':
       return pose([0, chassisY, 0]);
     case 'susp-pins':
