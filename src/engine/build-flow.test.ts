@@ -9,10 +9,11 @@ import {
   installedFromStep,
   buildWhisper,
   nextOpenPart,
-  stallHint,
+  readyGroupIds,
   stepCaption,
   stepFromInstalled,
   subsystemCompletedBy,
+  trayCue,
   tryPlace,
   trySeatGroup,
 } from './build-flow';
@@ -84,6 +85,7 @@ describe('interactive build flow', () => {
       'rack',
       'column',
       'kingpins',
+      'knuckles',
       'links',
       'wheel',
       'caps',
@@ -94,14 +96,27 @@ describe('interactive build flow', () => {
       'wheels',
       'wheels',
     ];
-    assert.equal(taps.length, 22);
+    assert.equal(taps.length, 23);
+    assert.equal(CAR_LESSON.length, 22);
     for (const group of taps) {
       const result = trySeatGroup(group, installed);
       assert.equal(result.ok, true, `${group} after ${installed.join(',')}`);
       installed = result.installed;
     }
     assert.equal(allInstalled(installed), true);
-    assert.equal(CAR_LESSON.length, 22);
+  });
+
+  it('shows only the tray groups that can attach right now', () => {
+    assert.deepEqual(readyGroupIds([]), ['chassis']);
+    assert.equal(trayCue([]), 'Tap a part that can go on now.');
+    const afterFrame = trySeatGroup('chassis', []);
+    const ready = readyGroupIds(afterFrame.installed);
+    assert.ok(ready.includes('chassis'));
+    assert.ok(ready.includes('axle'));
+    assert.ok(ready.includes('steer'));
+    assert.equal(ready.includes('wheels'), false);
+    assert.equal(ready.includes('knuckles'), false);
+    assert.equal(trayCue(installedFromStep(22)), '');
   });
 
   it('rejects a drop onto the wrong port and keeps the tray unchanged', () => {
@@ -148,7 +163,7 @@ describe('interactive build flow', () => {
     assert.equal(buildWhisper(['chassis']), '');
     assert.equal(buildWhisper(installedFromStep(22)), 'Your car is ready');
     assert.equal(/Step \d+ \/ 22/.test(buildWhisper([])), false);
-    assert.match(stallHint([]), /ladder frame/);
+    assert.equal(/Place /.test(trayCue([])), false);
   });
 
   it('names the subsystem animation when a subsystem step is complete', () => {

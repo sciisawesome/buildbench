@@ -11,7 +11,6 @@ import {
   nextOpenPart,
   placedGroupSummary,
   remainingInGroup,
-  stallHint,
   stepCaption,
   subsystemCompletedBy,
   tryPlace,
@@ -84,9 +83,7 @@ let completed = false;
 let driveHintHideAt = 0;
 let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
 let buildAnimHandle = 0;
-let lastBuildAction = performance.now();
-let stallHintOn = false;
-const STALL_MS = 10000;
+let seatCueTimer = 0;
 const keys = new Set<string>();
 
 function spawnPose(): RoadPose {
@@ -194,11 +191,6 @@ function setInstalled(ids: readonly string[]): void {
   paint();
 }
 
-function noteBuildAction(): void {
-  lastBuildAction = performance.now();
-  stallHintOn = false;
-}
-
 function pickPart(id: string, autoFrame = true): void {
   if (!isInstanceId(id) || state.a.includes(id)) return;
   selected = id;
@@ -224,9 +216,10 @@ function afterSeat(added: InstanceId[], installed: readonly string[]): void {
   selected = null;
   inspected = null;
   groupFocus = null;
-  noteBuildAction();
   showHint('');
   setInstalled(installed);
+  const group = TRAY_GROUPS.find((item) => last && item.instances.includes(last));
+  if (group && !allInstalled(installed)) showSeatCue(`${group.label} is on.`);
   const anim = last ? subsystemCompletedBy(last, installed) : null;
   if (anim) startSubsystemAnim(anim, anim === 'hero' ? 1200 : ANIM_MS);
   if (allInstalled(installed)) {
@@ -243,7 +236,6 @@ function placeSelected(): void {
 }
 
 function seatOrInspectGroup(groupId: string): void {
-  noteBuildAction();
   const remaining = TRAY_GROUPS.find((group) => group.id === groupId);
   if (remaining && remainingInGroup(remaining, state.a).length) {
     const result = trySeatGroup(groupId, state.a);
@@ -334,7 +326,7 @@ function resetBench(): void {
   viewport.setFinishedFrame(false);
   showRemix(false);
   persist();
-  noteBuildAction();
+  seatCue = '';
   showHint('');
   paint();
 }
@@ -391,7 +383,6 @@ function enterBuild(): void {
   viewport.setMode('build');
   selected = null;
   persist();
-  noteBuildAction();
   paint();
   if (allInstalled(state.a)) viewport.frameFinishedCar();
 }
@@ -551,6 +542,8 @@ function showRemix(on: boolean): void {
   if (el) el.hidden = !on;
 }
 
+let seatCue = '';
+
 function showHint(text: string): void {
   hint = text;
   const el = document.querySelector<HTMLElement>('#mount-hint');
@@ -559,13 +552,15 @@ function showHint(text: string): void {
   el.textContent = text;
 }
 
-function maybeShowStallHint(): void {
-  if (mode !== 'build' || allInstalled(state.a) || hint || stallHintOn) return;
-  if (performance.now() - lastBuildAction < STALL_MS) return;
-  const text = stallHint(state.a);
-  if (!text) return;
-  stallHintOn = true;
-  showHint(text);
+function showSeatCue(text: string): void {
+  seatCue = text;
+  if (seatCueTimer) window.clearTimeout(seatCueTimer);
+  paint();
+  seatCueTimer = window.setTimeout(() => {
+    seatCue = '';
+    seatCueTimer = 0;
+    paint();
+  }, 1200);
 }
 
 function inspectPart(id: InstanceId): void {
@@ -635,6 +630,8 @@ function paint(): void {
   });
   document.body.dataset.mode = mode;
   document.body.dataset.installed = String(state.a.length);
+  const cue = document.querySelector<HTMLElement>('#tray-cue');
+  if (cue && !cue.hidden && seatCue) cue.textContent = seatCue;
   justPlaced = null;
 
   const debug = {
@@ -913,7 +910,6 @@ document.addEventListener('gesturestart', preventGesture as EventListener);
 document.addEventListener('gesturechange', preventGesture as EventListener);
 
 paint();
-window.setInterval(() => maybeShowStallHint(), 1000);
 
 declare global {
   interface Window {

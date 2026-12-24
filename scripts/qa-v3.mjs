@@ -58,7 +58,7 @@ async function assertClean(page, errors, label) {
 async function overlapReport(page) {
   return page.evaluate(() => {
     const place = document.querySelector('#place-part')?.getBoundingClientRect();
-    const nodes = [...document.querySelectorAll('#build-step, #build-caption, #step-card, #spec-chip, #spec-name, #spec-note, .mount-hint, .banner, #stunt-bar, #stunt-stats, #stunt-complete')].filter((el) => {
+    const nodes = [...document.querySelectorAll('#build-step, #build-caption, #step-card, #tray-cue, #spec-chip, #spec-name, #spec-note, .mount-hint, .banner, #stunt-bar, #stunt-stats, #stunt-complete')].filter((el) => {
       if (!(el instanceof HTMLElement)) return false;
       if (el.hidden || el.closest('[hidden]')) return false;
       const style = getComputedStyle(el);
@@ -109,6 +109,7 @@ const BUILD_TAPS = [
   'rack',
   'column',
   'kingpins',
+  'knuckles',
   'links',
   'wheel',
   'caps',
@@ -195,11 +196,19 @@ async function desktop(browser) {
   }));
   if (chrome.brand !== '← Multi Potato Heads') fail(`brand ${chrome.brand}`);
   if (chrome.tabs.join('|') !== 'Build|Drive') fail(`tabs ${chrome.tabs}`);
-  if (BUILD_TAPS.length !== 22) fail(`build tap count ${BUILD_TAPS.length}`);
-  for (let i = 0; i < 22; i += 1) {
+  const startReady = await page.evaluate(() => ({
+    cue: document.querySelector('#tray-cue')?.textContent ?? '',
+    frameReady: document.querySelector('[data-group="chassis"]')?.dataset.ready ?? '',
+    wheelsReady: document.querySelector('[data-group="wheels"]')?.dataset.ready ?? '',
+  }));
+  if (startReady.cue !== 'Tap a part that can go on now.') fail(`start cue ${startReady.cue}`);
+  if (startReady.frameReady !== 'true') fail(`frame not ready at start ${startReady.frameReady}`);
+  if (startReady.wheelsReady !== 'false') fail(`wheels looked ready at start ${startReady.wheelsReady}`);
+  if (BUILD_TAPS.length !== 23) fail(`build tap count ${BUILD_TAPS.length}`);
+  for (let i = 0; i < BUILD_TAPS.length; i += 1) {
     await assertStepClear(page, `desktop step ${i + 1}`);
     const group = BUILD_TAPS[i];
-    if (i === 4 || i === 9 || i === 14 || i === 16) {
+    if (i === 4 || i === 9 || i === 15 || i === 17) {
       const before = await page.evaluate(() => window.__KIT__.mechanismSample());
       await page.click(`[data-group="${group}"]`);
       await page.waitForTimeout(420);
@@ -211,7 +220,7 @@ async function desktop(browser) {
       }
       continue;
     }
-    if (i === 15) {
+    if (i === 16) {
       await page.click('[data-group="steer"]');
       await page.waitForTimeout(500);
       const inspect = await page.evaluate(() => {

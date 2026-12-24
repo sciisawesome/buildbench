@@ -4,9 +4,11 @@ import {
   TRAY_GROUPS,
   allInstalled,
   buildWhisper,
+  groupCanSeat,
   nextInGroup,
   partLabel,
   remainingInGroup,
+  trayCue,
 } from '../engine/build-flow';
 import { formatLapTime } from '../engine/kart';
 import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
@@ -81,6 +83,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <button type="button" class="place-cta btn-primary" id="place-part" hidden>Drive it</button>
     </div>
     <div class="parts-edge" id="parts-edge">
+      <p class="tray-cue" id="tray-cue">Tap a part that can go on now.</p>
       <div class="parts-row" id="parts-dock"></div>
     </div>
     <div class="lap-chip" id="lap-chip" hidden>
@@ -260,9 +263,12 @@ export function syncChrome(
     const slot = root.querySelector<HTMLElement>(`[data-group="${group.id}"]`);
     if (!slot) continue;
     const remaining = remainingInGroup(group, state.a);
-    slot.dataset.fitted = remaining.length ? 'false' : 'true';
+    const fitted = remaining.length === 0;
+    const ready = !fitted && groupCanSeat(group.id, state.a);
+    slot.dataset.fitted = fitted ? 'true' : 'false';
+    slot.dataset.ready = ready ? 'true' : 'false';
     const label = slot.querySelector('span');
-    if (label) label.innerHTML = `${group.label}${remaining.length === 0 ? '<i class="fit-mark"> ✓</i>' : ''}`;
+    if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
   }
 
   const step = root.querySelector('#build-step');
@@ -303,6 +309,12 @@ export function syncChrome(
     placeBtn.disabled = false;
   }
   if (whisper) whisper.hidden = mode !== 'build' || (!inspected && !finished);
+  const cue = root.querySelector<HTMLElement>('#tray-cue');
+  if (cue) {
+    const showCue = mode === 'build' && !finished && !inspected;
+    cue.hidden = !showCue;
+    cue.textContent = trayCue(state.a);
+  }
 
   const keysHint = root.querySelector<HTMLElement>('#drive-keys');
   const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;

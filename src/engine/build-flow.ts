@@ -305,11 +305,13 @@ export function nextLessonStepForGroup(
 export function trySeatLessonStep(
   step: (typeof CAR_LESSON)[number],
   installed: readonly string[],
+  only?: readonly InstanceId[],
 ): PlaceResult {
   let current = uniqueInstalled(installed);
   let seated = false;
   for (const raw of step.add) {
     if (!isInstanceId(raw) || current.includes(raw)) continue;
+    if (only && !only.includes(raw)) continue;
     const ready = canPlace(raw, current);
     if (!ready.ok) return ready;
     current = ready.installed;
@@ -322,19 +324,25 @@ export function trySeatLessonStep(
 }
 
 export function trySeatGroup(groupId: string, installed: readonly string[]): PlaceResult {
+  const group = TRAY_GROUPS.find((item) => item.id === groupId);
   const step = nextLessonStepForGroup(groupId, installed);
-  if (!step) {
+  if (!group || !step) {
     return { ok: false, hint: 'Those parts are already on the car.', installed: uniqueInstalled(installed) };
   }
-  return trySeatLessonStep(step, installed);
+  return trySeatLessonStep(step, installed, group.instances);
 }
 
-export function stallHint(installed: readonly string[]): string {
+export function groupCanSeat(groupId: string, installed: readonly string[]): boolean {
+  return trySeatGroup(groupId, installed).ok;
+}
+
+export function readyGroupIds(installed: readonly string[]): string[] {
+  return TRAY_GROUPS.filter((group) => groupCanSeat(group.id, installed)).map((group) => group.id);
+}
+
+export function trayCue(installed: readonly string[]): string {
   if (allInstalled(installed)) return '';
-  if (!installed.includes('chassis')) return 'The ladder frame can seat on the empty bench.';
-  const group = TRAY_GROUPS.find((item) => trySeatGroup(item.id, installed).ok);
-  if (group) return `${group.label} can attach to what is already on the bench.`;
-  return 'A remaining part still needs a mount that is not on the bench yet.';
+  return 'Tap a part that can go on now.';
 }
 
 export function tryPlace(part: string, targetId: string, installed: readonly string[]): PlaceResult {

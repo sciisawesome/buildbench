@@ -102,6 +102,7 @@ export class Viewport {
   private framedWidth = 0;
   private framedHeight = 0;
   private finishedFrame = false;
+  private emptyBench = true;
   private camAnimMs = 500;
   private defaultCam = new THREE.Vector3(168, 92, 188);
   private defaultLook = new THREE.Vector3(0, 12, 0);
@@ -649,6 +650,11 @@ export class Viewport {
     }
     this.lastApply = { build, params, state, view: { ...view, justPlaced: null } };
     this.mode = view.mode;
+    const empty = view.mode === 'build' && !installed.has('chassis');
+    if (empty !== this.emptyBench) {
+      this.emptyBench = empty;
+      if (!this.finishedFrame) this.applyModeCamera('build', false);
+    }
     const now = performance.now();
 
     for (const inst of build.parts) {
@@ -1139,11 +1145,11 @@ export class Viewport {
     const world = new THREE.Vector3();
     item.root.getWorldPosition(world);
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(3.2, 3.55, 32),
+      new THREE.RingGeometry(3.6, 4.15, 32),
       new THREE.MeshBasicMaterial({
         color: PALETTE.brass,
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.82,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -1176,6 +1182,12 @@ export class Viewport {
     this.framedHeight = h;
     if (this.finishedFrame) {
       this.applyFinishedCamera(portrait);
+    } else if (this.emptyBench && portrait) {
+      this.targetCam.set(214, 142, 242);
+      this.targetLook.set(0, 16, 0);
+    } else if (this.emptyBench) {
+      this.targetCam.set(148, 112, 164);
+      this.targetLook.set(0, 2, 0);
     } else if (portrait) {
       this.targetCam.set(292, 178, 328);
       this.targetLook.set(0, 12, 0);
@@ -1603,7 +1615,7 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
     new THREE.MeshBasicMaterial({
       color: PALETTE.brass,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.28,
       depthWrite: false,
     }),
   );
@@ -1618,7 +1630,7 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
     new THREE.LineBasicMaterial({
       color: PALETTE.accent,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.88,
     }),
   );
   const dashMat = new THREE.LineDashedMaterial({
@@ -1626,7 +1638,7 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
     dashSize: 2.2,
     gapSize: 1.4,
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.82,
   });
   const axisX = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-hx - 8, y, 0), new THREE.Vector3(hx + 8, y, 0)]),
