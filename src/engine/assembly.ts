@@ -12,6 +12,7 @@ import {
   KINGPIN_RADIUS,
   axleY,
   chassisCenterY,
+  driveshaftSpan,
   frontSpringX,
   frontX,
   halfKingpin,
@@ -117,23 +118,21 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
     case 'cradle':
       return pose([0, chassisY, 0]);
     case 'susp-pins':
-      return pose([0, springBaseY(b), 0]);
+      return pose([0, chassisDeckTop(b), 0]);
     case 'susp-rl':
       return pose([rearSpringX(b), springBaseY(b), springZ(b, -1)]);
     case 'susp-rr':
       return pose([rearSpringX(b), springBaseY(b), springZ(b, 1)]);
     case 'susp-fl':
-      return pose([frontSpringX(b), springBaseY(b), springZ(b, -1)]);
+      return pose([frontSpringX(b), springBaseY(b), springZ(b, -1)], quatFromAxisAngle([0, 1, 0], Math.PI));
     case 'susp-fr':
-      return pose([frontSpringX(b), springBaseY(b), springZ(b, 1)]);
+      return pose([frontSpringX(b), springBaseY(b), springZ(b, 1)], quatFromAxisAngle([0, 1, 0], Math.PI));
     case 'battery':
       return pose([6, chassisDeckTop(b) + 2.1 - 0.3, 0]);
     case 'motor':
       return pose([-16, axleY(b), 0]);
-    case 'driveshaft': {
-      const mid = (-16 + rearX(b)) / 2;
-      return pose([mid, axleY(b), 0]);
-    }
+    case 'driveshaft':
+      return pose([driveshaftSpan(b).mid, axleY(b), 0]);
     case 'bearings':
       return pose([rearX(b), y, 0]);
     case 'rotor-fl':

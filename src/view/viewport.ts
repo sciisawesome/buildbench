@@ -104,6 +104,7 @@ export class Viewport {
   private framedWidth = 0;
   private framedHeight = 0;
   private finishedFrame = false;
+  private inspectHold: { pos: THREE.Vector3; look: THREE.Vector3; hideFloor: boolean } | null = null;
   private emptyBench = true;
   private camAnimMs = 500;
   private defaultCam = new THREE.Vector3(168, 92, 188);
@@ -458,6 +459,24 @@ export class Viewport {
       if (item.root.parent !== this.carRoot) leaked += 1;
     }
     return leaked;
+  }
+
+  setInspectCamera(pos: [number, number, number], look: [number, number, number], hideFloor = false): void {
+    this.inspectHold = {
+      pos: new THREE.Vector3(pos[0], pos[1], pos[2]),
+      look: new THREE.Vector3(look[0], look[1], look[2]),
+      hideFloor,
+    };
+    this.controls.enabled = false;
+    this.animatingCam = false;
+    this.follow = false;
+    this.heroOrbit = -1;
+  }
+
+  clearInspectCamera(): void {
+    this.inspectHold = null;
+    this.controls.enabled = true;
+    this.floor.visible = this.mode !== 'drive';
   }
 
   setHeroCapture(on: boolean): void {
@@ -1594,7 +1613,14 @@ export class Viewport {
         this.onCameraIdle?.();
       }
     }
-    if (this.heroOrbit >= 0) this.orbitHero(this.heroOrbit);
+    if (this.inspectHold) {
+      this.camera.up.set(0, 1, 0);
+      if (Math.abs(this.inspectHold.pos.x) < 0.2 && Math.abs(this.inspectHold.pos.z) < 0.2) this.camera.up.set(0, 0, -1);
+      this.camera.position.copy(this.inspectHold.pos);
+      this.controls.target.copy(this.inspectHold.look);
+      this.camera.lookAt(this.inspectHold.look);
+      this.floor.visible = !this.inspectHold.hideFloor && this.mode !== 'drive';
+    } else if (this.heroOrbit >= 0) this.orbitHero(this.heroOrbit);
     else if (!this.follow && this.handoverEase === 'none') this.controls.update();
     for (const cue of this.seats.children) {
       const ring = cue.getObjectByName('seat-ring');

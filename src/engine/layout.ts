@@ -185,6 +185,32 @@ export function frontSpringX(b: ParamValues): number {
   return frontX(b) - 14;
 }
 
+/** Motor sits under the deck, shaft pointing back at the rear axle. */
+export const MOTOR_X = -16;
+export const MOTOR_SHAFT_PIVOT = 8.2;
+export const MOTOR_SHAFT_HALF = 4;
+export const DIFF_GEAR_RADIUS = 6.4;
+
+export function motorOutputX(): number {
+  return MOTOR_X - MOTOR_SHAFT_PIVOT - MOTOR_SHAFT_HALF;
+}
+
+export function diffInputX(b: ParamValues): number {
+  return rearX(b) + DIFF_GEAR_RADIUS;
+}
+
+/** Driveshaft overlaps the motor shaft and the differential so both joints touch. */
+export function driveshaftSpan(b: ParamValues): { mid: number; length: number; front: number; rear: number } {
+  const front = motorOutputX() + 1.1;
+  const rear = diffInputX(b) - 1.1;
+  const length = Math.max(8, front - rear);
+  return { front, rear, length, mid: (front + rear) / 2 };
+}
+
+export function springPerchLocalY(b: ParamValues): number {
+  return chassisDeckTop(b) - springBaseY(b) + 0.2;
+}
+
 export function springZ(b: ParamValues, side: -1 | 1): number {
   return side * halfKingpin(b);
 }

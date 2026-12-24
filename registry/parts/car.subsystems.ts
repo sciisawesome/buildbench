@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
-import { frontSpringX, frontX, halfKingpin, rearSpringX, rearX, springZ } from '../../src/engine/layout';
+import {
+  driveshaftSpan,
+  frontSpringX,
+  frontX,
+  halfKingpin,
+  rearSpringX,
+  rearX,
+  springPerchLocalY,
+  springZ,
+} from '../../src/engine/layout';
 
 const SLATE = '#3B424A';
 const ALUMINUM = '#B8BEC6';
@@ -56,10 +65,13 @@ export const suspensionCorner: PartPrimitive = {
   params: {},
   ports: [mount],
   mechanical: { massHint: 'light', notes: 'A trailing arm and coil spring that lets one wheel follow the road.' },
-  draw(_p, _ctx, sink) {
+  draw(_p, ctx, sink) {
+    const perchY = springPerchLocalY(ctx.build);
+    const coilTop = perchY - 0.4;
+    const coilHeight = Math.max(8, coilTop - 0.2);
     const arm = sink.box([18, 1.5, 2.2], [-7, 0.2, 0]);
-    const coil = tag(sink.cylinder(1.65, 16.2, 'y', [2.2, 8.3, 0]), 'coil');
-    const perch = sink.cylinder(2.5, 0.7, 'y', [2.2, 16.6, 0]);
+    const coil = tag(sink.cylinder(1.65, coilHeight, 'y', [2.2, 0.2 + coilHeight / 2, 0]), 'coil');
+    const perch = sink.cylinder(2.5, 0.7, 'y', [2.2, perchY, 0]);
     const eye = sink.tube(1.8, 0.7, 1.6, 'z', [-15, 0.4, 0]);
     return { root: sink.union([arm, coil, perch, eye]) };
   },
@@ -75,12 +87,12 @@ export const suspensionPins: PartPrimitive = {
   draw(_p, ctx, sink) {
     const b = ctx.build;
     const pins = [
-      [rearSpringX(b), 3.2, springZ(b, -1)],
-      [rearSpringX(b), 3.2, springZ(b, 1)],
-      [frontSpringX(b) + 2, 3.2, springZ(b, -1)],
-      [frontSpringX(b) + 2, 3.2, springZ(b, 1)],
+      [rearSpringX(b) + 2.2, 0.4, springZ(b, -1)],
+      [rearSpringX(b) + 2.2, 0.4, springZ(b, 1)],
+      [frontSpringX(b) - 2.2, 0.4, springZ(b, -1)],
+      [frontSpringX(b) - 2.2, 0.4, springZ(b, 1)],
     ] as const;
-    const meshes = pins.map(([x, y, z]) => sink.cylinder(0.7, 4.2, 'y', [x, y, z]));
+    const meshes = pins.map(([x, y, z]) => sink.cylinder(0.7, 4.6, 'y', [x, y, z]));
     return { root: sink.union(meshes) };
   },
 };
@@ -113,15 +125,15 @@ export const driveMotor: PartPrimitive = {
   ports: [mount],
   mechanical: { rotates: true, massHint: 'medium', notes: 'A compact motor that turns stored energy into shaft torque.' },
   draw(_p, _ctx, sink) {
-    const body = sink.cylinder(4.6, 10, 'x', [-2, 0, 0]);
+    const body = sink.cylinder(4.6, 10, 'x', [2, 0, 0]);
     paint(body, SLATE, 0.5, 0.48);
-    const bell = sink.cylinder(3.2, 2.2, 'x', [4.2, 0, 0]);
+    const bell = sink.cylinder(3.2, 2.2, 'x', [-4.2, 0, 0]);
     paint(bell, ALUMINUM, 0.36, 0.6);
     const shaftMesh = sink.cylinder(1.05, 8, 'x', [0, 0, 0]);
     paint(shaftMesh, ALUMINUM, 0.32, 0.7);
     const pivot = new THREE.Group();
     pivot.name = 'motor-shaft';
-    pivot.position.set(8.2, 0, 0);
+    pivot.position.set(-8.2, 0, 0);
     pivot.add(shaftMesh as THREE.Object3D);
     const root = sink.union([body, bell, pivot]);
     return { root };
@@ -136,12 +148,14 @@ export const driveshaft: PartPrimitive = {
   ports: [mount],
   mechanical: { rotates: true, massHint: 'light', notes: 'A rigid shaft that carries motor torque back to the differential.' },
   draw(_p, ctx, sink) {
-    const length = Math.max(16, Math.abs(-16 - rearX(ctx.build)) - 6);
-    const shaft = tag(sink.cylinder(1.05, length, 'x'), 'driveshaft-shaft');
+    const span = driveshaftSpan(ctx.build);
+    const shaft = tag(sink.cylinder(1.05, span.length, 'x'), 'driveshaft-shaft');
     paint(shaft, ALUMINUM, 0.34, 0.66);
-    const yoke = sink.cylinder(1.8, 2.2, 'x', [-length / 2 + 1, 0, 0]);
-    paint(yoke, SLATE, 0.48, 0.4);
-    return { root: sink.union([shaft, yoke]) };
+    const frontCoupling = sink.cylinder(1.9, 2.4, 'x', [span.length / 2 - 0.4, 0, 0]);
+    paint(frontCoupling, SLATE, 0.48, 0.4);
+    const rearCoupling = sink.cylinder(2.3, 2.6, 'x', [-span.length / 2 + 0.5, 0, 0]);
+    paint(rearCoupling, SLATE, 0.48, 0.4);
+    return { root: sink.union([shaft, frontCoupling, rearCoupling]) };
   },
 };
 

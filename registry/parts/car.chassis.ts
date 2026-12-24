@@ -3,8 +3,10 @@ import {
   AXLE_RADIUS,
   CHASSIS_THICKNESS,
   KINGPIN_RADIUS,
+  MOTOR_X,
+  axleY,
   chassisAxleLocalY,
-  chassisFrontWidth,
+  chassisCenterY,
   chassisLength,
   chassisWidth,
   frontX,
@@ -83,37 +85,27 @@ export const chassis: PartPrimitive = {
     const b = ctx.build;
     const length = chassisLength(b);
     const width = chassisWidth(b);
-    const nose = chassisFrontWidth(b);
     const hx = length / 2;
     const bore = AXLE_RADIUS + Math.max(0.45, ctx.clearance + 0.25);
     const pinBore = KINGPIN_RADIUS + 0.28;
     const pinion = steerPinionRest(b);
     const rearHalf = Math.max(width / 2, halfKingpin(b) + bore + 2.4);
-    const holeR = bore + 1.85;
     const plate = sink.extrudePlate(
       [
         [-hx, -rearHalf],
-        [rearX(b) + 12, -rearHalf],
-        [rearX(b) + 12, -width / 2],
-        [hx - 16, -width / 2],
-        [hx, -nose / 2],
-        [hx, nose / 2],
-        [hx - 16, width / 2],
-        [rearX(b) + 12, width / 2],
-        [rearX(b) + 12, rearHalf],
+        [hx, -rearHalf],
+        [hx, rearHalf],
         [-hx, rearHalf],
       ],
-      [
-        { x: rearX(b), y: halfKingpin(b), r: holeR },
-        { x: rearX(b), y: -halfKingpin(b), r: holeR },
-        { x: pinion[0], y: 0, r: 1.95 },
-        { x: -16, y: 0, r: 8.2 },
-      ],
+      [],
       CHASSIS_THICKNESS,
     );
     (plate as { name: string }).name = 'chassis-deck';
-    const railL = sink.box([length - 62, 1.4, 1.8], [2, 2.6, -width / 2 + 2.2]);
-    const railR = sink.box([length - 62, 1.4, 1.8], [2, 2.6, width / 2 - 2.2]);
+    const railL = sink.box([length - 4, 1.6, 2.2], [0, 2.7, -rearHalf + 1.3]);
+    const railR = sink.box([length - 4, 1.6, 2.2], [0, 2.7, rearHalf - 1.3]);
+    const sideL = sink.box([length - 6, 6.4, 2.6], [0, 5.1, -rearHalf + 0.4]);
+    const sideR = sink.box([length - 6, 6.4, 2.6], [0, 5.1, rearHalf - 0.4]);
+    const mount = motorMount(sink, b);
     const axleLocalY = chassisAxleLocalY(b);
     const cradleL = uCradle(sink, rearX(b), -halfKingpin(b), bore, axleLocalY);
     const cradleR = uCradle(sink, rearX(b), halfKingpin(b), bore, axleLocalY);
@@ -130,6 +122,9 @@ export const chassis: PartPrimitive = {
         plate,
         railL,
         railR,
+        sideL,
+        sideR,
+        ...mount,
         postRL,
         postRR,
         postFL,
@@ -144,6 +139,24 @@ export const chassis: PartPrimitive = {
     };
   },
 };
+
+function motorMount(sink: { box: Function }, b: Parameters<typeof chassisCenterY>[0]) {
+  const deckBottom = -CHASSIS_THICKNESS / 2;
+  const motorCenter = axleY(b) - chassisCenterY(b);
+  const motorTop = motorCenter + 4.6;
+  const height = Math.max(2.4, deckBottom - motorTop + 1.4);
+  const y = deckBottom - height / 2 + 0.3;
+  const saddle = sink.box([12.5, height, 10.2], [MOTOR_X, y, 0]);
+  (saddle as { name: string }).name = 'motor-mount';
+  const cheekTop = motorTop - 0.4;
+  const cheekBottom = motorCenter - 5.4;
+  const cheekH = cheekTop - cheekBottom;
+  const cheekY = (cheekTop + cheekBottom) / 2;
+  const cheekL = sink.box([10.4, cheekH, 1.8], [MOTOR_X + 1.2, cheekY, -5.35]);
+  const cheekR = sink.box([10.4, cheekH, 1.8], [MOTOR_X + 1.2, cheekY, 5.35]);
+  const strap = sink.box([3.2, 1.6, 12.4], [MOTOR_X + 1.2, motorCenter - 5.2, 0]);
+  return [saddle, cheekL, cheekR, strap];
+}
 
 function cornerPost(sink: { box: Function }, x: number, z: number, axleLocalY: number) {
   const top = -1.1;

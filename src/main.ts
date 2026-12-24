@@ -1013,6 +1013,9 @@ function paint(): void {
     reassembleRetry,
     getStunt: () => ({ bowled: 0, bestJump: 0, crashed, completed }),
     getDrive: () => ({ bowled: 0, bestJump: 0, crashed, completed }),
+    setInspectCamera: (pos: [number, number, number], look: [number, number, number], hideFloor = false) => {
+      viewport.setInspectCamera(pos, look, hideFloor);
+    },
     setHeroCapture: (on: boolean) => {
       instantBuild();
       viewport.setHeroCapture(on);
