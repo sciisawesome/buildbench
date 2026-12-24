@@ -18,6 +18,8 @@ import { StuntScene } from './stunt-scene';
 import { RoadScene } from './road-scene';
 import { DriveFx } from './drive-fx';
 import type { StuntPotato } from '../engine/stunt';
+import { easeInOut } from '../engine/handover';
+import { createRevealUniforms, patchRevealMaterial, setReveal, type RevealUniforms } from './reveal';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
 export type LabMode = 'build' | 'drive';
@@ -113,6 +115,20 @@ export class Viewport {
     view: ViewportBuildView;
   } | null = null;
   private onCameraIdle: (() => void) | null = null;
+  private readonly floorReveal: RevealUniforms = createRevealUniforms(1);
+  private handoverActive = false;
+  private roadRide = false;
+  private driveWarmed = false;
+  private handoverCamFrom = new THREE.Vector3();
+  private handoverLookFrom = new THREE.Vector3();
+  private handoverCamTo = new THREE.Vector3();
+  private handoverLookTo = new THREE.Vector3();
+  private handoverCamT = 1;
+  private handoverCamLocked = false;
+  private handoverEase: 'none' | 'out' | 'inout' | 'linear' = 'none';
+  private lastFrameAt = 0;
+  private frameTimes: number[] = [];
+  private captureFrames = false;
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -178,6 +194,7 @@ export class Viewport {
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
+    patchRevealMaterial(this.floor.material as THREE.Material, this.floorReveal);
     this.scene.add(this.floor);
 
     this.windowWash = new THREE.Mesh(
@@ -238,8 +255,10 @@ export class Viewport {
     this.applyModeCamera(this.mode, true);
   }
 
-  setMode(mode: LabMode): void {
+  setMode(mode: LabMode, animate = true): void {
     this.mode = mode;
+    this.handoverActive = false;
+    this.handoverEase = 'none';
     this.follow = mode === 'drive';
     this.chaseReady = false;
     this.controls.enabled = mode !== 'drive';
@@ -247,8 +266,17 @@ export class Viewport {
     this.setCourseVisible(false);
     this.stunt.setVisible(false);
     this.road.setVisible(mode === 'drive');
+    this.road.setReveal(1e6, 0, 0, false);
+    setReveal(this.floorReveal, 1e6, 0, 0, false);
     this.floor.visible = mode !== 'drive';
+    this.roadRide = mode === 'drive';
+    this.seats.visible = mode !== 'drive';
     this.driver.visible = false;
+    const floorMat = this.floor.material;
+    if (floorMat instanceof THREE.MeshStandardMaterial) {
+      floorMat.transparent = false;
+      floorMat.opacity = 1;
+    }
     this.heroOrbit = -1;
     if (mode === 'drive') this.finishedFrame = false;
     if (mode === 'drive') {
@@ -266,7 +294,7 @@ export class Viewport {
       if (this.hemiLight) this.hemiLight.intensity = 1.28;
       if (this.keyLight) this.keyLight.intensity = 1.18;
     }
-    this.applyModeCamera(mode, true);
+    this.applyModeCamera(mode, animate);
   }
 
   setCourseVisible(on: boolean): void {
@@ -650,7 +678,7 @@ export class Viewport {
     }
     this.lastApply = { build, params, state, view: { ...view, justPlaced: null } };
     this.mode = view.mode;
-    if (view.mode === 'build') {
+    if (view.mode === 'build' && !this.handoverActive) {
       const empty = !installed.has('chassis');
       if (empty !== this.emptyBench) {
         this.emptyBench = empty;
@@ -721,7 +749,7 @@ export class Viewport {
     }
 
     this.syncSeats(build, params, state, view);
-    if (view.mode === 'build' && !this.finishedFrame) {
+    if (view.mode === 'build' && !this.finishedFrame && !this.handoverActive) {
       const portrait = (this.host.clientWidth || 800) < 760;
       const deck = Math.max(10, chassisCenterY(params) + 2);
       this.controls.target.y = portrait ? deck : -6;
@@ -768,13 +796,13 @@ export class Viewport {
 
   setCarPose(x: number, z: number, yaw: number, lean = 0, rideY = 0): void {
     const rotationY = threeRotationYFromYaw(yaw);
-    const y = this.mode === 'drive' ? rideY : 0;
+    const y = this.mode === 'drive' || this.roadRide ? rideY : 0;
     this.carRoot.position.set(x, y, z);
     this.carRoot.rotation.order = 'YXZ';
     this.carRoot.rotation.set(lean, rotationY, 0);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
-    if (this.mode === 'drive' && this.hopMm < 1) this.snapWheelsToRoad();
+    if ((this.mode === 'drive' || this.roadRide) && this.hopMm < 1) this.snapWheelsToRoad();
     if (this.mode === 'drive') this.syncDriveFx();
     if (this.crashCam) this.alignCrashCamera(x, z);
     else if (this.follow) this.alignChaseCamera(x, z, yaw);
@@ -1485,7 +1513,7 @@ export class Viewport {
       this.seats.remove(child);
       disposeObject(child);
     }
-    if (view.mode !== 'build') return;
+    if (view.mode !== 'build' || this.handoverActive) return;
     if (!view.installed.includes('chassis')) {
       const ghost = makeChassisGhost(params);
       ghost.userData.seatId = 'workbench';
@@ -1557,7 +1585,16 @@ export class Viewport {
       const saved = this.lastApply;
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
     }
-    if (this.animatingCam && !this.follow && !this.crashCam) {
+    if (this.handoverEase !== 'none' && !this.follow && !this.crashCam) {
+      const eased = this.handoverEase === 'inout'
+        ? easeInOut(this.handoverCamT)
+        : this.handoverEase === 'linear'
+          ? this.handoverCamT
+          : cubicBezier(this.handoverCamT);
+      this.camera.position.lerpVectors(this.handoverCamFrom, this.handoverCamTo, eased);
+      this.controls.target.lerpVectors(this.handoverLookFrom, this.handoverLookTo, eased);
+      this.camera.lookAt(this.controls.target);
+    } else if (this.animatingCam && !this.follow && !this.crashCam) {
       const t = Math.min(1, (now - this.camAnimStart) / this.camAnimMs);
       const eased = cubicBezier(t);
       this.camera.position.lerpVectors(this.camFrom, this.targetCam, eased);
@@ -1570,7 +1607,7 @@ export class Viewport {
       }
     }
     if (this.heroOrbit >= 0) this.orbitHero(this.heroOrbit);
-    else if (!this.follow) this.controls.update();
+    else if (!this.follow && this.handoverEase === 'none') this.controls.update();
     for (const cue of this.seats.children) {
       const ring = cue.getObjectByName('seat-ring');
       if (ring) ring.quaternion.copy(this.camera.quaternion);
@@ -1579,6 +1616,200 @@ export class Viewport {
     if (this.yardSale) this.stepYardSale(this.yardSlow ? 0.2 / 60 : 1 / 60);
     if (!this.heroCapture) this.renderer.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
+    if (this.captureFrames) {
+      if (this.lastFrameAt) this.frameTimes.push(now - this.lastFrameAt);
+      this.lastFrameAt = now;
+    }
+  }
+
+  warmupDrive(): void {
+    if (this.driveWarmed) return;
+    const roadWas = this.road.visible;
+    const floorWas = this.floor.visible;
+    this.road.setVisible(true);
+    this.floor.visible = true;
+    this.road.setReveal(180, 0, 0, true);
+    setReveal(this.floorReveal, 180, 0, 0, true);
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
+    this.road.setReveal(1e6, 0, 0, false);
+    setReveal(this.floorReveal, 1e6, 0, 0, false);
+    this.road.setVisible(roadWas);
+    this.floor.visible = floorWas;
+    this.driveWarmed = true;
+  }
+
+  beginHandover(): void {
+    this.handoverActive = true;
+    this.finishedFrame = true;
+    this.follow = false;
+    this.controls.enabled = false;
+    this.heroOrbit = -1;
+    this.animatingCam = false;
+    this.handoverEase = 'none';
+    this.roadRide = false;
+    this.seats.visible = true;
+    this.setCueFade(1);
+    this.handoverCamLocked = false;
+    this.captureFrames = true;
+    this.frameTimes = [];
+    this.lastFrameAt = 0;
+  }
+
+  unlockHandoverCam(): void {
+    this.handoverCamLocked = false;
+  }
+
+  hideBuildCues(): void {
+    this.seats.visible = false;
+    this.setCueFade(0);
+  }
+
+  setCueFade(amount: number): void {
+    const opacity = Math.min(1, Math.max(0, amount));
+    this.seats.visible = opacity > 0.02;
+    this.seats.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      const mat = mesh.material;
+      if (!mat) return;
+      const mats = Array.isArray(mat) ? mat : [mat];
+      for (const item of mats) {
+        if (!('opacity' in item)) continue;
+        if (item.userData.baseOpacity === undefined) item.userData.baseOpacity = item.opacity;
+        item.transparent = true;
+        item.opacity = Number(item.userData.baseOpacity) * opacity;
+      }
+    });
+  }
+
+  showBuildCues(): void {
+    this.seats.visible = true;
+  }
+
+  frameHandoverCheck(t: number): void {
+    const portrait = (this.host.clientWidth || 800) < 760 || this.camera.aspect < 0.85;
+    this.applyFinishedCamera(portrait);
+    if (!this.handoverCamLocked) {
+      this.handoverCamFrom.copy(this.camera.position);
+      this.handoverLookFrom.copy(this.controls.target);
+      this.handoverCamLocked = true;
+    }
+    this.startHandoverCam(t, 'out');
+  }
+
+  frameHandoverRoad(t: number, x: number, z: number, yaw: number): void {
+    const chase = this.chasePose(x, z, yaw);
+    this.handoverCamTo.copy(chase.cam);
+    this.handoverLookTo.copy(chase.look);
+    if (!this.handoverCamLocked || t <= 0) {
+      this.handoverCamFrom.copy(this.camera.position);
+      this.handoverLookFrom.copy(this.controls.target);
+      this.handoverCamLocked = true;
+    }
+    this.handoverCamT = Math.min(1, Math.max(0, t));
+    this.handoverEase = 'inout';
+    this.applyRoadReveal(this.handoverCamT, x, z);
+    this.applyDriveLook(this.handoverCamT);
+  }
+
+  frameHandoverReduced(t: number, x: number, z: number, yaw: number): void {
+    const chase = this.chasePose(x, z, yaw);
+    if (!this.handoverCamLocked) {
+      this.handoverCamFrom.copy(this.camera.position);
+      this.handoverLookFrom.copy(this.controls.target);
+      this.handoverCamLocked = true;
+    }
+    this.handoverCamTo.copy(chase.cam);
+    this.handoverLookTo.copy(chase.look);
+    this.handoverCamT = Math.min(1, Math.max(0, t));
+    this.handoverEase = 'linear';
+    this.road.setVisible(true);
+    this.floor.visible = t < 1;
+    this.roadRide = t > 0.45;
+    this.road.setReveal(1e6, x, z, false);
+    setReveal(this.floorReveal, 1e6, x, z, false);
+    this.applyDriveLook(this.handoverCamT);
+    const fade = 1 - this.handoverCamT;
+    this.floor.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      const mat = mesh.material;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        mat.transparent = fade < 0.999;
+        mat.opacity = fade;
+      }
+    });
+  }
+
+  finishHandoverScene(): void {
+    this.handoverActive = false;
+    this.handoverEase = 'none';
+    this.captureFrames = false;
+    this.roadRide = true;
+    this.floor.visible = false;
+    this.road.setVisible(true);
+    this.road.setReveal(1e6, 0, 0, false);
+    setReveal(this.floorReveal, 1e6, 0, 0, false);
+    const floorMat = this.floor.material;
+    if (floorMat instanceof THREE.MeshStandardMaterial) {
+      floorMat.transparent = false;
+      floorMat.opacity = 1;
+    }
+    this.seats.visible = true;
+  }
+
+  handoverFrameTimes(): number[] {
+    return [...this.frameTimes];
+  }
+
+  carScale(): { x: number; y: number; z: number } {
+    return { x: this.carRoot.scale.x, y: this.carRoot.scale.y, z: this.carRoot.scale.z };
+  }
+
+  carWorldSize(): { x: number; y: number; z: number } {
+    const box = new THREE.Box3().setFromObject(this.carRoot);
+    const size = box.getSize(new THREE.Vector3());
+    return { x: size.x, y: size.y, z: size.z };
+  }
+
+  private startHandoverCam(t: number, ease: 'out' | 'inout' | 'linear'): void {
+    this.handoverCamTo.copy(this.targetCam);
+    this.handoverLookTo.copy(this.targetLook);
+    this.handoverCamT = Math.min(1, Math.max(0, t));
+    this.handoverEase = ease;
+  }
+
+  private chasePose(x: number, z: number, yaw: number): { cam: THREE.Vector3; look: THREE.Vector3 } {
+    const aspect = this.camera.aspect || 1;
+    const portrait = aspect < 1 || (this.host.clientWidth || 800) < 760;
+    const back = portrait ? 340 : 292;
+    const height = portrait ? 168 : 132;
+    const ahead = portrait ? 96 : 168;
+    const lookY = portrait ? 20 : 18;
+    const offset = chaseCameraOffset(yaw, back);
+    const heading = headingFromYaw(yaw);
+    return {
+      cam: new THREE.Vector3(x + offset.x, height, z + offset.z),
+      look: new THREE.Vector3(x + heading.x * ahead, lookY, z + heading.z * ahead),
+    };
+  }
+
+  private applyRoadReveal(t: number, x: number, z: number): void {
+    const radius = 28 + easeInOut(t) * 2400;
+    this.road.setVisible(true);
+    this.floor.visible = t < 0.98;
+    this.roadRide = t > 0.35;
+    this.road.setReveal(radius, x, z, t < 0.999);
+    setReveal(this.floorReveal, radius, x, z, t < 0.999);
+  }
+
+  private applyDriveLook(t: number): void {
+    const k = Math.min(1, Math.max(0, t));
+    this.renderer.setClearColor(PALETTE.tableMid, 1);
+    this.scene.background = new THREE.Color(PALETTE.tableMid);
+    this.scene.fog = new THREE.Fog(PALETTE.tableShade, 2800 - k * 1120, 4600 - k * 800);
+    if (this.ambientLight) this.ambientLight.intensity = 0.72 - k * 0.17;
+    if (this.hemiLight) this.hemiLight.intensity = 1.28 - k * 0.5;
+    if (this.keyLight) this.keyLight.intensity = 1.18 - k * 0.13;
   }
 }
 

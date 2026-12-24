@@ -164,7 +164,7 @@ describe('interactive build flow', () => {
     assert.equal(stepCaption(installedFromStep(22)), CAR_LESSON[21]?.caption);
     assert.equal(buildWhisper([]), '');
     assert.equal(buildWhisper(['chassis']), '');
-    assert.equal(buildWhisper(installedFromStep(22)), 'Your car is ready');
+    assert.equal(buildWhisper(installedFromStep(22)), '');
     assert.equal(/Step \d+ \/ 22/.test(buildWhisper([])), false);
     assert.equal(/Place /.test(trayCue([])), false);
   });

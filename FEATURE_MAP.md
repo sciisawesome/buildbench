@@ -13,7 +13,7 @@
 - The bench does not keep a step counter or a prescribed next-part prompt.
 - Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
 - Click a fitted tray group again to toggle its placed-group note.
-- After the last part seats, the bench reads "Your car is ready" and a large Drive it button opens Drive. The camera ends on a front three-quarter view with the whole car visible.
+- After the last part seats, the tray fades and the finished car stays on the bench. The car checks its drivetrain, steering, and brakes, then the bench becomes the road and Drive controls fade in. There is no ready card and no Drive it button. Instant Build uses the same sequence.
 
 ## Drive
 - Desktop gas: W or ↑. Brake: S or ↓. Steer: A D or ← →.
