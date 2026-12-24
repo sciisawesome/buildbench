@@ -18,7 +18,10 @@
     "qa": "node scripts/qa-overhaul.mjs",
     "verify:kits": "tsx scripts/verify-kits.ts",
     "smoke": "node scripts/smoke.mjs",
-    "check:palette": "node scripts/check-palette.mjs"
+    "check:palette": "node scripts/check-palette.mjs",
+    "render:car": "node scripts/render-finished-car.mjs",
+    "compose:og": "node scripts/compose-og.mjs",
+    "check:car-images": "node scripts/check-finished-car.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
