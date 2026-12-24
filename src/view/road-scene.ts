@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
 import { PALETTE } from './palette';
+import { createRevealUniforms, patchRevealTree, setReveal, type RevealUniforms } from './reveal';
 
 const ASPHALT = '#4A4E54';
 const CURB = '#D5D8DC';
@@ -135,6 +136,7 @@ export class RoadScene {
   readonly root = new THREE.Group();
   visible = false;
   private readonly sweepMats: THREE.MeshStandardMaterial[][] = [];
+  private readonly reveal: RevealUniforms = createRevealUniforms(0);
 
   constructor() {
     this.root.name = 'grounded-road';
@@ -262,5 +264,10 @@ export class RoadScene {
       posts.add(post);
     }
     this.root.add(trees, posts);
+    patchRevealTree(this.root, this.reveal);
+  }
+
+  setReveal(radius: number, originX: number, originZ: number, enabled: boolean): void {
+    setReveal(this.reveal, radius, originX, originZ, enabled);
   }
 }

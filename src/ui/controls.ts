@@ -3,7 +3,6 @@ import {
   ALL_INSTANCE_IDS,
   TRAY_GROUPS,
   allInstalled,
-  buildWhisper,
   groupCanSeat,
   nextInGroup,
   partLabel,
@@ -80,7 +79,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
           <button type="button" class="btn-secondary" id="spec-undo">Undo</button>
         </div>
       </article>
-      <button type="button" class="place-cta btn-primary" id="place-part" hidden>Drive it</button>
+      <button type="button" class="place-cta btn-primary" id="place-part" hidden></button>
     </div>
     <div class="parts-edge" id="parts-edge">
       <p class="tray-cue" id="tray-cue">Tap a part that can go on now.</p>
@@ -114,11 +113,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstant());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
-  root.querySelector('#place-part')?.addEventListener('click', () => {
-    const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
-    if (placeBtn?.dataset.action === 'drive') handlers.onDrive();
-    else handlers.onPlace();
-  });
+  root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
   root.querySelector('#spec-undo')?.addEventListener('click', () => handlers.onUndo());
 
@@ -248,6 +243,8 @@ export function syncChrome(
     lap?: { lap: number; time: number; best: number | null };
     boost?: boolean;
     keyHint?: boolean;
+    handover?: 'idle' | 'fade' | 'check' | 'road' | 'reduced' | 'ready';
+    hideTray?: boolean;
   } = {},
 ): void {
   for (const button of root.querySelectorAll<HTMLButtonElement>('.mode-tabs button')) {
@@ -258,7 +255,11 @@ export function syncChrome(
   const parts = root.querySelector<HTMLElement>('#parts-edge');
   const whisper = root.querySelector<HTMLElement>('#build-whisper');
   const hud = root.querySelector<HTMLElement>('#drive-hud');
-  if (parts) parts.hidden = mode !== 'build';
+  const finished = allInstalled(state.a);
+  const handover = extras.handover ?? 'idle';
+  const hideTray = Boolean(extras.hideTray) || (finished && handover !== 'fade') || (handover !== 'idle' && handover !== 'fade');
+  if (parts) parts.hidden = mode !== 'build' || hideTray;
+  if (parts) parts.classList.toggle('is-leaving', handover === 'fade');
   if (hud) hud.hidden = mode !== 'drive';
 
   if (mode === 'build') {
@@ -284,18 +285,11 @@ export function syncChrome(
   const caption = root.querySelector('#build-caption');
   const actions = root.querySelector<HTMLElement>('#step-actions');
   const card = root.querySelector<HTMLElement>('#step-card');
-  const finished = allInstalled(state.a);
-  const readyCopy = mode === 'build' && finished && !inspected;
-  if (mode === 'build' && inspected) {
+  if (mode === 'build' && inspected && handover === 'idle') {
     if (card) card.hidden = false;
     if (step) step.textContent = inspected.name;
     if (caption) caption.textContent = inspected.note;
     if (actions) actions.hidden = !extras.inspectActions;
-  } else if (readyCopy) {
-    if (card) card.hidden = false;
-    if (step) step.textContent = buildWhisper(state.a);
-    if (caption) caption.textContent = '';
-    if (actions) actions.hidden = true;
   } else {
     if (card) card.hidden = true;
     if (step) step.textContent = '';
@@ -304,23 +298,16 @@ export function syncChrome(
   }
   const placeBtn = root.querySelector<HTMLButtonElement>('#place-part');
   if (placeBtn) {
-    if (finished && mode === 'build' && !inspected) {
-      placeBtn.hidden = false;
-      placeBtn.textContent = 'Drive it';
-      placeBtn.dataset.action = 'drive';
-      placeBtn.classList.add('is-drive');
-    } else {
-      placeBtn.hidden = true;
-      placeBtn.textContent = 'Drive it';
-      placeBtn.dataset.action = 'drive';
-      placeBtn.classList.remove('is-drive');
-    }
+    placeBtn.hidden = true;
+    placeBtn.textContent = '';
+    placeBtn.dataset.action = '';
+    placeBtn.classList.remove('is-drive');
     placeBtn.disabled = false;
   }
-  if (whisper) whisper.hidden = mode !== 'build' || (!inspected && !finished);
+  if (whisper) whisper.hidden = mode !== 'build' || !inspected || handover !== 'idle';
   const cue = root.querySelector<HTMLElement>('#tray-cue');
   if (cue) {
-    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected);
+    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected) && handover === 'idle';
     cue.hidden = !showCue;
     cue.textContent = trayCue(state.a, extras.selected ?? null);
   }

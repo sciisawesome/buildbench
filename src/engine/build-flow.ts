@@ -489,7 +489,7 @@ export function partLabel(id: InstanceId): string {
 }
 
 export function buildWhisper(installed: readonly string[]): string {
-  if (!nextOpenPart(installed)) return 'Your car is ready';
+  void installed;
   return '';
 }
 
