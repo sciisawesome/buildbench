@@ -120,11 +120,11 @@ try {
     window.__DRIFT_HOP__.samples = [];
     window.__DRIFT_HOP__.recording = true;
   });
-  await page.waitForTimeout(700);
+  await page.waitForFunction(() => window.__DRIFT_HOP__.samples.length >= 3, null, { timeout: 4000 });
   const beforeCount = await page.evaluate(() => window.__DRIFT_HOP__.samples.length);
   await page.keyboard.down(' ');
   await page.keyboard.down('d');
-  await page.waitForTimeout(900);
+  await page.waitForFunction((split) => window.__DRIFT_HOP__.samples.length >= split + 3, beforeCount, { timeout: 4000 });
   const report = await page.evaluate((split) => {
     window.__DRIFT_HOP__.recording = false;
     return {
