@@ -12,9 +12,13 @@ import {
   KINGPIN_RADIUS,
   axleY,
   chassisCenterY,
+  frontSpringX,
   frontX,
   halfKingpin,
   halfTrack,
+  rearSpringX,
+  springBaseY,
+  springZ,
   COLUMN_TILT,
   chassisDeckTop,
   columnBase,
@@ -113,16 +117,17 @@ export function restPose(instanceId: string, b: ParamValues): { position: Vec3; 
     case 'seat':
       return pose([-8, chassisDeckTop(b) + 1.2 - 0.5, 0]);
     case 'cradle':
-    case 'susp-pins':
       return pose([0, chassisY, 0]);
+    case 'susp-pins':
+      return pose([0, springBaseY(b), 0]);
     case 'susp-rl':
-      return pose([rearX(b) + 8, chassisY, -halfKingpin(b)]);
+      return pose([rearSpringX(b), springBaseY(b), springZ(b, -1)]);
     case 'susp-rr':
-      return pose([rearX(b) + 8, chassisY, halfKingpin(b)]);
+      return pose([rearSpringX(b), springBaseY(b), springZ(b, 1)]);
     case 'susp-fl':
-      return pose([frontX(b) - 6, chassisY, -halfKingpin(b)]);
+      return pose([frontSpringX(b), springBaseY(b), springZ(b, -1)]);
     case 'susp-fr':
-      return pose([frontX(b) - 6, chassisY, halfKingpin(b)]);
+      return pose([frontSpringX(b), springBaseY(b), springZ(b, 1)]);
     case 'battery':
       return pose([6, chassisDeckTop(b) + 2.1 - 0.3, 0]);
     case 'motor':

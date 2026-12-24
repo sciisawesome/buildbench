@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
-import { frontX, halfKingpin, rearX } from '../../src/engine/layout';
+import { frontSpringX, frontX, halfKingpin, rearSpringX, rearX, springZ } from '../../src/engine/layout';
 
 const SLATE = '#3B424A';
 const ALUMINUM = '#B8BEC6';
@@ -58,8 +58,8 @@ export const suspensionCorner: PartPrimitive = {
   mechanical: { massHint: 'light', notes: 'A trailing arm and coil spring that lets one wheel follow the road.' },
   draw(_p, _ctx, sink) {
     const arm = sink.box([18, 1.5, 2.2], [-7, 0.2, 0]);
-    const coil = tag(sink.cylinder(1.65, 8.4, 'y', [2.2, 4.4, 0]), 'coil');
-    const perch = sink.cylinder(2.5, 0.7, 'y', [2.2, 8.6, 0]);
+    const coil = tag(sink.cylinder(1.65, 16.2, 'y', [2.2, 8.3, 0]), 'coil');
+    const perch = sink.cylinder(2.5, 0.7, 'y', [2.2, 16.6, 0]);
     const eye = sink.tube(1.8, 0.7, 1.6, 'z', [-15, 0.4, 0]);
     return { root: sink.union([arm, coil, perch, eye]) };
   },
@@ -75,10 +75,10 @@ export const suspensionPins: PartPrimitive = {
   draw(_p, ctx, sink) {
     const b = ctx.build;
     const pins = [
-      [rearX(b) + 8, 3.2, -halfKingpin(b)],
-      [rearX(b) + 8, 3.2, halfKingpin(b)],
-      [frontX(b) - 4, 3.2, -halfKingpin(b)],
-      [frontX(b) - 4, 3.2, halfKingpin(b)],
+      [rearSpringX(b), 3.2, springZ(b, -1)],
+      [rearSpringX(b), 3.2, springZ(b, 1)],
+      [frontSpringX(b) + 2, 3.2, springZ(b, -1)],
+      [frontSpringX(b) + 2, 3.2, springZ(b, 1)],
     ] as const;
     const meshes = pins.map(([x, y, z]) => sink.cylinder(0.7, 4.2, 'y', [x, y, z]));
     return { root: sink.union(meshes) };

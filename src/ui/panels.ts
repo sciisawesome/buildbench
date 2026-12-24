@@ -12,7 +12,7 @@ export function renderReadouts(state: MotionState, lab: LabState): void {
     ['Outer wheel', `${r.outerSteerDeg.toFixed(1)}°`, 'Outside wheel follows the larger circle.'],
     ['Ackermann error', `${r.ackermannErrorDeg.toFixed(1)}°`, 'More than 3° means the inner tyre scrubs.'],
     ['Wheel turn / 100 mm', `${wheelRotationPer100mm(lab.p).toFixed(1)}°`, 'Bigger wheels turn fewer degrees for the same road.'],
-    ['Ground clearance', `${r.groundClearanceMm.toFixed(1)} mm`, 'Wheel radius minus the 6 mm chassis drop.'],
+    ['Ground clearance', `${r.groundClearanceMm.toFixed(1)} mm`, 'Height of the chassis underside above the bench.'],
   ];
   host.innerHTML = rows
     .map(

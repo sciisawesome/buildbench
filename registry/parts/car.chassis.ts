@@ -3,6 +3,7 @@ import {
   AXLE_RADIUS,
   CHASSIS_THICKNESS,
   KINGPIN_RADIUS,
+  chassisAxleLocalY,
   chassisFrontWidth,
   chassisLength,
   chassisWidth,
@@ -24,27 +25,27 @@ export const chassis: PartPrimitive = {
       id: 'rear-bearing-l',
       kind: 'axle-bearing',
       axis: [0, 0, 1],
-      position: (_p, b) => [rearX(b), 4, -halfKingpin(b)],
+      position: (_p, b) => [rearX(b), chassisAxleLocalY(b), -halfKingpin(b)],
       fit: { role: 'hole', diameterParam: 'axleClearance' },
     },
     {
       id: 'rear-bearing-r',
       kind: 'axle-bearing',
       axis: [0, 0, 1],
-      position: (_p, b) => [rearX(b), 4, halfKingpin(b)],
+      position: (_p, b) => [rearX(b), chassisAxleLocalY(b), halfKingpin(b)],
       fit: { role: 'hole', diameterParam: 'axleClearance' },
     },
     {
       id: 'kingpin-l',
       kind: 'kingpin-socket',
       axis: [0, 1, 0],
-      position: (_p, b) => [frontX(b), 4, -halfKingpin(b)],
+      position: (_p, b) => [frontX(b), chassisAxleLocalY(b), -halfKingpin(b)],
     },
     {
       id: 'kingpin-r',
       kind: 'kingpin-socket',
       axis: [0, 1, 0],
-      position: (_p, b) => [frontX(b), 4, halfKingpin(b)],
+      position: (_p, b) => [frontX(b), chassisAxleLocalY(b), halfKingpin(b)],
     },
     {
       id: 'steer-mount',
@@ -106,38 +107,65 @@ export const chassis: PartPrimitive = {
         { x: rearX(b), y: halfKingpin(b), r: holeR },
         { x: rearX(b), y: -halfKingpin(b), r: holeR },
         { x: pinion[0], y: 0, r: 1.95 },
+        { x: -16, y: 0, r: 8.2 },
       ],
       CHASSIS_THICKNESS,
     );
     (plate as { name: string }).name = 'chassis-deck';
     const railL = sink.box([length - 62, 1.4, 1.8], [2, 2.6, -width / 2 + 2.2]);
     const railR = sink.box([length - 62, 1.4, 1.8], [2, 2.6, width / 2 - 2.2]);
-    const cradleL = uCradle(sink, rearX(b), -halfKingpin(b), bore);
-    const cradleR = uCradle(sink, rearX(b), halfKingpin(b), bore);
-    const bossL = boredBoss(sink, frontX(b), -halfKingpin(b), pinBore);
-    const bossR = boredBoss(sink, frontX(b), halfKingpin(b), pinBore);
+    const axleLocalY = chassisAxleLocalY(b);
+    const cradleL = uCradle(sink, rearX(b), -halfKingpin(b), bore, axleLocalY);
+    const cradleR = uCradle(sink, rearX(b), halfKingpin(b), bore, axleLocalY);
+    const bossL = boredBoss(sink, frontX(b), -halfKingpin(b), pinBore, axleLocalY - 0.8);
+    const bossR = boredBoss(sink, frontX(b), halfKingpin(b), pinBore, axleLocalY - 0.8);
+    const postRL = cornerPost(sink, rearX(b), -halfKingpin(b), axleLocalY);
+    const postRR = cornerPost(sink, rearX(b), halfKingpin(b), axleLocalY);
+    const postFL = cornerPost(sink, frontX(b), -halfKingpin(b), axleLocalY);
+    const postFR = cornerPost(sink, frontX(b), halfKingpin(b), axleLocalY);
     const pinionBoss = pinionCollar(sink, pinion[0], 0);
     const rack = rackChannel(sink as ThreeSink, rackRestX(b));
     return {
-      root: sink.union([plate, railL, railR, ...cradleL, ...cradleR, ...bossL, ...bossR, ...pinionBoss, ...rack]),
+      root: sink.union([
+        plate,
+        railL,
+        railR,
+        postRL,
+        postRR,
+        postFL,
+        postFR,
+        ...cradleL,
+        ...cradleR,
+        ...bossL,
+        ...bossR,
+        ...pinionBoss,
+        ...rack,
+      ]),
     };
   },
 };
 
-function uCradle(sink: { tube: Function; setRole?: Function }, x: number, z: number, bore: number) {
+function cornerPost(sink: { box: Function }, x: number, z: number, axleLocalY: number) {
+  const top = -1.1;
+  const bottom = axleLocalY - 1.4;
+  const height = Math.max(4, top - bottom);
+  return sink.box([2.6, height, 2.6], [x, (top + bottom) / 2, z]);
+}
+
+function uCradle(sink: { tube: Function; setRole?: Function }, x: number, z: number, bore: number, y: number) {
   sink.setRole?.('axle');
-  const ring = sink.tube(bore + 1.55, bore, 3.4, 'z', [x, 4, z]);
+  const ring = sink.tube(bore + 1.55, bore, 3.4, 'z', [x, y, z]);
   sink.setRole?.('bore');
-  const liner = sink.tube(bore + 0.08, bore - 0.12, 3.55, 'z', [x, 4, z]);
+  const liner = sink.tube(bore + 0.08, bore - 0.12, 3.55, 'z', [x, y, z]);
   sink.setRole?.('structure');
   return [ring, liner];
 }
 
-function boredBoss(sink: { tube: Function; setRole?: Function }, x: number, z: number, inner: number) {
+function boredBoss(sink: { tube: Function; setRole?: Function }, x: number, z: number, inner: number, y: number) {
   sink.setRole?.('axle');
-  const boss = sink.tube(4.5, inner, 6.2, 'y', [x, 3.2, z]);
+  const boss = sink.tube(4.5, inner, 6.2, 'y', [x, y, z]);
   sink.setRole?.('bore');
-  const liner = sink.tube(inner + 0.08, Math.max(0.7, inner - 0.22), 6.4, 'y', [x, 3.2, z]);
+  const liner = sink.tube(inner + 0.08, Math.max(0.7, inner - 0.22), 6.4, 'y', [x, y, z]);
   sink.setRole?.('structure');
   return [boss, liner];
 }
