@@ -250,8 +250,8 @@ export const hubcap: PartPrimitive = {
   ports: [mount],
   mechanical: { rotates: true, massHint: 'light', notes: 'A brushed-brass cap that locks the wheel onto its axle.' },
   draw(_p, _ctx, sink) {
-    const cap = sink.cylinder(4.4, 1.3, 'z', [0, 0, 6.2]);
-    const ring = sink.tube(4.8, 3.6, 0.6, 'z', [0, 0, 5.6]);
-    return { root: sink.union([cap, ring]) };
+    // One solid cap from the disc face to past the axle end, so nothing pokes out beside it.
+    const cap = sink.cylinder(4.6, 5.8, 'z', [0, 0, 5.6]);
+    return { root: sink.union([cap]) };
   },
 };

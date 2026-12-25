@@ -50,7 +50,6 @@ import {
   type HandoverPhase,
 } from './engine/handover';
 
-const STORAGE_KEY = 'buildbench-car-01';
 const ANIM_MS = 1500;
 
 const viewportEl = document.querySelector<HTMLElement>('#viewport');
@@ -178,45 +177,33 @@ mountChrome(chromeHost, {
   onReassemble: () => reassembleRetry(),
   onRunAgain: () => enterDrive(),
 });
+viewport.setFreeSpace(() => {
+  const headline = chromeHost.querySelector('.brand-title')?.getBoundingClientRect();
+  const header = chromeHost.querySelector('.top-bar')?.getBoundingClientRect();
+  // The headline collapses to a dot on phones, where the header is the lower edge.
+  const top = headline && headline.height > 2 ? headline.bottom : header?.bottom ?? 0;
+  const tray = chromeHost.querySelector('#parts-dock')?.getBoundingClientRect();
+  const trayRoom = tray && tray.height > 0 ? window.innerHeight - tray.top + 44 : 40;
+  return { top: top + 14, bottom: window.innerHeight - trayRoom };
+});
+viewport.setOnOwnView((own) => {
+  document.body.dataset.view = own ? 'own' : 'framed';
+});
 viewport.setOnCameraIdle(() => {
   if (mode !== 'drive') paint();
 });
 
+/** Every visit starts at the first part. A shared link still brings its own car settings. */
 function bootState(): LabState {
   const loaded = loadFromHash(window.location.hash);
   if (loaded.notice) showNotice(loaded.notice);
   if (loaded.shared) showRemix(true);
-  if (!window.location.hash) {
-    const saved = readSaved();
-    if (saved) return saved;
-  }
-  return loaded.state;
-}
-
-function readSaved(): LabState | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return clampState(JSON.parse(raw) as LabState);
-  } catch {
-    return null;
-  }
-}
-
-function persist(): void {
-  const hash = hashFromState(state);
-  if (window.location.hash !== hash) history.replaceState(null, '', hash);
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    /* private mode */
-  }
+  return { ...defaultState(), p: loaded.state.p };
 }
 
 function setInstalled(ids: readonly string[]): void {
   state = clampState({ ...state, a: ids as LabState['a'] });
   unlocked = unlocked || allInstalled(state.a);
-  persist();
   paint();
 }
 
@@ -251,7 +238,6 @@ function afterSeat(added: InstanceId[], installed: readonly string[]): void {
     reframePending = true;
     viewport.setFinishedFrame(true);
     state = clampState({ ...state, a: installed as LabState['a'] });
-    persist();
     startHandover();
     return;
   }
@@ -362,7 +348,6 @@ function instantBuild(): void {
   unlocked = true;
   showHint('');
   state = clampState({ ...state, a: ALL_INSTANCE_IDS as unknown as LabState['a'] });
-  persist();
   reframePending = true;
   viewport.setFinishedFrame(true);
   if (alreadyDone) {
@@ -400,7 +385,6 @@ function resetBench(): void {
   viewport.showBuildCues();
   viewport.setFinishedFrame(false);
   showRemix(false);
-  persist();
   seatCue = '';
   neededGroup = null;
   showHint('');
@@ -615,7 +599,6 @@ function enterBuild(): void {
   viewport.setMode('build');
   viewport.showBuildCues();
   selected = null;
-  persist();
   paint();
   if (allInstalled(state.a)) viewport.frameFinishedCar();
 }

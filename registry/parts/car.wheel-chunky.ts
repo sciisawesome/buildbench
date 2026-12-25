@@ -37,10 +37,10 @@ export const wheelChunky: PartPrimitive = {
     wheelSink.setRole?.('disc');
     const disk = sink.cylinder(Math.max(5.2, r - 4.2), width * 0.55, 'z');
     wheelSink.setRole?.('hub');
-    const cap = sink.cylinder(3.6, 1.5, 'z', [0, 0, width / 2 - 0.2]);
-    const capIn = sink.cylinder(3.6, 1.5, 'z', [0, 0, -width / 2 + 0.2]);
+    const cap = sink.cylinder(3.6, 1.5, 'z', [0, 0, width * 0.275]);
+    const capIn = sink.cylinder(3.6, 1.5, 'z', [0, 0, -width * 0.275]);
     wheelSink.setRole?.('bore');
-    const bore = sink.tube(AXLE_RADIUS + ctx.clearance + 0.2, AXLE_RADIUS + ctx.clearance, width + 0.3, 'z');
+    const bore = sink.tube(AXLE_RADIUS + ctx.clearance + 0.2, AXLE_RADIUS + ctx.clearance, width * 0.6, 'z');
     wheelSink.setRole?.('wheel');
     return { root: sink.union([tyre, disk, cap, capIn, bore]) };
   },

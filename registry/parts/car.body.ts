@@ -1,6 +1,24 @@
 import type { PartPrimitive } from '../../src/framework/types';
-import { chassisWidth, frontX, rackRestX, rearX } from '../../src/engine/layout';
+import { chassisCenterY, chassisWidth, frontX, halfTrack, rackRestX, rearX, wheelRadius } from '../../src/engine/layout';
 import type { ThreeSink } from '../../src/framework/sink-three';
+
+/** The body's origin sits this far above the chassis center. */
+const BODY_LIFT = 2;
+const GUARD_HALF_ANGLE = 0.95;
+
+/** An arc over the wheel, from the front lip to the back and round again. */
+function mudguardOutline(inner: number, thickness: number): [number, number][] {
+  const steps = 18;
+  const arc = (radius: number, from: number, to: number): [number, number][] =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const angle = from + ((to - from) * i) / steps;
+      return [Math.sin(angle) * radius, Math.cos(angle) * radius];
+    });
+  return [
+    ...arc(inner + thickness, -GUARD_HALF_ANGLE, GUARD_HALF_ANGLE),
+    ...arc(inner, GUARD_HALF_ANGLE, -GUARD_HALF_ANGLE),
+  ];
+}
 
 export const roadsterBody: PartPrimitive = {
   id: 'car.body',
@@ -49,13 +67,13 @@ export const roadsterBody: PartPrimitive = {
       [
         [bay - 16, 6.6],
         [bay - 14, 12.2],
-        [bay - 6, 11.4],
-        [bay, 8.6],
-        [bay + 1, 6.4],
-        [bay - 8, 5.8],
+        [bay - 7, 13],
+        [bay, 12],
+        [bay + 1, 8],
+        [bay - 6, 5.8],
         [bay - 14, 5.8],
       ],
-      width - 16,
+      width - 14,
     );
     const railL = hoodSink.extrudeBeveled(
       [
@@ -81,20 +99,18 @@ export const roadsterBody: PartPrimitive = {
     const railRObj = railR as { position?: { z: number } };
     if (railLObj.position) railLObj.position.z = -hz + 3.2;
     if (railRObj.position) railRObj.position.z = hz - 3.2;
-    const cowl = hoodSink.extrudeBeveled(
-      [
-        [bay - 8, 7.4],
-        [bay - 6, 12.6],
-        [bay, 12.4],
-        [bay + 1, 8.2],
-        [bay - 4, 6.8],
-      ],
-      width - 14,
+    // Mudguards sit over the wheels, clear of the tires at full steer and full spring travel.
+    const guards = [fx, rearX(b)].flatMap((x) =>
+      [-1, 1].map((side) => {
+        const guard = hoodSink.extrudeBeveled(mudguardOutline(wheelRadius(b) + 4.6, 2.2), 8.6);
+        (guard as { position: { set: (x: number, y: number, z: number) => void } }).position.set(
+          x,
+          wheelRadius(b) - chassisCenterY(b) - BODY_LIFT,
+          side * (halfTrack(b) - 0.6),
+        );
+        return guard;
+      }),
     );
-    const archFL = sink.tube(12.2, 8.6, 5.2, 'z', [fx - 1, 3.2, -hz + 0.6]);
-    const archFR = sink.tube(12.2, 8.6, 5.2, 'z', [fx - 1, 3.2, hz - 0.6]);
-    const archRL = sink.tube(12.2, 8.6, 5.2, 'z', [rearX(b) + 1, 3.2, -hz + 0.6]);
-    const archRR = sink.tube(12.2, 8.6, 5.2, 'z', [rearX(b) + 1, 3.2, hz - 0.6]);
-    return { root: sink.union([sideL, sideR, tail, hood, railL, railR, cowl, archFL, archFR, archRL, archRR]) };
+    return { root: sink.union([sideL, sideR, tail, hood, railL, railR, ...guards]) };
   },
 };

@@ -43,6 +43,16 @@ interface InstanceView {
 
 const SNAP_PX = 48;
 
+const WHITE = new THREE.Color('#FFFFFF');
+
+/** Each wheel, then the parts that ride up and down with it. */
+const CORNERS = [
+  ['wheel-fl', 'hub-fl', 'rotor-fl', 'caliper-fl', 'susp-fl', 'knuckle-l', 'kingpin-l'],
+  ['wheel-fr', 'hub-fr', 'rotor-fr', 'caliper-fr', 'susp-fr', 'knuckle-r', 'kingpin-r'],
+  ['wheel-rl', 'hub-rl', 'rotor-rl', 'caliper-rl', 'susp-rl'],
+  ['wheel-rr', 'hub-rr', 'rotor-rr', 'caliper-rr', 'susp-rr'],
+] as const;
+
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -69,6 +79,9 @@ export class Viewport {
   private springPulse = 0;
   private lookAhead = 0;
   private fovKick = 0;
+  private freeSpace: (() => { top: number; bottom: number }) | null = null;
+  private onOwnView: ((own: boolean) => void) | null = null;
+  private hillPitch = 0;
   private rollLean = 0;
   private hopMm = 0;
   private hopExtend = 0;
@@ -145,7 +158,7 @@ export class Viewport {
     this.controls.rotateSpeed = 0.65;
     this.controls.target.copy(this.targetLook);
     this.controls.minDistance = 90;
-    this.controls.maxDistance = 520;
+    this.controls.maxDistance = 980;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
     this.controls.cursorStyle = 'grab';
     this.controls.addEventListener('start', () => this.cancelCameraEase());
@@ -714,10 +727,14 @@ export class Viewport {
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           for (const mat of mats) {
             if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-            const ghosted = preview || (this.ghost && inst.id === 'chassis');
+            const ghosted = this.ghost && inst.id === 'chassis';
+            mat.userData.clay ??= mat.color.clone();
+            mat.color.copy(mat.userData.clay as THREE.Color);
+            // A part waiting to be placed is pale but solid, so its insides don't show through each other.
+            if (preview) mat.color.lerp(WHITE, 0.45);
             mat.transparent = ghosted;
             mat.opacity = ghosted ? 0.55 : 1;
-            mat.emissive = new THREE.Color(ghosted ? PALETTE.clayTeal : '#000000');
+            mat.emissive.set(ghosted ? PALETTE.clayTeal : '#000000');
             mat.emissiveIntensity = ghosted ? 0.18 : 0;
             mat.depthWrite = !ghosted;
           }
@@ -726,11 +743,6 @@ export class Viewport {
     }
 
     this.syncSeats(build, params, state, view);
-    if (view.mode === 'build' && !this.finishedFrame && !this.handoverActive) {
-      const portrait = (this.host.clientWidth || 800) < 760;
-      const deck = Math.max(10, chassisCenterY(params) + 2);
-      this.controls.target.y = portrait ? deck : -6;
-    }
     this.driver.visible = false;
     this.syncContactShadows(params, view.installed);
   }
@@ -767,7 +779,7 @@ export class Viewport {
     this.carRoot.position.set(x, y, z);
     this.light.follow(x, z);
     this.carRoot.rotation.order = 'YXZ';
-    this.carRoot.rotation.set(lean, rotationY, 0);
+    this.carRoot.rotation.set(lean, rotationY, this.hillPitch);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
     if ((this.mode === 'drive' || this.roadRide) && this.hopMm < 1) this.snapWheelsToRoad();
@@ -794,22 +806,23 @@ export class Viewport {
 
   private snapWheelsToRoad(): void {
     const radius = wheelRadius(this.lastApply?.params ?? {});
-    const hubs: Record<string, string> = {
-      'wheel-fl': 'hub-fl',
-      'wheel-fr': 'hub-fr',
-      'wheel-rl': 'hub-rl',
-      'wheel-rr': 'hub-rr',
-    };
-    for (const id of ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr']) {
-      const root = this.instances.get(id)?.root;
+    const drops: number[] = [];
+    for (const [wheel, ...carried] of CORNERS) {
+      const root = this.instances.get(wheel)?.root;
       if (!root?.visible) continue;
       root.updateWorldMatrix(true, true);
       const pos = root.getWorldPosition(new THREE.Vector3());
-      const road = projectRoad(pos.x, pos.z).height;
-      const dy = road + radius + 0.2 - pos.y;
-      root.position.y += dy;
-      const hub = this.instances.get(hubs[id] ?? '')?.root;
-      if (hub?.visible) hub.position.y += dy;
+      const dy = projectRoad(pos.x, pos.z).height + radius + 0.2 - pos.y;
+      for (const id of [wheel, ...carried]) {
+        const part = this.instances.get(id)?.root;
+        if (part?.visible) part.position.y += dy;
+      }
+      if (wheel.startsWith('wheel-r')) drops.push(dy);
+    }
+    const axleDrop = drops.length ? drops.reduce((sum, dy) => sum + dy, 0) / drops.length : 0;
+    for (const id of ['rear-axle', 'bearings']) {
+      const part = this.instances.get(id)?.root;
+      if (part) part.position.y += axleDrop;
     }
   }
 
@@ -1194,6 +1207,8 @@ export class Viewport {
       this.targetCam.set(198, 148, 220);
       this.targetLook.set(0, -6, 0);
     }
+    this.fitTarget();
+    this.onOwnView?.(false);
     this.applyManualOffset();
     this.defaultCam.copy(this.targetCam);
     this.defaultLook.copy(this.targetLook);
@@ -1217,6 +1232,8 @@ export class Viewport {
     const dz = portrait ? 276 : 214;
     this.targetLook.set(world[0], portrait ? world[1] - 22 : -6, world[2]);
     this.targetCam.set(world[0] + along * dx, world[1] + dy, world[2] + side * dz);
+    this.fitTarget();
+    this.onOwnView?.(false);
     this.beginCameraAnim(350);
   }
 
@@ -1261,6 +1278,59 @@ export class Viewport {
     } else {
       this.targetCam.set(236, 112, 198);
       this.targetLook.set(12, 12, 0);
+    }
+    this.fitTarget();
+  }
+
+  /** `free` gives the space between the headline and the tray, in page pixels. */
+  setFreeSpace(free: () => { top: number; bottom: number }): void {
+    this.freeSpace = free;
+  }
+
+  /** `handler` hears when a person turns or zooms the view, and when the view goes back to its own framing. */
+  setOnOwnView(handler: (own: boolean) => void): void {
+    this.onOwnView = handler;
+    this.controls.addEventListener('start', () => handler(true));
+  }
+
+  /** Moves the next camera position so the whole car sits in the free space, whatever the window size. */
+  private fitTarget(): void {
+    if (!this.freeSpace) return;
+    const height = this.host.clientHeight || 800;
+    const { top, bottom } = this.freeSpace();
+    const free = bottom - top;
+    if (free < 80) return;
+    const probe = this.camera.clone();
+    const away = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    const point = new THREE.Vector3();
+    // Moving the camera changes the perspective a little, so settle in a few passes.
+    for (let pass = 0; pass < 4; pass += 1) {
+      probe.position.copy(this.targetCam);
+      probe.up.set(0, 1, 0);
+      probe.lookAt(this.targetLook);
+      probe.updateMatrixWorld(true);
+      let high = Number.POSITIVE_INFINITY;
+      let low = Number.NEGATIVE_INFINITY;
+      let side = 0;
+      for (const x of [-62, 62]) {
+        for (const y of [0, 60]) {
+          for (const z of [-41, 41]) {
+            point.set(x, y, z).project(probe);
+            high = Math.min(high, ((1 - point.y) / 2) * height);
+            low = Math.max(low, ((1 - point.y) / 2) * height);
+            side = Math.max(side, Math.abs(point.x));
+          }
+        }
+      }
+      const zoom = Math.max(1, (low - high) / free, side / 0.96);
+      away.subVectors(this.targetCam, this.targetLook).multiplyScalar(zoom);
+      this.targetCam.copy(this.targetLook).add(away);
+      const middle = height / 2 + ((high + low) / 2 - height / 2) / zoom;
+      const perPixel = (2 * away.length() * Math.tan((probe.fov * Math.PI) / 360)) / height;
+      up.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar(((top + bottom) / 2 - middle) * perPixel);
+      this.targetCam.add(up);
+      this.targetLook.add(up);
     }
   }
 
@@ -1314,8 +1384,20 @@ export class Viewport {
     this.animatingCam = true;
   }
 
+  /** Tilts the car with the hill. Only what is left over moves the wheels against the body. */
   setWheelPlants(plants: WheelPlants): void {
-    this.plants = plants;
+    const params = this.lastApply?.params;
+    if (!params) return;
+    const front = frontX(params);
+    const rear = rearX(params);
+    const slope = ((plants.fl + plants.fr) / 2 - (plants.rl + plants.rr) / 2) / (front - rear);
+    this.hillPitch = Math.atan(slope);
+    this.plants = {
+      fl: plants.fl - slope * front,
+      fr: plants.fr - slope * front,
+      rl: plants.rl - slope * rear,
+      rr: plants.rr - slope * rear,
+    };
   }
 
   setBrake(amount: number): void {
@@ -1484,6 +1566,9 @@ export class Viewport {
     if (view.mode !== 'build' || this.handoverActive) return;
     if (!view.installed.includes('chassis')) {
       const ghost = makeChassisGhost(params);
+      // Once the frame is picked, it stands here itself.
+      const slab = ghost.getObjectByName('slab');
+      if (slab) slab.visible = view.selected !== 'chassis';
       ghost.userData.seatId = 'workbench';
       this.seats.add(ghost);
     }
@@ -1825,6 +1910,7 @@ function makeChassisGhost(params: ParamValues): THREE.Group {
       depthWrite: false,
     }),
   );
+  fill.name = 'slab';
   fill.position.y = y;
   const contact = contactShadow(length * 1.3, width * 1.5);
   contact.position.y = 0.3;
