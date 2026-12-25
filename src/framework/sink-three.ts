@@ -142,8 +142,9 @@ export class ThreeSink implements GeometrySink {
       bevelEnabled: true,
       bevelThickness: 1.6,
       bevelSize: 0.65,
-      bevelSegments: 6,
-      curveSegments: 24,
+      bevelSegments: 4,
+      // An outline with many points is already close to its curve.
+      curveSegments: points.length > 12 ? 2 : 12,
     });
     geometry.translate(0, 0, -depth / 2);
     return this.mesh(smooth(geometry));
