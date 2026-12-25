@@ -89,20 +89,18 @@ function roadEdge(samples: readonly RoadSample[], inner: number, outer: number, 
   return geometry;
 }
 
-const CROWNS = [PALETTE.clayTeal, PALETTE.clayBody, PALETTE.clayFrame];
-
-/** A potato-shaped tree, painted like the car. */
+/** A small pale tree. It gives a sense of speed without competing with the car. */
 function tree(x: number, z: number, y: number, index: number): THREE.Group {
   const group = new THREE.Group();
-  const size = 1 + ((index * 7) % 4) * 0.14;
+  const size = 0.55 + ((index * 7) % 4) * 0.07;
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(2.2, 2.8, 26, 20),
-    new THREE.MeshStandardMaterial({ color: PALETTE.clayWood, roughness: CLAY_ROUGHNESS, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
   trunk.position.y = 12;
   const crown = new THREE.Mesh(
     new THREE.SphereGeometry(17, 40, 28),
-    new THREE.MeshStandardMaterial({ color: CROWNS[index % CROWNS.length], roughness: CLAY_ROUGHNESS, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ color: PALETTE.clayCream, roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
   crown.position.y = 42;
   crown.scale.set(1, 1.3, 1);
