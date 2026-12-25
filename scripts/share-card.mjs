@@ -30,14 +30,14 @@ try {
       `<style>
         .share { position: fixed; inset: 0; color: #111315; pointer-events: none; }
         .share > * { position: absolute; left: 72px; margin: 0; }
-        .share img { top: 54px; height: 60px; }
-        .share .maker { top: 68px; left: 188px; font: 500 26px var(--font); }
+        .share img { top: 48px; left: 64px; height: 60px; }
+        .share .maker { top: 118px; font: 400 26px var(--title-font); }
         .share .number { top: 214px; font: 500 28px var(--font); color: #666d75; }
         .share h1 { top: 252px; font: 400 76px/1.12 var(--title-font); }
       </style>
       <div class="share">
         <img src="crew.png" alt="" />
-        <p class="maker">Multi Potato Heads</p>
+        <p class="maker">Notanegg</p>
         <p class="number">No. 1</p>
         <h1>How to<br />Build a Car</h1>
       </div>`,

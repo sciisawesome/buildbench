@@ -103,9 +103,9 @@ try {
     const link = document.querySelector('.brand-link');
     return { text: link?.textContent ?? '', href: link?.getAttribute('href') ?? '', title: document.title };
   });
-  if (brand.text !== '← Multi Potato Heads') throw new Error(`brand text ${brand.text}`);
+  if (brand.text !== '← Notanegg') throw new Error(`brand text ${brand.text}`);
   if (brand.href !== 'https://nightlab.dev') throw new Error(`brand href ${brand.href}`);
-  if (brand.title !== 'How to Build a Car — Multi Potato Heads') throw new Error(`desktop title ${brand.title}`);
+  if (brand.title !== 'How to Build a Car — Notanegg') throw new Error(`desktop title ${brand.title}`);
   const desktopViewport = await desktop.evaluate(() => document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '');
   if (!/maximum-scale=1/.test(desktopViewport) || !/user-scalable=no/.test(desktopViewport)) {
     throw new Error(`desktop viewport meta ${desktopViewport}`);
@@ -268,9 +268,9 @@ try {
   mobile.on('pageerror', (err) => errors.push(`mobile: ${String(err)}`));
   await openApp(mobile);
   const mobileBrand = await mobile.evaluate(() => document.querySelector('.brand-link')?.textContent ?? '');
-  if (mobileBrand !== '← Multi Potato Heads') throw new Error(`mobile brand text ${mobileBrand}`);
+  if (mobileBrand !== '← Notanegg') throw new Error(`mobile brand text ${mobileBrand}`);
   const mobileTitle = await mobile.title();
-  if (mobileTitle !== 'How to Build a Car — Multi Potato Heads') throw new Error(`mobile title ${mobileTitle}`);
+  if (mobileTitle !== 'How to Build a Car — Notanegg') throw new Error(`mobile title ${mobileTitle}`);
   const mobileViewport = await mobile.evaluate(() => document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '');
   if (!/maximum-scale=1/.test(mobileViewport) || !/user-scalable=no/.test(mobileViewport)) {
     throw new Error(`mobile viewport meta ${mobileViewport}`);

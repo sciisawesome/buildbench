@@ -209,7 +209,7 @@ async function desktop(browser) {
     brand: document.querySelector('.brand-link')?.textContent ?? '',
     tabs: [...document.querySelectorAll('.mode-tabs button')].map((btn) => btn.textContent),
   }));
-  if (chrome.brand !== '← Multi Potato Heads') fail(`brand ${chrome.brand}`);
+  if (chrome.brand !== '← Notanegg') fail(`brand ${chrome.brand}`);
   if (chrome.tabs.join('|') !== 'Build|Drive') fail(`tabs ${chrome.tabs}`);
   if (BUILD_TAPS.length > 12) fail(`build takes ${BUILD_TAPS.length} taps`);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {

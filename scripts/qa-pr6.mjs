@@ -181,7 +181,7 @@ try {
   if (meta.description !== 'Put together a wooden electric car with working rack-and-pinion steering and drive it in your browser.') {
     throw new Error(`meta description ${meta.description}`);
   }
-  if (meta.ogTitle !== 'How to Build a Car — Multi Potato Heads' || meta.twitter !== 'summary_large_image') {
+  if (meta.ogTitle !== 'How to Build a Car — Notanegg' || meta.twitter !== 'summary_large_image') {
     throw new Error(`og/twitter meta ${JSON.stringify(meta)}`);
   }
   results.push('OG and Twitter meta tags present');
@@ -234,7 +234,7 @@ try {
   if (manual.hidden || manual.step !== 'Step 6 of 6' || !manual.text.includes('See the studio →') || manual.href !== 'https://nightlab.dev') {
     throw new Error(`manual step 6 bridge ${JSON.stringify(manual)}`);
   }
-  if (!manual.text.includes('No. 1 from Multi Potato Heads — built by one human and six AI bots.')) {
+  if (!manual.text.includes('No. 1 from Notanegg — built by one human and six AI bots.')) {
     throw new Error(`manual studio copy ${manual.text}`);
   }
   await desktop.click('#manual-toggle');

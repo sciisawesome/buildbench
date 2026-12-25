@@ -2,12 +2,12 @@
 
 ## Header
 - Build and Drive are the only tabs.
-- The potato mark returns to nightlab.dev.
+- The logo returns to nightlab.dev.
 - Reset clears the bench. Reset and Reframe are plain text actions.
 - Every visit starts at the first part. Nothing is saved between visits. Test scripts can seat every part with `__KIT__.instantBuild()`.
 
 ## Look
-- Matches the Multi Potato Heads entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
+- Matches the Notanegg entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
 - Light, floor shadow and room reflections are set in `src/view/studio.ts`. Colors are the `page`, `clay*` and `road*` tokens in `src/view/palette.ts`. Type and page colors are at the top of `src/styles.css`.
 - `src/framework/sink-three.ts` rounds every part's edges inside its original dimensions.
 - Tray pictures are drawn from the real parts when the page loads, so they cannot drift from the model.

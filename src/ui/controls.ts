@@ -2,6 +2,7 @@ import { prefersReducedMotion, type HandoverPhase } from '../engine/handover';
 import type { LabState } from '../state/url';
 import { allInstalled, partLabel } from '../engine/build-flow';
 import { BUILD_STEPS, CARDS, cardsFor, currentStep } from '../engine/build-steps';
+import { MADE_BY, STUDIO_NAME } from '../brand';
 import { formatLapTime } from '../engine/kart';
 import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
 
@@ -31,7 +32,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.innerHTML = `
     <header class="top-bar">
       <div class="brand-lockup">
-        <a class="brand-link" href="https://nightlab.dev"><span>← Multi Potato Heads</span></a>
+        <a class="brand-link" href="https://nightlab.dev"><span>← ${STUDIO_NAME}</span></a>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-build" aria-pressed="true">Build</button>
@@ -43,6 +44,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
     </header>
     <h1 class="brand-title"><span>No. 1</span> How to Build a Car</h1>
+    <p class="maker-mark">${MADE_BY}</p>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
     <div class="build-whisper" id="build-whisper" hidden>

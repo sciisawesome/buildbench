@@ -19,6 +19,7 @@ import { DriveFx } from './drive-fx';
 import type { StuntPotato } from '../engine/stunt';
 import { partLoose, partSeated, type Fall } from '../engine/fall';
 import { easeInOut, easeSoft } from '../engine/handover';
+import { makeBadge } from './badge';
 import { Tater } from './tater';
 import { makeOddThing, Tryout } from './tryout';
 import { prefersReducedMotion } from '../engine/handover';
@@ -296,6 +297,8 @@ export class Viewport {
         child.material = own;
         child.castShadow = true;
       });
+      const badge = copy.getObjectByName('studio-badge');
+      if (badge) badge.visible = false; // too small for a card
       group.add(copy);
     }
     return group;
@@ -711,6 +714,7 @@ export class Viewport {
       const visual = part.draw(instanceParams(inst, params), { build: params, clearance: params.axleClearance ?? DEFAULT_CLEARANCE }, sink);
       const root = visual.root as THREE.Object3D;
       if (inst.mirror === 'z') root.scale.z *= -1;
+      if (inst.id === 'body') root.add(makeBadge(params, `${import.meta.env.BASE_URL}logo.png`));
       root.name = inst.id;
       root.userData.instanceId = inst.id;
       root.traverse((child) => {
@@ -783,6 +787,10 @@ export class Viewport {
       item.root.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.castShadow = !missing;
+          if (child.name === 'studio-badge') {
+            child.visible = !missing && Boolean(child.userData.ready);
+            child.castShadow = false;
+          }
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           for (const mat of mats) {
             if (!(mat instanceof THREE.MeshStandardMaterial)) continue;

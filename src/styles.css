@@ -131,13 +131,13 @@ canvas,
   padding: calc(18px + var(--safe-top)) var(--column) 18px;
 }
 
-/* The potatoes and the way back to them are one link. */
+/* The logo and the way back to the studio are one link. */
 .brand-link {
   display: inline-flex;
   align-items: center;
   min-height: 46px;
-  padding-left: 74px;
-  background: url("/crew.png") left center / 62px 46px no-repeat;
+  padding-left: 164px;
+  background: url("/crew.png") left center / 150px auto no-repeat;
   color: var(--muted);
   font-size: 16px;
   text-decoration: none;
@@ -165,6 +165,23 @@ canvas,
   margin-bottom: 2px;
   color: var(--muted);
   font: 500 16px/1.35 var(--font);
+}
+
+.maker-mark {
+  position: fixed;
+  inset: calc(156px + var(--safe-top)) 16px auto;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+/* The drive needs this space for the lap time and "Your turn!". */
+body[data-mode="drive"] .maker-mark,
+body[data-view="own"] .maker-mark,
+body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"]) .maker-mark {
+  opacity: 0;
 }
 
 body[data-mode="drive"] .brand-title,
@@ -542,7 +559,7 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
   }
 
   .brand-link {
-    width: 54px;
+    width: 112px;
     height: 44px;
     min-height: 0;
     padding: 0;
@@ -596,9 +613,19 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
     height: 1px;
     overflow: hidden;
   }
+
+  .maker-mark {
+    top: calc(66px + var(--safe-top));
+  }
 }
 
 @media (max-width: 380px) {
+  /* The full row of eggs would be too small to read here. */
+  .brand-link {
+    width: 44px;
+    background-image: url("/logo.png");
+  }
+
   .top-bar {
     gap: 10px;
   }
