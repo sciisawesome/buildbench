@@ -99,7 +99,7 @@ function tree(x: number, z: number, y: number, index: number): THREE.Group {
   );
   trunk.position.y = 12;
   const crown = new THREE.Mesh(
-    new THREE.SphereGeometry(17, 40, 28),
+    new THREE.SphereGeometry(17, 28, 18),
     new THREE.MeshStandardMaterial({ color: PALETTE.clayCream, roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
   crown.position.y = 42;

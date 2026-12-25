@@ -83,10 +83,10 @@ export class ThreeSink implements GeometrySink {
 
   box(size: Vec3, at?: Vec3): Handle {
     const radius = softRadius(Math.min(size[0], size[1], size[2]));
-    return this.mesh(new RoundedBoxGeometry(size[0], size[1], size[2], 3, radius), at);
+    return this.mesh(new RoundedBoxGeometry(size[0], size[1], size[2], radius > 0.8 ? 2 : 1, radius), at);
   }
 
-  cylinder(radius: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3, segments = 48): Handle {
+  cylinder(radius: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3, segments = roundSegments(radius)): Handle {
     const soft = softRadius(Math.min(radius * 2, height));
     // The extra point just inside each rim keeps the flat ends shaded flat.
     const flat = (radius - soft) * 0.96;
@@ -116,7 +116,7 @@ export class ThreeSink implements GeometrySink {
     ];
     const first = profile[0];
     if (first) profile.push(first.clone());
-    const mesh = this.mesh(new THREE.LatheGeometry(profile, 56), at);
+    const mesh = this.mesh(new THREE.LatheGeometry(profile, roundSegments(outerR)), at);
     orientAxis(asObject(mesh), axis);
     return mesh;
   }
@@ -240,10 +240,18 @@ function softRadius(thickness: number): number {
   return Math.min(1.1, thickness * 0.34);
 }
 
-/** A quarter-circle of profile points, starting at angle `from`. */
+/** Sides for a round part: small pins need far fewer than a wheel to look round. */
+function roundSegments(radius: number): number {
+  if (radius < 2.5) return 16;
+  if (radius < 6) return 24;
+  return radius < 12 ? 36 : 48;
+}
+
+/** A quarter-circle of profile points, starting at angle `from`. Small corners take fewer points. */
 function corner(cx: number, cy: number, r: number, from: number): THREE.Vector2[] {
-  return Array.from({ length: 5 }, (_, i) => {
-    const a = from + (i / 4) * (Math.PI / 2);
+  const steps = r > 0.8 ? 3 : 2;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const a = from + (i / steps) * (Math.PI / 2);
     return new THREE.Vector2(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
   });
 }
