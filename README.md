@@ -41,7 +41,7 @@ The rack-and-pinion steering on this kit follows Henry T. Brown's public-domain 
 ## Links
 
 - [nightlab.dev](https://nightlab.dev)
-- [@multipotatohead](https://x.com/multipotatohead)
+- [@notaneggstudio](https://x.com/notaneggstudio)
 
 ## License
 
