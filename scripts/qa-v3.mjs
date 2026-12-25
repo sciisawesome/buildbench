@@ -55,6 +55,26 @@ async function assertClean(page, errors, label) {
   if (bad.length) fail(`${label}: ${bad.join(' | ')}`);
 }
 
+// The finished car drives off by itself about 3 seconds after the last tap, however slow the computer is.
+// So the page itself looks half a second after that tap, then holds the drive-off while the finished car is checked.
+// If a very slow computer has already driven off by then, the app's own clock must show the car got its full 3 seconds.
+async function watchFinish(page) {
+  await page.evaluate(() => {
+    const before = window.__KIT__.getHandover().started;
+    const look = () => {
+      const { started } = window.__KIT__.getHandover();
+      if (started === before && window.__KIT__.getMode() === 'build') return;
+      document.removeEventListener('click', look);
+      setTimeout(() => {
+        const { skipped, liveMs } = window.__KIT__.getHandover();
+        window.__finish = { mode: window.__KIT__.getMode(), skipped, liveMs };
+        window.__KIT__.holdHandover(true);
+      }, 500);
+    };
+    document.addEventListener('click', look);
+  });
+}
+
 async function overlapReport(page) {
   return page.evaluate(() => {
     const place = document.querySelector('#place-part')?.getBoundingClientRect();
@@ -213,6 +233,7 @@ async function desktop(browser) {
   if (chrome.tabs.join('|') !== 'Build|Drive') fail(`tabs ${chrome.tabs}`);
   if (BUILD_TAPS.length > 12) fail(`build takes ${BUILD_TAPS.length} taps`);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
+    if (i === BUILD_TAPS.length - 1) await watchFinish(page);
     const [right, wrong] = BUILD_TAPS[i];
     const label = `desktop step ${i + 1}`;
     await assertStepClear(page, label);
@@ -256,10 +277,10 @@ async function desktop(browser) {
   }
   const built = await page.evaluate(() => window.__KIT__.getState().a.length);
   if (built !== 40) fail(`desktop build ended at ${built}`);
-  await page.waitForTimeout(500);
+  const finish = await (await page.waitForFunction(() => window.__finish)).jsonValue();
   const fit = await page.evaluate(() => window.__KIT__.fitAudit());
-  const mode = await page.evaluate(() => window.__KIT__.getMode());
-  if (mode !== 'build') fail(`complete shot left build: ${mode}`);
+  console.log(`half a second after the last tap: ${JSON.stringify(finish)}`);
+  if (finish.mode !== 'build' && (finish.skipped || finish.liveMs < 2900)) fail(`complete shot left build: ${JSON.stringify(finish)}`);
   if (!fit || fit.potato) fail(`desktop potato or missing fit ${JSON.stringify(fit)}`);
   const seated = await page.evaluate(() => window.__KIT__.getState().a.includes('seat'));
   if (seated) fail('desktop still has the Seat part');
