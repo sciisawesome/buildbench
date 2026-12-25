@@ -78,7 +78,7 @@ async function watchFinish(page) {
 async function overlapReport(page) {
   return page.evaluate(() => {
     const place = document.querySelector('#place-part')?.getBoundingClientRect();
-    const nodes = [...document.querySelectorAll('#build-step, #build-caption, #step-card, #spec-chip, #spec-name, #spec-note, #build-dots, .banner, #stunt-bar, #stunt-stats, #stunt-complete')].filter((el) => {
+    const nodes = [...document.querySelectorAll('#build-step, #build-caption, #step-card, #spec-chip, #spec-name, #spec-note, #build-line, .banner, #stunt-bar, #stunt-stats, #stunt-complete')].filter((el) => {
       if (!(el instanceof HTMLElement)) return false;
       if (el.hidden || el.closest('[hidden]')) return false;
       const style = getComputedStyle(el);
@@ -147,6 +147,37 @@ async function assertCards(page, label, right) {
 }
 
 const installedCount = (page) => page.evaluate(() => window.__KIT__.getState().a.length);
+
+/** Moves a finger from the middle of a card by each step, then lets go. */
+async function touchCard(page, id, steps) {
+  const at = await page.evaluate((card) => {
+    const box = document.querySelector(`[data-card="${card}"]`).getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  }, id);
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  await send('touchStart', [at]);
+  for (const [dx, dy] of steps) await send('touchMove', [{ x: at.x + dx, y: at.y + dy }]);
+  await send('touchEnd', []);
+  await page.waitForTimeout(60);
+}
+
+/** Fingers slide. A loose tap and a drag onto the car both pick the part, and a sideways swipe points to it. */
+async function assertFingers(page) {
+  const line = () => page.evaluate(() => document.querySelector('#build-line')?.textContent ?? '');
+  if ((await line()) !== 'Tap the missing part') fail(`mobile first line ${await line()}`);
+  await touchCard(page, 'frame', [[9, 2], [18, 4]]);
+  let count = await installedCount(page);
+  if (count === 0) fail('mobile loose tap did nothing');
+  if ((await line()) !== '9 parts to go') fail(`mobile second line ${await line()}`);
+  await touchCard(page, 'battery', [[-40, 0], [-120, 4]]);
+  if ((await installedCount(page)) !== count) fail('mobile sideways swipe placed a part');
+  const hopping = await page.evaluate(() => document.querySelector('.is-hopping')?.dataset.card ?? '');
+  if (hopping !== 'springs') fail(`mobile sideways swipe pointed to ${hopping || 'nothing'}`);
+  await touchCard(page, 'springs', [[0, -60], [-20, -200]]);
+  if ((await installedCount(page)) <= count) fail('mobile drag onto the car did nothing');
+  await page.evaluate(() => window.__KIT__.resetBench());
+}
 
 async function assertBouncesOff(page, label, wrong) {
   const before = await installedCount(page);
@@ -229,7 +260,7 @@ async function desktop(browser) {
     brand: document.querySelector('.brand-link')?.textContent ?? '',
     tabs: [...document.querySelectorAll('.mode-tabs button')].map((btn) => btn.textContent),
   }));
-  if (chrome.brand !== '← Notanegg') fail(`brand ${chrome.brand}`);
+  if (chrome.brand !== 'Notanegg') fail(`brand ${chrome.brand}`);
   if (chrome.tabs.join('|') !== 'Build|Drive') fail(`tabs ${chrome.tabs}`);
   if (BUILD_TAPS.length > 12) fail(`build takes ${BUILD_TAPS.length} taps`);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
@@ -325,6 +356,7 @@ async function mobile(browser) {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__KIT__);
   await page.evaluate(() => window.__KIT__.resetBench());
+  await assertFingers(page);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
     const [right, wrong] = BUILD_TAPS[i];
     const label = `mobile step ${i + 1}`;

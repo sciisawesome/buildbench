@@ -36,7 +36,7 @@ try {
         .share h1 { top: 252px; font: 400 76px/1.12 var(--title-font); }
       </style>
       <div class="share">
-        <img src="crew.png" alt="" />
+        <img src="notanegg.png" alt="" />
         <p class="maker">Notanegg</p>
         <p class="number">No. 1</p>
         <h1>How to<br />Build a Car</h1>
