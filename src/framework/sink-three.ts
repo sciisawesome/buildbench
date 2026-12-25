@@ -103,6 +103,10 @@ export class ThreeSink implements GeometrySink {
     return mesh;
   }
 
+  ball(radius: Mm, at?: Vec3): Handle {
+    return this.mesh(new THREE.SphereGeometry(radius, 24, 16), at);
+  }
+
   tube(outerR: Mm, innerR: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3, round?: Mm): Handle {
     const inner = Math.max(0.2, innerR);
     const wall = Math.min(outerR - inner, height);

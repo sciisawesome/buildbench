@@ -120,10 +120,12 @@ function freshKart(from = pose): KartState {
   return createKart(projectRoad(from.x, from.z).s);
 }
 
+const calmMotion = prefersReducedMotion();
+
 function pushKartFeel(): void {
   viewport.setKartFeel({
     lookAhead: kart.lookAhead,
-    fovKick: kart.fovKick,
+    fovKick: calmMotion ? 0 : kart.fovKick,
     roll: kart.roll,
     hopMm: kart.hopMm,
     extend: kart.hopMm / 12,
@@ -1188,9 +1190,24 @@ function seatDraggedPart(part: InstanceId, clientX: number, clientY: number): vo
   else paint();
 }
 
+const DRIVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+
+/**
+ * A tab that was clicked keeps the focus, and the first key press after that makes the browser draw its focus ring.
+ * The ring is for people who move with the Tab key, so clicking and driving let go of the tab.
+ */
+function releaseTabFocus(): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.closest('.mode-tabs')) focused.blur();
+}
+window.addEventListener('click', (event) => {
+  if (event.detail > 0) releaseTabFocus();
+});
+
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   keys.add(key);
+  if (mode === 'drive' && DRIVE_KEYS.has(key)) releaseTabFocus();
   if (handoverRunning()) {
     const gas = key === 'w' || key === 'arrowup';
     skipHandover(gas);

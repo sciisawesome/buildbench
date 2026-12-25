@@ -32,7 +32,7 @@ export class StudioLight {
 
     const { key } = this;
     key.castShadow = true;
-    key.shadow.mapSize.setScalar(1024);
+    key.shadow.mapSize.setScalar(2048);
     Object.assign(key.shadow.camera, {
       left: -SHADOW_REACH,
       right: SHADOW_REACH,

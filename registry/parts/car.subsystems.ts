@@ -79,10 +79,8 @@ export const cradle: PartPrimitive = {
     const b = ctx.build;
     const span = halfKingpin(b) * 2 + 6;
     const rear = sink.box([3.2, 3.4, span], [rearX(b), 2.2, 0]);
-    const front = sink.box([3.2, 4.2, span - 4], [frontX(b) - 6, 2.6, 0]);
-    const braceL = sink.box([frontX(b) - rearX(b) - 8, 1.3, 1.6], [0, 1.4, -halfKingpin(b)]);
-    const braceR = sink.box([frontX(b) - rearX(b) - 8, 1.3, 1.6], [0, 1.4, halfKingpin(b)]);
-    return { root: sink.union([rear, front, braceL, braceR]) };
+    const front = sink.box([3.2, 3.4, span], [frontX(b) + 1, 2.2, 0]);
+    return { root: sink.union([rear, front]) };
   },
 };
 
@@ -97,12 +95,12 @@ export const suspensionCorner: PartPrimitive = {
     const perchY = springPerchLocalY(ctx.build);
     const axleLocalY = axleY(ctx.build) - springBaseY(ctx.build);
     const coilBottom = 0.35;
-    const coilTop = perchY + 0.2;
+    const coilTop = perchY - 0.5;
     const coilHeight = Math.max(8, coilTop - coilBottom);
     const arm = sink.box([22.4, 1.5, 3.2], [-4.8, 0.2, 0]);
     const seat = sink.cylinder(2.45, 1.3, 'y', [2.2, 0.55, 0]);
     const coil = coilSpring(coilHeight, [2.2, coilBottom + coilHeight / 2, 0]);
-    const perch = sink.cylinder(2.7, 1.05, 'y', [2.2, perchY, 0]);
+    const perch = sink.cylinder(2.3, 1.05, 'y', [2.2, perchY, 0]);
     const upright = sink.box([2.4, Math.max(2.2, axleLocalY - 0.2), 2.4], [-15, (axleLocalY + 0.2) / 2, 0]);
     const eye = sink.tube(3.35, 2.15, 2.4, 'z', [-15, axleLocalY, 0]);
     return { root: sink.union([arm, seat, coil, perch, upright, eye]) };
@@ -119,12 +117,12 @@ export const suspensionPins: PartPrimitive = {
   draw(_p, ctx, sink) {
     const b = ctx.build;
     const pins = [
-      [rearSpringX(b) + 2.2, 0.4, springZ(b, -1)],
-      [rearSpringX(b) + 2.2, 0.4, springZ(b, 1)],
-      [frontSpringX(b) - 2.2, 0.4, springZ(b, -1)],
-      [frontSpringX(b) - 2.2, 0.4, springZ(b, 1)],
+      [rearSpringX(b) + 2.2, -0.4, springZ(b, -1)],
+      [rearSpringX(b) + 2.2, -0.4, springZ(b, 1)],
+      [frontSpringX(b) - 2.2, -0.4, springZ(b, -1)],
+      [frontSpringX(b) - 2.2, -0.4, springZ(b, 1)],
     ] as const;
-    const meshes = pins.map(([x, y, z]) => sink.cylinder(0.7, 4.6, 'y', [x, y, z]));
+    const meshes = pins.map(([x, y, z]) => sink.cylinder(1.15, 3.6, 'y', [x, y, z]));
     return { root: sink.union(meshes) };
   },
 };
