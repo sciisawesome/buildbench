@@ -1,3 +1,4 @@
+import { isOverEdge } from './fall';
 import { clamp } from './math';
 import {
   projectRoad,
@@ -42,6 +43,7 @@ export interface KartState {
   lapArmed: boolean;
   lapClock: boolean;
   curbPulse: number;
+  overEdge: boolean;
   landPulse: number;
   lookAhead: number;
   roll: number;
@@ -70,6 +72,7 @@ export function createKart(s = 0): KartState {
     lapArmed: false,
     lapClock: false,
     curbPulse: 0,
+    overEdge: false,
     landPulse: 0,
     lookAhead: 0,
     roll: 0,
@@ -123,11 +126,12 @@ export function stepKart(
   const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
     yawScale: YAW_SLOW + (YAW_FAST - YAW_SLOW) * fast,
     speedScale: 1,
-    curbBlend: 0.07,
+    open: true,
   });
   const planted = projectRoad(moved.x, moved.z);
-  const edge = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 8;
-  if (Math.abs(planted.lateral) > edge * 0.9) next.curbPulse = 1;
+  const rim = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 4;
+  if (Math.abs(planted.lateral) > rim) next.curbPulse = 1;
+  next.overEdge = isOverEdge(planted.lateral, tune.trackWidth);
 
   const atLine = kart.s < START_LINE_S && planted.s >= START_LINE_S && planted.s - kart.s < 140;
   const crossed = next.lapArmed && atLine && moved.speed > 6;

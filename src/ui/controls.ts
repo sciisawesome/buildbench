@@ -72,7 +72,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <div class="drive-hud" id="drive-hud" hidden>
       <p class="drive-keys" id="drive-keys" hidden>W/↑ gas · S/↓ brake · A D or ← → steer</p>
-      <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
       ${driveConsoleMarkup()}
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
@@ -241,6 +240,13 @@ function guardTouchTree(root: HTMLElement): void {
   }
 }
 
+/** Once its wheels are on, or near the end, the car already looks finished, so say what it still needs. */
+function groupsLeft(installed: readonly string[]): string {
+  const left = TRAY_GROUPS.filter((group) => remainingInGroup(group, installed).length > 0);
+  const wheelsOn = !left.some((group) => group.id === 'wheels');
+  return wheelsOn || left.length <= 3 ? `Still to go: ${left.map((group) => group.label).join(', ')}` : '';
+}
+
 export function syncChrome(
   root: HTMLElement,
   state: LabState,
@@ -327,17 +333,16 @@ export function syncChrome(
   if (whisper) whisper.hidden = mode !== 'build' || !inspected || handover !== 'idle';
   const cue = root.querySelector<HTMLElement>('#tray-cue');
   if (cue) {
-    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected) && handover === 'idle';
+    const left = groupsLeft(state.a);
+    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected || left) && handover === 'idle';
     cue.hidden = !showCue;
-    cue.textContent = trayCue(state.a, extras.selected ?? null);
+    cue.textContent = extras.selected ? trayCue(state.a, extras.selected) : left;
   }
 
   const keysHint = root.querySelector<HTMLElement>('#drive-keys');
   const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
   if (keysHint) keysHint.hidden = mode !== 'drive' || touchUi || !extras.keyHint;
 
-  const status = root.querySelector('#drive-status');
-  if (status) setReadout(status, `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`);
   const lapChip = root.querySelector<HTMLElement>('#lap-chip');
   const lapReadout = root.querySelector('#lap-readout');
   const lapBest = root.querySelector<HTMLElement>('#lap-best');

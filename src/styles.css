@@ -274,7 +274,11 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
   transition: transform 180ms ease, opacity 180ms ease;
 }
 
-/* Hangs outside the label, so a tick never wraps the word. */
+/* Hangs outside the label, so a tick never wraps the word. The label holds it, so it scrolls with the tray. */
+.part-slot > span {
+  position: relative;
+}
+
 .fit-mark {
   position: absolute;
   margin-top: 0.22em;
@@ -383,7 +387,6 @@ body[data-mode="drive"] .mount-hint {
 
 /* Drive */
 .lap-chip,
-#drive-status,
 .drive-keys {
   position: fixed;
   top: calc(88px + var(--safe-top));
@@ -399,13 +402,8 @@ body[data-mode="drive"] .mount-hint {
 }
 
 #lap-best,
-#drive-status,
 .drive-keys {
   color: var(--muted);
-}
-
-#drive-status {
-  right: var(--column);
 }
 
 .drive-keys {
@@ -413,8 +411,7 @@ body[data-mode="drive"] .mount-hint {
   transform: translateX(-50%);
 }
 
-.lap-chip i,
-#drive-status i {
+.lap-chip i {
   display: inline-block;
   width: 0.55em;
   font-style: normal;
@@ -637,13 +634,6 @@ body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
   .banner,
   .lap-chip {
     top: calc(70px + var(--safe-top));
-  }
-
-  #drive-status {
-    top: calc(96px + var(--safe-top));
-    left: var(--column);
-    right: auto;
-    font-size: 16px;
   }
 
   .parts-row {

@@ -8,7 +8,7 @@ import { DEFAULT_CLEARANCE } from '../framework/types';
 import { instanceParams } from '../engine/assembly';
 import { solveAssembly } from '../engine/assembly';
 import { seatSlideOffset } from '../engine/bench';
-import { isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
+import { ALL_INSTANCE_IDS, isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
 import { chaseCameraOffset, headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { figureEightPoint } from '../engine/course';
@@ -19,6 +19,7 @@ import { StuntScene } from './stunt-scene';
 import { RoadScene } from './road-scene';
 import { DriveFx } from './drive-fx';
 import type { StuntPotato } from '../engine/stunt';
+import { partDrop, partSeated, type Fall } from '../engine/fall';
 import { easeInOut, easeSoft } from '../engine/handover';
 import { Tater } from './tater';
 import { STUDIO, StudioLight, contactShadow, shadowFloor } from './studio';
@@ -86,13 +87,14 @@ export class Viewport {
   private lastTaterTick = 0;
   private glideFrom = -1e6;
   private hillPitch = 0;
+  private fall: Fall | null = null;
+  private fallCam = { from: new THREE.Vector3(), look: new THREE.Vector3(), fov: 42 };
   private leanPitch = 0;
   private rollLean = 0;
   private hopMm = 0;
   private hopExtend = 0;
   private landCompress = 0;
   private lastFxTick = 0;
-  private heroOrbit = -1;
   private yardSale = false;
   private yardSlow = false;
   private heroCapture = false;
@@ -280,7 +282,6 @@ export class Viewport {
     this.roadRide = mode === 'drive';
     this.seats.visible = mode !== 'drive';
     this.driver.visible = false;
-    this.heroOrbit = -1;
     if (mode === 'drive') this.finishedFrame = false;
     else this.tater.hide();
     this.applyModeCamera(mode, animate);
@@ -471,7 +472,6 @@ export class Viewport {
     this.controls.enabled = false;
     this.animatingCam = false;
     this.follow = false;
-    this.heroOrbit = -1;
   }
 
   clearInspectCamera(): void {
@@ -790,10 +790,84 @@ export class Viewport {
     this.carRoot.rotation.set(lean, rotationY, this.hillPitch + this.leanPitch);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
-    if ((this.mode === 'drive' || this.roadRide) && this.hopMm < 1) this.snapWheelsToRoad();
-    if (this.mode === 'drive') this.syncDriveFx();
-    if (this.crashCam) this.alignCrashCamera(x, z);
+    const falling = this.fall?.phase === 'falling';
+    if ((this.mode === 'drive' || this.roadRide) && this.hopMm < 1 && !falling) this.snapWheelsToRoad();
+    if (this.fall) this.scatterParts(this.fall);
+    if (this.mode === 'drive' && !this.fall) this.syncDriveFx();
+    if (this.fall) this.alignFallCamera(this.fall, x, y, z, yaw);
+    else if (this.crashCam) this.alignCrashCamera(x, z);
     else if (this.follow) this.alignChaseCamera(x, z, yaw);
+  }
+
+  /** Follows a trip off the edge. Pass null once the car is whole and back on the road. */
+  setFall(fall: Fall | null): void {
+    if (fall && fall.phase !== this.fall?.phase) {
+      this.fallCam.from.copy(this.camera.position);
+      this.fallCam.look.copy(this.controls.target);
+      this.fallCam.fov = this.camera.fov;
+    }
+    if (this.contactShadows) this.contactShadows.visible = !fall;
+    this.fall = fall;
+  }
+
+  /** Out over the edge the parts let go one by one. At the start line they drop back into place in build order. */
+  private scatterParts(fall: Fall): void {
+    ALL_INSTANCE_IDS.forEach((id, index) => {
+      const root = this.instances.get(id)?.root;
+      if (!root?.visible) return;
+      const order = index / (ALL_INSTANCE_IDS.length - 1);
+      // Fixed for each part, so the pieces look thrown at random but never jump between frames.
+      const spin = Math.sin(index * 12.9898);
+      const drift = Math.sin(index * 78.233);
+      if (fall.phase === 'falling') {
+        const { seconds, mm } = partDrop(fall, order, id === 'steer-wheel');
+        root.position.x += drift * 60 * seconds;
+        root.position.y -= mm;
+        root.position.z += (root.position.z * 0.9 + spin * 40) * seconds;
+        root.rotateX(spin * 5 * seconds);
+        root.rotateZ(drift * 5 * seconds);
+        return;
+      }
+      const seated = partSeated(fall, order);
+      root.visible = seated > 0;
+      const left = (1 - seated) ** 3;
+      root.position.y += left * 260;
+      root.rotateY(drift * 2.4 * left);
+    });
+  }
+
+  /** Watches the car come apart, then flies back to the start line. Nothing cuts. */
+  private alignFallCamera(fall: Fall, x: number, y: number, z: number, yaw: number): void {
+    const { from, look, fov } = this.fallCam;
+    if (fall.phase === 'falling') {
+      // Swings out behind the car, so the parts fall past nothing but white.
+      const swing = easeInOut(Math.min(1, fall.time / 0.75));
+      const back = this.camera.aspect < 1 ? 330 : 270;
+      const { hang, along } = fall;
+      this.camera.position.lerpVectors(from, new THREE.Vector3(hang.x - along.x * back, y + 78, hang.z - along.z * back), swing);
+      this.controls.target.lerpVectors(look, new THREE.Vector3(hang.x, y - 6, hang.z), swing);
+    } else {
+      this.alignChaseCamera(x, z, yaw, true);
+      const t = easeInOut(Math.min(1, fall.time / 0.95));
+      const arrive = this.camera.position.clone();
+      const ahead = this.controls.target.clone().sub(arrive);
+      const before = look.clone().sub(from);
+      const reach = THREE.MathUtils.lerp(before.length(), ahead.length(), t);
+      const bearing = Math.atan2(before.z, before.x);
+      const turn = Math.atan2(ahead.z, ahead.x) - bearing;
+      const swing = bearing + Math.atan2(Math.sin(turn), Math.cos(turn)) * t;
+      const dip = THREE.MathUtils.lerp(Math.asin(before.y / before.length()), Math.asin(ahead.y / ahead.length()), t);
+      this.camera.fov = THREE.MathUtils.lerp(fov, this.camera.fov, t);
+      this.camera.updateProjectionMatrix();
+      this.camera.position.lerpVectors(from, arrive, t);
+      this.camera.position.y += Math.sin(t * Math.PI) * Math.min(260, from.distanceTo(arrive) * 0.2);
+      this.controls.target
+        .set(Math.cos(swing) * Math.cos(dip), Math.sin(dip), Math.sin(swing) * Math.cos(dip))
+        .multiplyScalar(reach)
+        .add(this.camera.position);
+    }
+    this.lastChaseTick = performance.now();
+    this.camera.lookAt(this.controls.target);
   }
 
   private syncDriveFx(): void {
@@ -1059,9 +1133,10 @@ export class Viewport {
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     this.camera.aspect = w / h;
-    this.camera.fov = this.framedFov(w, h);
+    if (!this.fall) this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
+    if (this.fall) return;
     if ((this.mode === 'drive' || this.follow) && !this.crashCam) {
       this.alignChaseCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y, true);
     } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'drive') {
@@ -1273,7 +1348,6 @@ export class Viewport {
   frameFinishedCar(ms = 420): void {
     if (this.mode === 'drive') return;
     this.follow = false;
-    this.heroOrbit = -1;
     this.finishedFrame = true;
     this.controls.enabled = true;
     this.applyModeCamera('build', true, ms);
@@ -1440,23 +1514,6 @@ export class Viewport {
     this.fx.setLive(feel.spark, feel.dust);
   }
 
-  orbitHero(t: number): void {
-    this.heroOrbit = t;
-    this.animatingCam = false;
-    this.follow = false;
-    this.controls.enabled = false;
-    this.finishedFrame = false;
-    const ang = 0.55 + t * Math.PI * 0.85;
-    const radius = 210;
-    this.camera.position.set(Math.cos(ang) * radius, 78, Math.sin(ang) * radius);
-    this.controls.target.set(0, 14, 0);
-    this.camera.lookAt(0, 14, 0);
-  }
-
-  clearHeroOrbit(): void {
-    this.heroOrbit = -1;
-  }
-
   fitAudit(): { chassisDeckTopY: number; potato: boolean } | null {
     const deck = this.instances.get('chassis')?.root.getObjectByName('chassis-deck');
     if (!deck) return null;
@@ -1468,10 +1525,9 @@ export class Viewport {
     return { chassisDeckTopY: deckBox.max.y, potato: potato || this.driver.children.length > 0 };
   }
 
-  roadSummary(): { visible: boolean; trees: number; curb: boolean; asphalt: boolean; boosts: number; finish: boolean } {
+  roadSummary(): { visible: boolean; curb: boolean; asphalt: boolean; boosts: number; finish: boolean } {
     return {
       visible: this.road.visible,
-      trees: this.road.root.getObjectByName('model-trees')?.children.length ?? 0,
       curb: Boolean(this.road.root.getObjectByName('stone-curb')),
       asphalt: Boolean(this.road.root.getObjectByName('asphalt')),
       boosts: this.road.root.getObjectByName('boost-strips')?.children.length ?? 0,
@@ -1674,7 +1730,7 @@ export class Viewport {
       this.controls.target.copy(this.inspectHold.look);
       this.camera.lookAt(this.inspectHold.look);
       this.floor.visible = !this.inspectHold.hideFloor && this.mode !== 'drive';
-    } else if (this.heroOrbit >= 0) this.orbitHero(this.heroOrbit);
+    }
     else if (!this.follow && this.handoverEase === 'none') this.controls.update();
     for (const cue of this.seats.children) {
       const ring = cue.getObjectByName('seat-ring');
@@ -1712,7 +1768,6 @@ export class Viewport {
     this.finishedFrame = true;
     this.follow = false;
     this.controls.enabled = false;
-    this.heroOrbit = -1;
     this.animatingCam = false;
     this.handoverEase = 'none';
     this.roadRide = true;

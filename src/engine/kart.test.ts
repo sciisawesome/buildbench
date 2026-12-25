@@ -6,7 +6,7 @@ import {
   stepKart,
   type KartState,
 } from './kart';
-import { boostStripSamples, projectRoad, START_LINE_S, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, ROAD_SPEED_MPS, roadHalfWidth, roadPoint, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
+import { boostStripSamples, projectRoad, START_LINE_S, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, ROAD_SPEED_MPS, roadPoint, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
 import { stepSteerAngle } from './steer';
 import type { TuneGeom } from './stunt';
 
@@ -127,27 +127,7 @@ describe('mario kart drive feel', () => {
     assert.ok(kart.lapTime < 0.2);
   });
 
-  it('rebounds off a curb without spinning out and corners faster than the base step', () => {
-    const spawned = roadSpawn(tune);
-    let pose: RoadPose = { ...spawned, z: spawned.z + 180, speed: 52 };
-    let kart = createKart(projectRoad(pose.x, pose.z).s);
-    let maxStep = 0;
-    let pulsed = false;
-    for (let i = 0; i < 12; i += 1) {
-      const prev = pose.yaw;
-      const stepped = stepKart(pose, kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
-      let delta = stepped.pose.yaw - prev;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      maxStep = Math.max(maxStep, Math.abs(delta));
-      pulsed = pulsed || stepped.kart.curbPulse > 0;
-      pose = stepped.pose;
-      kart = stepped.kart;
-    }
-    assert.ok(maxStep < 0.4, `yaw step ${maxStep}`);
-    assert.equal(pulsed, true);
-    assert.ok(Math.abs(projectRoad(pose.x, pose.z).lateral) <= roadHalfWidth(tune.trackWidth));
-
+  it('corners faster than the base step', () => {
     let base = { ...roadSpawn(tune), speed: 60 };
     let crisp = { ...base };
     let feel = createKart(0);

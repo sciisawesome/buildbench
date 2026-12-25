@@ -339,6 +339,8 @@ export interface RoadHandling {
   yawScale?: number;
   speedScale?: number;
   curbBlend?: number;
+  /** Lets the car leave the road. Without it, the edges hold the car in. */
+  open?: boolean;
 }
 
 export function stepRoadPose(
@@ -366,7 +368,7 @@ export function stepRoadPose(
   let z = pose.z + heading.z * driveSpeed * safeDt;
   let near = projectRoad(x, z);
   const limit = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 10;
-  if (Math.abs(near.lateral) > limit) {
+  if (!handling.open && Math.abs(near.lateral) > limit) {
     const clamped = Math.sign(near.lateral || 1) * limit;
     x = near.x + near.nx * clamped;
     z = near.z + near.nz * clamped;

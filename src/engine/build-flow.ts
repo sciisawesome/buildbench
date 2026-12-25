@@ -502,14 +502,13 @@ export function stepCaption(installed: readonly string[]): string {
   return currentLessonStep(installed)?.caption ?? '';
 }
 
-export type SubsystemAnim = 'suspension' | 'drivetrain' | 'steering' | 'brakes' | 'hero';
+/** Small moves that show what a finished group does. Nothing rolls or turns around before the car is complete. */
+export type SubsystemAnim = 'suspension' | 'steering' | 'brakes';
 
 const ANIM_AT: Record<number, SubsystemAnim> = {
   5: 'suspension',
-  10: 'drivetrain',
   15: 'steering',
   17: 'brakes',
-  21: 'hero',
 };
 
 export function subsystemCompletedBy(part: InstanceId, installed: readonly string[]): SubsystemAnim | null {

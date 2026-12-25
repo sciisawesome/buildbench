@@ -36,6 +36,7 @@ import { Viewport, type LabMode } from './view/viewport';
 import { groupPickId, mountChrome, partPictures, syncChrome } from './ui/controls';
 import { TRAY_GROUPS } from './engine/build-flow';
 import { partLabel } from './engine/build-flow';
+import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
 import { projectRoad, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
 import {
@@ -93,7 +94,7 @@ let unlocked = allInstalled(state.a);
 let crashed = false;
 let completed = false;
 let driveHintHideAt = 0;
-let buildAnim: { name: SubsystemAnim; started: number; ms: number } | null = null;
+let buildAnim: { name: SubsystemAnim; started: number } | null = null;
 let buildAnimHandle = 0;
 let seatCueTimer = 0;
 let handoverStarted = 0;
@@ -121,6 +122,51 @@ function freshKart(from = pose): KartState {
 }
 
 const calmMotion = prefersReducedMotion();
+
+let fall: Fall | null = null;
+
+/** Every way of putting the car back on the road also ends a fall that is under way. */
+function endFall(): void {
+  fall = null;
+  viewport.setFall(null);
+  viewport.setLean(0);
+  lean = 0;
+  leanSpeed = 0;
+}
+
+/** A fresh run from the start line. The best lap stays. */
+function restartRun(): void {
+  pose = spawnPose();
+  kart = { ...freshKart(), best: kart.best };
+  viewport.setWheelPlants(pose.plants);
+}
+
+function goOverEdge(): void {
+  if (calmMotion) {
+    restartRun();
+    endFall();
+    viewport.setMode('drive');
+    return;
+  }
+  fall = startFall(pose, state.p.trackWidth);
+  viewport.setFall(fall);
+}
+
+function stepOverEdge(dt: number): void {
+  if (!fall) return;
+  const before = fall.phase;
+  fall = stepFall(fall, dt, spawnPose());
+  if (fall.phase === 'rebuilding' && before === 'falling') restartRun();
+  if (fall.phase === 'done') {
+    endFall();
+    return;
+  }
+  // The wheels keep turning in the air.
+  const travel = pose.travel + (fall.phase === 'falling' ? pose.speed * dt : 0);
+  pose = { ...pose, x: fall.x, y: fall.y, z: fall.z, yaw: fall.yaw, roll: fall.roll, travel };
+  viewport.setFall(fall);
+  viewport.setLean(0);
+}
 
 function pushKartFeel(): void {
   viewport.setKartFeel({
@@ -247,7 +293,7 @@ function afterSeat(added: InstanceId[], installed: readonly string[]): void {
   const group = TRAY_GROUPS.find((item) => last && item.instances.includes(last));
   if (group) showSeatCue(`${group.label} is on.`);
   const anim = last ? subsystemCompletedBy(last, installed) : null;
-  if (anim) startSubsystemAnim(anim, anim === 'hero' ? 1200 : ANIM_MS);
+  if (anim) startSubsystemAnim(anim);
 }
 
 function placeSelected(): void {
@@ -499,7 +545,6 @@ function arriveDrive(fromGas: boolean): void {
   viewport.setBrake(0);
   viewport.setSpringPulse(0);
   pushKartFeel();
-  viewport.clearHeroOrbit();
   viewport.arriveOnRoad(handoverSkipped);
   showTakeover();
   driveHintHideAt = 0;
@@ -594,11 +639,11 @@ function enterDrive(): void {
   pedalBrake = false;
   stopSubsystemAnim();
   viewport.restoreCarParts();
+  endFall();
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
   viewport.setSpringPulse(0);
   pushKartFeel();
-  viewport.clearHeroOrbit();
   viewport.setMode('drive');
   driveHintHideAt = 0;
   lastTick = performance.now();
@@ -608,7 +653,7 @@ function enterDrive(): void {
 
 function enterBuild(): void {
   if (handoverRunning()) stopHandover(true);
-  viewport.setLean(0);
+  endFall();
   const takeover = document.querySelector<HTMLElement>('#takeover');
   if (takeover) takeover.hidden = true;
   mode = 'build';
@@ -630,7 +675,6 @@ function enterBuild(): void {
   viewport.setBrake(0);
   viewport.setSpringPulse(0);
   pushKartFeel();
-  viewport.clearHeroOrbit();
   viewport.setMode('build');
   viewport.showBuildCues();
   selected = null;
@@ -639,6 +683,7 @@ function enterBuild(): void {
 }
 
 function resetDriveLine(): void {
+  endFall();
   pose = spawnPose();
   kart = freshKart();
   steerAngle = 0;
@@ -649,7 +694,6 @@ function resetDriveLine(): void {
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
   pushKartFeel();
-  viewport.clearHeroOrbit();
   paint();
 }
 
@@ -707,27 +751,32 @@ function driveLoop(now: number): void {
       }
       steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
+      if (fall) {
+        stepOverEdge(dt);
+        continue;
+      }
       const drivePush = brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
       const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, maxSteer: state.p.maxSteer }, tuneGeom());
       pose = stepped.pose;
       kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
       viewport.setBrake(brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
+      if (kart.overEdge) goOverEdge();
     }
     if (!driveHintHideAt && Math.abs(pose.speed) > 0.8) {
       driveHintHideAt = performance.now() + 3200;
     }
     pushKartFeel();
     viewport.sendTaterOff();
-    leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
+    if (!fall) leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
     paint();
   } finally {
     if (driving) driveHandle = requestAnimationFrame(driveLoop);
   }
 }
 
-function startSubsystemAnim(name: SubsystemAnim, ms = ANIM_MS): void {
-  buildAnim = { name, started: performance.now(), ms };
+function startSubsystemAnim(name: SubsystemAnim): void {
+  buildAnim = { name, started: performance.now() };
   paint();
   if (!buildAnimHandle) buildAnimHandle = requestAnimationFrame(buildAnimLoop);
 }
@@ -740,7 +789,7 @@ function stopSubsystemAnim(): void {
 
 function animProgress(): number {
   if (!buildAnim) return 0;
-  return Math.min(1, (performance.now() - buildAnim.started) / buildAnim.ms);
+  return Math.min(1, (performance.now() - buildAnim.started) / ANIM_MS);
 }
 
 function animMotion(): { steerInput: number; rollDistance: number } {
@@ -758,29 +807,15 @@ function animMotion(): { steerInput: number; rollDistance: number } {
   const wave = Math.sin(progress * Math.PI * 2);
   if (buildAnim.name === 'suspension') {
     viewport.setSpringPulse(0.35 + 0.65 * Math.abs(wave));
-    viewport.clearHeroOrbit();
     return { steerInput: 0, rollDistance: 0 };
   }
   viewport.setSpringPulse(0);
-  if (buildAnim.name === 'drivetrain') {
-    viewport.setBrake(0);
-    viewport.clearHeroOrbit();
-    return { steerInput: 0, rollDistance: progress * 520 };
-  }
   if (buildAnim.name === 'steering') {
     viewport.setBrake(0);
-    viewport.clearHeroOrbit();
     return { steerInput: wave * state.p.maxSteer * 0.85, rollDistance: 0 };
   }
-  if (buildAnim.name === 'brakes') {
-    const clamping = progress > 0.42;
-    viewport.setBrake(clamping ? (progress - 0.42) / 0.58 : 0);
-    viewport.clearHeroOrbit();
-    return { steerInput: 0, rollDistance: clamping ? 230 : progress * 560 };
-  }
-  viewport.setBrake(0);
-  viewport.orbitHero(progress);
-  return { steerInput: Math.sin(progress * Math.PI) * 16, rollDistance: progress * 120 };
+  viewport.setBrake(Math.sin(progress * Math.PI));
+  return { steerInput: 0, rollDistance: 0 };
 }
 
 function buildAnimLoop(): void {
@@ -790,10 +825,8 @@ function buildAnimLoop(): void {
   }
   paint();
   if (animProgress() >= 1) {
-    const finishedHero = buildAnim.name === 'hero';
     buildAnim = null;
     buildAnimHandle = 0;
-    if (finishedHero) viewport.frameFinishedCar();
     paint();
     return;
   }
@@ -998,6 +1031,7 @@ function paint(): void {
     partWorldPoint: (id: string) => viewport.partWorldPoint(id),
     wheelWorldVertices: (id: string) => viewport.wheelWorldVertices(id),
     getPose: () => pose,
+    getFall: () => fall,
     fitAudit: () => viewport.fitAudit(),
     roadContact: () => viewport.roadContact(),
     roadSummary: () => viewport.roadSummary(),
