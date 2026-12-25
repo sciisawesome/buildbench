@@ -38,7 +38,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <header class="top-bar">
       <div class="brand-lockup">
         <a class="brand-link" href="https://nightlab.dev"><span>← Multi Potato Heads</span></a>
-        <p class="brand-title">No. 1 · How to Build a Car</p>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-build" aria-pressed="true">Build</button>
@@ -46,10 +45,11 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
       <div class="top-actions">
         <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
-        <button type="button" class="quiet-btn" id="instant-build">Instant Build</button>
+        <button type="button" class="quiet-btn" id="instant-build">Instant build</button>
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
       </div>
     </header>
+    <h1 class="brand-title"><span>No. 1</span> How to Build a Car</h1>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
     <div class="build-whisper" id="build-whisper" hidden>

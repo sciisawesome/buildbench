@@ -3,7 +3,7 @@
 ## Header
 - Build and Drive are the only tabs.
 - The potato mark returns to nightlab.dev.
-- Instant Build seats every part. Reset clears the bench. Instant Build, Reset, and Reframe are plain text actions.
+- Instant build seats every part. Reset clears the bench. Instant build, Reset, and Reframe are plain text actions.
 
 ## Look
 - Matches the Multi Potato Heads entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
@@ -19,7 +19,7 @@
 - The bench does not keep a step counter or a prescribed next-part prompt.
 - Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
 - Click a fitted tray group again to toggle its placed-group note.
-- After the last part seats, the tray fades and the finished car stays on the bench. The car checks its drivetrain, steering, and brakes, then the bench becomes the road and Drive controls fade in. There is no ready card and no Drive it button. Instant Build uses the same sequence.
+- After the last part seats, the tray fades and the finished car stays on the bench. The car checks its drivetrain, steering, and brakes, then the bench becomes the road and Drive controls fade in. There is no ready card and no Drive it button. Instant build uses the same sequence.
 
 ## Drive
 - Desktop gas: W or ↑. Brake: S or ↓. Steer: A D or ← →.

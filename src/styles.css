@@ -9,6 +9,8 @@
   --title-font: "Mochiy Pop One", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
   --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
   --edge: 32px;
+  /* The main page's 1180px column, so the logo sits in the same place on both. */
+  --column: max(var(--edge), calc((100vw - 1180px) / 2 + 32px));
   --tray: 148px;
   --safe-top: env(safe-area-inset-top, 0px);
 }
@@ -132,36 +134,48 @@ canvas,
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 24px;
-  padding: calc(18px + var(--safe-top)) var(--edge) 18px;
+  padding: calc(18px + var(--safe-top)) var(--column) 18px;
 }
 
-.brand-lockup {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
+/* The potatoes and the way back to them are one link. */
 .brand-link {
-  flex: none;
-  width: 62px;
-  height: 46px;
-  overflow: hidden;
-  background: url("/crew.png") center / contain no-repeat;
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding-left: 74px;
+  background: url("/crew.png") left center / 62px 46px no-repeat;
+  color: var(--muted);
+  font-size: 16px;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.brand-link span {
-  position: absolute;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+.brand-link:hover {
+  color: var(--ink);
 }
 
 .brand-title {
+  position: fixed;
+  inset: calc(88px + var(--safe-top)) 16px auto;
+  margin: 0;
   font-family: var(--title-font);
   font-weight: 400;
-  font-size: 21px;
-  line-height: 1.1;
+  font-size: clamp(28px, 2.65vw, 36px);
+  line-height: 1.15;
+  text-align: center;
+  transition: opacity 250ms ease;
+}
+
+.brand-title span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font: 500 16px/1.35 var(--font);
+}
+
+body[data-mode="drive"] .brand-title,
+body:is([data-handover="fade"], [data-handover="check"], [data-handover="road"], [data-handover="reduced"]) .brand-title {
+  opacity: 0;
 }
 
 .mode-tabs {
@@ -173,6 +187,7 @@ canvas,
 .top-actions button {
   min-height: 44px;
   color: var(--muted);
+  font-size: 16px;
   white-space: nowrap;
 }
 
@@ -207,7 +222,7 @@ canvas,
 .banner {
   position: fixed;
   top: calc(88px + var(--safe-top));
-  left: var(--edge);
+  left: var(--column);
   color: var(--muted);
 }
 
@@ -371,7 +386,7 @@ body[data-mode="drive"] .mount-hint {
 
 .lap-chip {
   font-weight: 700;
-  left: var(--edge);
+  left: var(--column);
   display: flex;
   gap: 16px;
   background: var(--page);
@@ -384,7 +399,7 @@ body[data-mode="drive"] .mount-hint {
 }
 
 #drive-status {
-  right: var(--edge);
+  right: var(--column);
 }
 
 .drive-keys {
@@ -535,10 +550,6 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
 }
 
 @media (max-width: 1080px) {
-  .brand-title {
-    font-size: 17px;
-  }
-
   .drive-keys {
     top: calc(118px + var(--safe-top));
   }
@@ -555,7 +566,6 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
     padding-block: calc(10px + var(--safe-top)) 10px;
   }
 
-  .brand-title,
   .drive-keys {
     display: none !important;
   }
@@ -563,6 +573,14 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
   .brand-link {
     width: 54px;
     height: 44px;
+    min-height: 0;
+    padding: 0;
+    background-size: contain;
+  }
+
+  .brand-link span {
+    position: absolute;
+    clip-path: inset(50%);
   }
 
   .mode-tabs {
@@ -586,7 +604,7 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
   .top-actions .reframe-link {
     position: fixed;
     top: calc(56px + var(--safe-top));
-    right: var(--edge);
+    right: var(--column);
   }
 
   .banner,
@@ -596,7 +614,7 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
 
   #drive-status {
     top: calc(96px + var(--safe-top));
-    left: var(--edge);
+    left: var(--column);
     right: auto;
     font-size: 16px;
   }
@@ -611,6 +629,16 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
 
   .drive-hud {
     padding-inline: 20px;
+  }
+}
+
+/* A phone has no room for a headline above the car. It stays for screen readers. */
+@media (max-width: 760px), (max-height: 520px) {
+  .brand-title {
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
 }
 

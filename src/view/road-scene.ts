@@ -38,7 +38,7 @@ function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: numb
 
 function laneMarks(samples: readonly RoadSample[]): THREE.Group {
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: PALETTE.roadMark, roughness: CLAY_ROUGHNESS, metalness: 0 });
   for (let i = 0; i < samples.length - 1; i += 6) {
     const sample = samples[i];
     if (!sample) continue;
@@ -95,7 +95,7 @@ function tree(x: number, z: number, y: number, index: number): THREE.Group {
   const size = 0.55 + ((index * 7) % 4) * 0.07;
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(2.2, 2.8, 26, 20),
-    new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: CLAY_ROUGHNESS, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ color: PALETTE.roadMark, roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
   trunk.position.y = 12;
   const crown = new THREE.Mesh(
