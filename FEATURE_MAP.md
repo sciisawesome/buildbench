@@ -29,6 +29,6 @@
 - Touch: Steer wheel, Brake, and Gas.
 - Steer, gas, and brake take effect on the next Drive frame. Keyboard steer snaps to lock; lifting the key damps the wheel home.
 - The body tilts with hills, lifts its nose under gas, and dips under braking. The road is level around the start, so the bench floor runs straight into it.
-- Tater flies along on the left, looks back when the car stops, and does a loop when a lap is finished (`src/view/tater.ts`). The model is `public/tater.glb`, a copy of the crew's file. The drive works without it.
+- Tater is only in the drive-off (`src/view/tater.ts`): the broom paints the road, then Tater climbs away before the driver takes over. An early takeover sends Tater off within a second. The model is `public/tater.glb`, a copy of the crew's file. The drive works without it.
 - Space and Shift do not start a drift. The car stays planted, with no drift slide, mini-turbo, sparks, or side bars.
 - The checkered inlay on the straight is Start/Finish. The corner text reads Lap and the running time. The timer starts when the car first crosses it. After lap 1 it adds Best beside it. Driving is never interrupted by a modal.

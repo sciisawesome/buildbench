@@ -692,7 +692,6 @@ function driveLoop(now: number): void {
     const keyBrake = keys.has('s') || keys.has('arrowdown');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
     const brakeDown = pedalBrake || keyBrake;
-    let newLap = false;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
@@ -709,7 +708,6 @@ function driveLoop(now: number): void {
       const drivePush = brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
       const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, maxSteer: state.p.maxSteer }, tuneGeom());
       pose = stepped.pose;
-      newLap ||= stepped.kart.lap > kart.lap;
       kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
       viewport.setBrake(brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
@@ -718,7 +716,7 @@ function driveLoop(now: number): void {
       driveHintHideAt = performance.now() + 3200;
     }
     pushKartFeel();
-    viewport.flyAlong(pose.speed, newLap);
+    viewport.sendTaterOff();
     leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
     paint();
   } finally {
@@ -1239,7 +1237,7 @@ window.addEventListener(
 
 paint();
 viewport.drawPartPictures(partPictures(chromeHost));
-window.setTimeout(() => void viewport.loadCrew(), 1200);
+if (!prefersReducedMotion()) window.setTimeout(() => void viewport.loadCrew(), 1200);
 
 declare global {
   interface Window {

@@ -1858,10 +1858,9 @@ export class Viewport {
     return this.tater.load(`${import.meta.env.BASE_URL}tater.glb`);
   }
 
-  flyAlong(speed: number, newLap: boolean): void {
-    if (newLap) this.tater.celebrate();
+  sendTaterOff(): void {
     const { x, z } = this.carRoot.position;
-    this.tater.follow(this.taterTime(), projectRoad(x, z).s, speed);
+    this.tater.flyOff(this.taterTime(), projectRoad(x, z).s);
   }
 
   /** Turns around the car as it moves, so the car stays the anchor of the shot. */
