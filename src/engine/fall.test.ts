@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isOverEdge, partDrop, partSeated, REBUILD_SECONDS, startFall, stepFall, type Fall } from './fall';
+import { isOverEdge, partLoose, partSeated, REBUILD_SECONDS, ROAD_RIM, startFall, stepFall, type Fall } from './fall';
 import { createKart, stepKart } from './kart';
 import { projectRoad, roadHalfWidth, roadSamples, roadSpawn, type RoadPose } from './road';
 
@@ -25,34 +25,51 @@ describe('falling off the road', () => {
     assert.equal(isOverEdge(-half, 68), true);
   });
 
-  it('hangs clear of the road wherever the car goes over', () => {
+  it('drops past the road and not through it, wherever the car goes over', () => {
+    const start = roadSpawn(tune);
     for (const sample of roadSamples()) {
       for (const side of [-1, 1]) {
-        const lateral = 101 * side;
-        const at = { ...roadSpawn(tune), x: sample.x + sample.nx * lateral, z: sample.z + sample.nz * lateral };
-        const { hang } = startFall({ ...at, vx: sample.tx * 320, vz: sample.tz * 320 }, 68);
-        const gap = Math.abs(projectRoad(hang.x, hang.z).lateral) - roadHalfWidth(68);
-        assert.ok(gap > 60, `only ${gap.toFixed(0)} mm clear at ${sample.s.toFixed(0)}`);
+        for (const [along, outward] of [[320, 0], [230, 200], [40, 20]] as const) {
+          const lateral = 101 * side;
+          const at = { ...start, x: sample.x + sample.nx * lateral, y: sample.height, z: sample.z + sample.nz * lateral };
+          let fall = startFall(
+            { ...at, yaw: Math.atan2(sample.tz, sample.tx), vx: sample.tx * along + sample.nx * outward * side, vz: sample.tz * along + sample.nz * outward * side },
+            68,
+          );
+          while (fall.phase === 'tipping' || (fall.phase === 'falling' && fall.middle.y > sample.height - 60)) {
+            fall = stepFall(fall, 1 / 60, start);
+            if (fall.middle.y > sample.height) continue;
+            const gap = Math.abs(projectRoad(fall.middle.x, fall.middle.z).lateral) - roadHalfWidth(68) - ROAD_RIM;
+            assert.ok(gap > 0, `the middle is ${gap.toFixed(0)} mm over the road at ${sample.s.toFixed(0)}`);
+          }
+        }
       }
     }
   });
 
   for (const steer of [-20, 20]) {
-    it(`loses every part, then rebuilds at the start line, steering ${steer}`, () => {
+    it(`tips over, picks up speed, falls apart and rebuilds at the start line, steering ${steer}`, () => {
       const start = roadSpawn(tune);
       let fall = startFall(driveOff(steer), 68);
       let seconds = 0;
-      let first = 0;
-      let last = 0;
+      let before = fall;
+      let deepest = 0;
+      let allLoose = false;
       while (fall.phase !== 'done' && seconds < 5) {
         fall = stepFall(fall, 1 / 60, start);
         seconds += 1 / 60;
-        first = Math.max(first, partDrop(fall, 1, false).mm);
-        last = Math.max(last, partDrop(fall, 0, true).mm);
-        if (last === 0 && fall.phase === 'falling' && fall.time > 1.3) assert.ok(first > 300, 'the steering wheel is left on its own');
+        if (fall.phase === 'falling' || fall.phase === 'tipping') {
+          const jump = Math.hypot(fall.x - before.x, fall.y - before.y, fall.z - before.z);
+          assert.ok(jump < 50, `jumped ${jump} mm in one frame`);
+          assert.ok(fall.tip >= before.tip, 'it never tips back');
+          deepest = Math.min(deepest, fall.middle.y);
+          allLoose = partLoose(fall, 0) && partLoose(fall, 1);
+        }
+        before = fall;
       }
       assert.equal(fall.phase, 'done');
-      assert.ok(last > 200, `the last part fell ${last}`);
+      assert.ok(deepest < -1000, `fell to ${deepest}`);
+      assert.ok(allLoose, 'every part comes off');
       assert.ok(seconds < 3.5, `took ${seconds} s`);
       assert.deepEqual([fall.x, fall.y, fall.z, fall.yaw], [start.x, start.y, start.z, start.yaw]);
     });

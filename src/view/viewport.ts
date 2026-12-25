@@ -19,7 +19,7 @@ import { StuntScene } from './stunt-scene';
 import { RoadScene } from './road-scene';
 import { DriveFx } from './drive-fx';
 import type { StuntPotato } from '../engine/stunt';
-import { partDrop, partSeated, type Fall } from '../engine/fall';
+import { partLoose, partSeated, type Fall } from '../engine/fall';
 import { easeInOut, easeSoft } from '../engine/handover';
 import { Tater } from './tater';
 import { STUDIO, StudioLight, contactShadow, shadowFloor } from './studio';
@@ -55,6 +55,14 @@ const CORNERS = [
   ['wheel-rr', 'hub-rr', 'rotor-rr', 'caliper-rr', 'susp-rr'],
 ] as const;
 
+interface FlyingPart {
+  place: THREE.Vector3;
+  facing: THREE.Quaternion;
+  velocity: THREE.Vector3;
+  axis: THREE.Vector3;
+  rate: number;
+}
+
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -88,6 +96,8 @@ export class Viewport {
   private glideFrom = -1e6;
   private hillPitch = 0;
   private fall: Fall | null = null;
+  private fallStep = 0;
+  private flying = new Map<string, FlyingPart>();
   private fallCam = { from: new THREE.Vector3(), look: new THREE.Vector3(), fov: 42 };
   private leanPitch = 0;
   private rollLean = 0;
@@ -790,27 +800,38 @@ export class Viewport {
     this.carRoot.rotation.set(lean, rotationY, this.hillPitch + this.leanPitch);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
-    const falling = this.fall?.phase === 'falling';
+    const falling = this.fall?.phase === 'tipping' || this.fall?.phase === 'falling';
+    if (this.fall && falling) this.tumble(this.fall);
     if ((this.mode === 'drive' || this.roadRide) && this.hopMm < 1 && !falling) this.snapWheelsToRoad();
     if (this.fall) this.scatterParts(this.fall);
     if (this.mode === 'drive' && !this.fall) this.syncDriveFx();
-    if (this.fall) this.alignFallCamera(this.fall, x, y, z, yaw);
+    if (this.fall) this.alignFallCamera(this.fall, x, z, yaw);
     else if (this.crashCam) this.alignCrashCamera(x, z);
     else if (this.follow) this.alignChaseCamera(x, z, yaw);
   }
 
   /** Follows a trip off the edge. Pass null once the car is whole and back on the road. */
   setFall(fall: Fall | null): void {
-    if (fall && fall.phase !== this.fall?.phase) {
+    if (fall && fall.phase !== 'falling' && fall.phase !== this.fall?.phase) {
       this.fallCam.from.copy(this.camera.position);
       this.fallCam.look.copy(this.controls.target);
       this.fallCam.fov = this.camera.fov;
     }
     if (this.contactShadows) this.contactShadows.visible = !fall;
+    if (!fall || fall.phase === 'rebuilding') this.flying.clear();
+    this.fallStep = fall && this.fall ? Math.max(0, fall.time - this.fall.time) : 0;
     this.fall = fall;
   }
 
-  /** Out over the edge the parts let go one by one. At the start line they drop back into place in build order. */
+  /** Turns the whole car about the edge of the road, on top of the way it was facing. */
+  private tumble(fall: Fall): void {
+    const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(fall.out.z, 0, -fall.out.x), fall.tip);
+    const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fall.twist);
+    this.carRoot.quaternion.premultiply(twist).premultiply(tip);
+    this.carRoot.updateMatrixWorld(true);
+  }
+
+  /** On the way down the parts shake loose and fly on by themselves. At the start line they drop back in build order. */
   private scatterParts(fall: Fall): void {
     ALL_INSTANCE_IDS.forEach((id, index) => {
       const root = this.instances.get(id)?.root;
@@ -819,13 +840,8 @@ export class Viewport {
       // Fixed for each part, so the pieces look thrown at random but never jump between frames.
       const spin = Math.sin(index * 12.9898);
       const drift = Math.sin(index * 78.233);
-      if (fall.phase === 'falling') {
-        const { seconds, mm } = partDrop(fall, order, id === 'steer-wheel');
-        root.position.x += drift * 60 * seconds;
-        root.position.y -= mm;
-        root.position.z += (root.position.z * 0.9 + spin * 40) * seconds;
-        root.rotateX(spin * 5 * seconds);
-        root.rotateZ(drift * 5 * seconds);
+      if (fall.phase !== 'rebuilding') {
+        if (partLoose(fall, order)) this.flyPart(id, root, fall, spin, drift);
         return;
       }
       const seated = partSeated(fall, order);
@@ -836,16 +852,50 @@ export class Viewport {
     });
   }
 
-  /** Watches the car come apart, then flies back to the start line. Nothing cuts. */
-  private alignFallCamera(fall: Fall, x: number, y: number, z: number, yaw: number): void {
+  /** A loose part keeps the speed it had on the tumbling car, plus a small kick, and falls like everything else. */
+  private flyPart(id: string, root: THREE.Object3D, fall: Fall, spin: number, drift: number): void {
+    let part = this.flying.get(id);
+    if (!part) {
+      const place = root.getWorldPosition(new THREE.Vector3());
+      const arm = place.clone().sub(new THREE.Vector3(fall.middle.x, fall.middle.y, fall.middle.z));
+      const turn = new THREE.Vector3(fall.out.z, 0, -fall.out.x).multiplyScalar(fall.tipRate);
+      const velocity = turn.clone().cross(arm).multiplyScalar(0.6).addScaledVector(arm, 1.1);
+      velocity.x += fall.velocity.x + drift * 45;
+      velocity.y += spin * 70;
+      velocity.z += fall.velocity.z + spin * 45;
+      part = {
+        place,
+        facing: root.getWorldQuaternion(new THREE.Quaternion()),
+        velocity,
+        axis: turn.normalize().add(new THREE.Vector3(drift, spin, -drift).multiplyScalar(0.8)).normalize(),
+        rate: fall.tipRate + spin * 4,
+      };
+      this.flying.set(id, part);
+    } else {
+      // The fall itself is shared, so parts spread out from the car and never outrun it.
+      part.place.addScaledVector(part.velocity, this.fallStep);
+      part.place.y += fall.velocity.y * this.fallStep;
+      part.facing.premultiply(new THREE.Quaternion().setFromAxisAngle(part.axis, part.rate * this.fallStep));
+    }
+    root.position.copy(this.carRoot.worldToLocal(part.place.clone()));
+    root.quaternion.copy(this.carRoot.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(part.facing));
+  }
+
+  /** Leans out over the edge to watch the car go down, then flies back to the start line. Nothing cuts. */
+  private alignFallCamera(fall: Fall, x: number, z: number, yaw: number): void {
     const { from, look, fov } = this.fallCam;
-    if (fall.phase === 'falling') {
-      // Swings out behind the car, so the parts fall past nothing but white.
-      const swing = easeInOut(Math.min(1, fall.time / 0.75));
-      const back = this.camera.aspect < 1 ? 330 : 270;
-      const { hang, along } = fall;
-      this.camera.position.lerpVectors(from, new THREE.Vector3(hang.x - along.x * back, y + 78, hang.z - along.z * back), swing);
-      this.controls.target.lerpVectors(look, new THREE.Vector3(hang.x, y - 6, hang.z), swing);
+    if (fall.phase !== 'rebuilding') {
+      const lean = easeInOut(Math.min(1, fall.time / 0.8));
+      const portrait = this.camera.aspect < 1;
+      const back = portrait ? 230 : 210;
+      // A phone is narrow, so the view stays nearer the road to keep the edge in the picture.
+      const side = portrait ? 25 : 95;
+      const aside = portrait ? 42 : 0;
+      const { rim, along, out, middle } = fall;
+      const over = new THREE.Vector3(rim.x - along.x * back + out.x * side, rim.y + (portrait ? 250 : 200), rim.z - along.z * back + out.z * side);
+      this.camera.position.lerpVectors(from, over, lean);
+      const watch = new THREE.Vector3(middle.x - out.x * aside, Math.max(middle.y, rim.y - 900), middle.z - out.z * aside);
+      this.controls.target.lerpVectors(look, watch, easeInOut(Math.min(1, fall.time / 0.5)));
     } else {
       this.alignChaseCamera(x, z, yaw, true);
       const t = easeInOut(Math.min(1, fall.time / 0.95));

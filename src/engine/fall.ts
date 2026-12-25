@@ -4,16 +4,17 @@ import { projectRoad, roadHalfWidth, type RoadPose } from './road';
 export const ROAD_RIM = 11;
 /** The car goes over once the outer tires are this far past the rim. */
 const OVERHANG = 14;
-/** How far from the middle of the road the car hangs, beyond the road's half width. */
-const CLEAR = 92;
-const GLIDE_SECONDS = 0.5;
-/** The car hangs whole for a beat before the first part lets go. */
-const FIRST_DROP_AT = 0.6;
-const DROP_SPREAD = 0.42;
-/** The steering wheel stays up on its own for a beat, then drops too. */
-const LAST_DROP_AT = 1.38;
-const GRAVITY = 2100;
-export const FALL_SECONDS = 1.85;
+const GRAVITY = 1500;
+/** Height of the car's middle above its tires. */
+export const CAR_MIDDLE = 26;
+/** Resistance to tipping, as a radius squared. */
+const TIP_INERTIA = 52 * 52;
+/** Even a crawl over the edge keeps going. */
+const LEAST_PUSH = 110;
+/** The car leaves the edge once it has tipped this far, or its middle is this far out. */
+const LET_GO_ANGLE = 1.05;
+const LET_GO_OUT = 46;
+export const FALL_SECONDS = 1.75;
 
 export const REBUILD_SECONDS = 1.45;
 /** Each part takes this long to drop into place. */
@@ -22,22 +23,38 @@ const PART_SECONDS = 0.42;
 const FIRST_PART_AT = 0.52;
 
 /**
- * A trip off the edge: the car sails out over nothing, hangs there, and falls to bits one part at a time.
- * Then it builds itself again at the start line.
+ * A trip off the edge, like a car going over a cliff: it tips over the rim, lets go, and tumbles down into the white,
+ * coming apart on the way. Then it builds itself again at the start line.
  */
 export interface Fall {
-  phase: 'falling' | 'rebuilding' | 'done';
+  phase: 'tipping' | 'falling' | 'rebuilding' | 'done';
+  /** Seconds since the car went over, or since the rebuild began. */
   time: number;
+  /** Seconds since the car left the edge. */
+  loose: number;
+  /** The point under the car's tires, as in RoadPose. */
   x: number;
   y: number;
   z: number;
   yaw: number;
   roll: number;
-  /** Where the car hangs. */
-  hang: { x: number; z: number };
-  from: { x: number; z: number; roll: number };
-  /** The way the car was going along the road, for the camera. */
+  /** How far the car has tipped outward, about the edge of the road. */
+  tip: number;
+  tipRate: number;
+  /** A slow turn about the upright axis, so the tumble is never quite straight. */
+  twist: number;
+  /** The car's middle, and how fast it moves. */
+  middle: { x: number; y: number; z: number };
+  velocity: { x: number; y: number; z: number };
+  /** The point on the rim the car went over, the way out from the road, and the way it was driving. */
+  rim: { x: number; y: number; z: number };
+  out: { x: number; z: number };
   along: { x: number; z: number };
+  /** How far the car's middle has slid past the rim, and how fast. */
+  past: number;
+  slide: number;
+  /** Speed along the edge. */
+  carry: number;
 }
 
 export function isOverEdge(lateral: number, trackWidth: number): boolean {
@@ -47,22 +64,32 @@ export function isOverEdge(lateral: number, trackWidth: number): boolean {
 export function startFall(pose: RoadPose, trackWidth: number): Fall {
   const near = projectRoad(pose.x, pose.z);
   const side = Math.sign(near.lateral) || 1;
-  const out = (roadHalfWidth(trackWidth) + CLEAR - Math.abs(near.lateral)) * side;
   const tx = Math.cos(near.tangent);
   const tz = Math.sin(near.tangent);
-  const carry = Math.max(-60, Math.min(60, (pose.vx * tx + pose.vz * tz) * 0.25));
+  const speedAlong = pose.vx * tx + pose.vz * tz;
   const way = Math.cos(pose.yaw - near.tangent) >= 0 ? 1 : -1;
+  const out = { x: near.nx * side, z: near.nz * side };
+  const past = Math.abs(near.lateral) - roadHalfWidth(trackWidth) - ROAD_RIM;
   return {
-    phase: 'falling',
+    phase: 'tipping',
     time: 0,
+    loose: 0,
     x: pose.x,
     y: pose.y,
     z: pose.z,
     yaw: pose.yaw,
     roll: pose.roll,
-    hang: { x: pose.x + near.nx * out + tx * carry, z: pose.z + near.nz * out + tz * carry },
-    from: { x: pose.x, z: pose.z, roll: pose.roll },
+    tip: 0,
+    tipRate: 0,
+    twist: 0,
+    middle: { x: pose.x, y: pose.y + CAR_MIDDLE, z: pose.z },
+    velocity: { x: 0, y: 0, z: 0 },
+    rim: { x: pose.x - out.x * past, y: pose.y, z: pose.z - out.z * past },
+    out,
     along: { x: tx * way, z: tz * way },
+    past,
+    slide: Math.max(LEAST_PUSH, pose.vx * out.x + pose.vz * out.z),
+    carry: speedAlong * way,
   };
 }
 
@@ -71,28 +98,74 @@ export function stepFall(fall: Fall, dt: number, start: RoadPose): Fall {
   const time = fall.time + dt;
   if (fall.phase === 'rebuilding') return { ...fall, time, phase: time >= REBUILD_SECONDS ? 'done' : 'rebuilding' };
   if (time >= FALL_SECONDS) {
-    return { ...fall, phase: 'rebuilding', time: 0, x: start.x, y: start.y, z: start.z, yaw: start.yaw, roll: 0 };
+    return { ...fall, phase: 'rebuilding', time: 0, x: start.x, y: start.y, z: start.z, yaw: start.yaw, roll: 0, tip: 0, twist: 0 };
   }
-  const left = (1 - Math.min(1, time / GLIDE_SECONDS)) ** 2;
+  return fall.phase === 'tipping' ? tipOver({ ...fall, time }, dt) : drop({ ...fall, time }, dt);
+}
+
+/** The road still holds the car up at the rim, so its weight turns it over the edge while it slides out. */
+function tipOver(fall: Fall, dt: number): Fall {
+  const { out, along } = fall;
+  const sin = Math.sin(fall.tip);
+  const cos = Math.cos(fall.tip);
+  // The outer wheels have nothing under them, so the car starts to lean a little before its middle is past the rim.
+  const lever = Math.max(0, (fall.past + 16) * cos + CAR_MIDDLE * sin);
+  const tipRate = fall.tipRate + ((GRAVITY * lever) / TIP_INERTIA) * dt;
+  const tip = fall.tip + tipRate * dt;
+  const slide = fall.slide + GRAVITY * sin * 0.7 * dt;
+  const past = fall.past + slide * dt;
+  // Tires scrub sideways over the rim.
+  const carry = fall.carry * Math.exp(-2.2 * dt);
+  const rim = { x: fall.rim.x + along.x * carry * dt, y: fall.rim.y, z: fall.rim.z + along.z * carry * dt };
+  const reach = past * Math.cos(tip) + CAR_MIDDLE * Math.sin(tip);
+  const middle = {
+    x: rim.x + out.x * reach,
+    y: rim.y + CAR_MIDDLE * Math.cos(tip) - past * Math.sin(tip),
+    z: rim.z + out.z * reach,
+  };
+  const velocity = {
+    x: (middle.x - fall.middle.x) / dt,
+    y: (middle.y - fall.middle.y) / dt,
+    z: (middle.z - fall.middle.z) / dt,
+  };
+  const gone = tip > LET_GO_ANGLE || past > LET_GO_OUT;
+  return place({ ...fall, phase: gone ? 'falling' : 'tipping', tip, tipRate, slide, past, carry, rim, middle, velocity });
+}
+
+/** Nothing holds the car now: it keeps the speed and the turn it left with, and gravity does the rest. */
+function drop(fall: Fall, dt: number): Fall {
+  const vy = fall.velocity.y - GRAVITY * dt;
+  return place({
+    ...fall,
+    loose: fall.loose + dt,
+    tip: fall.tip + fall.tipRate * dt,
+    twist: fall.twist + 0.9 * dt,
+    middle: {
+      x: fall.middle.x + fall.velocity.x * dt,
+      y: fall.middle.y + ((fall.velocity.y + vy) / 2) * dt,
+      z: fall.middle.z + fall.velocity.z * dt,
+    },
+    velocity: { ...fall.velocity, y: vy },
+  });
+}
+
+/** The tires' point follows from the car's middle and how far it has tipped. */
+function place(fall: Fall): Fall {
+  const reach = CAR_MIDDLE * Math.sin(fall.tip);
   return {
     ...fall,
-    time,
-    x: fall.hang.x + (fall.from.x - fall.hang.x) * left,
-    z: fall.hang.z + (fall.from.z - fall.hang.z) * left,
-    roll: fall.from.roll * left,
+    x: fall.middle.x - fall.out.x * reach,
+    y: fall.middle.y - CAR_MIDDLE * Math.cos(fall.tip),
+    z: fall.middle.z - fall.out.z * reach,
   };
 }
 
-/** How long one part has been falling, and how far. `order` runs from 0 for the first part built to 1 for the last. */
-export function partDrop(fall: Fall, order: number, lastToGo: boolean): { seconds: number; mm: number } {
-  if (fall.phase !== 'falling') return { seconds: 0, mm: 0 };
-  // The build runs backwards: what went on last comes off first.
-  const from = lastToGo ? LAST_DROP_AT : FIRST_DROP_AT + (1 - order) * DROP_SPREAD;
-  const seconds = Math.max(0, fall.time - from);
-  return { seconds, mm: (GRAVITY * seconds * seconds) / 2 };
+/** Whether a part has shaken loose. `order` runs from 0 for the first part built to 1 for the last, which goes first. */
+export function partLoose(fall: Fall, order: number): boolean {
+  return fall.phase === 'falling' && fall.loose > 0.1 + (1 - order) * 0.6;
 }
 
-/** How far one part has dropped back into place, from 0 to 1. `order` is the same as for `partDrop`. */
+/** How far one part has dropped back into place, from 0 to 1. `order` is the same as for `partLoose`. */
 export function partSeated(fall: Fall, order: number): number {
   if (fall.phase !== 'rebuilding') return 1;
   const from = FIRST_PART_AT + order * (REBUILD_SECONDS - FIRST_PART_AT - PART_SECONDS);

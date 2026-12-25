@@ -156,13 +156,13 @@ function stepOverEdge(dt: number): void {
   if (!fall) return;
   const before = fall.phase;
   fall = stepFall(fall, dt, spawnPose());
-  if (fall.phase === 'rebuilding' && before === 'falling') restartRun();
+  if (fall.phase === 'rebuilding' && before !== 'rebuilding') restartRun();
   if (fall.phase === 'done') {
     endFall();
     return;
   }
   // The wheels keep turning in the air.
-  const travel = pose.travel + (fall.phase === 'falling' ? pose.speed * dt : 0);
+  const travel = pose.travel + (fall.phase === 'rebuilding' ? 0 : pose.speed * dt);
   pose = { ...pose, x: fall.x, y: fall.y, z: fall.z, yaw: fall.yaw, roll: fall.roll, travel };
   viewport.setFall(fall);
   viewport.setLean(0);
