@@ -55,10 +55,30 @@ async function assertClean(page, errors, label) {
   if (bad.length) fail(`${label}: ${bad.join(' | ')}`);
 }
 
+// The finished car drives off by itself about 3 seconds after the last tap, however slow the computer is.
+// So the page itself looks half a second after that tap, then holds the drive-off while the finished car is checked.
+// If a very slow computer has already driven off by then, the app's own clock must show the car got its full 3 seconds.
+async function watchFinish(page) {
+  await page.evaluate(() => {
+    const before = window.__KIT__.getHandover().started;
+    const look = () => {
+      const { started } = window.__KIT__.getHandover();
+      if (started === before && window.__KIT__.getMode() === 'build') return;
+      document.removeEventListener('click', look);
+      setTimeout(() => {
+        const { skipped, liveMs } = window.__KIT__.getHandover();
+        window.__finish = { mode: window.__KIT__.getMode(), skipped, liveMs };
+        window.__KIT__.holdHandover(true);
+      }, 500);
+    };
+    document.addEventListener('click', look);
+  });
+}
+
 async function overlapReport(page) {
   return page.evaluate(() => {
     const place = document.querySelector('#place-part')?.getBoundingClientRect();
-    const nodes = [...document.querySelectorAll('#build-step, #build-caption, #step-card, #tray-cue, #spec-chip, #spec-name, #spec-note, .mount-hint, .banner, #stunt-bar, #stunt-stats, #stunt-complete')].filter((el) => {
+    const nodes = [...document.querySelectorAll('#build-step, #build-caption, #step-card, #spec-chip, #spec-name, #spec-note, #build-dots, .banner, #stunt-bar, #stunt-stats, #stunt-complete')].filter((el) => {
       if (!(el instanceof HTMLElement)) return false;
       if (el.hidden || el.closest('[hidden]')) return false;
       const style = getComputedStyle(el);
@@ -95,30 +115,47 @@ async function overlapReport(page) {
   });
 }
 
+/** One tap per step: the right card, and a wrong one that the car must shake off. */
 const BUILD_TAPS = [
-  'chassis',
-  'chassis',
-  'axle',
-  'axle',
-  'axle',
-  'steer',
-  'steer',
-  'steer',
-  'steer',
-  'steer',
-  'rack',
-  'column',
-  'kingpins',
-  'knuckles',
-  'links',
-  'wheel',
-  'caps',
-  'caps',
-  'body',
-  'wheels',
-  'wheels',
-  'wheels',
+  ['frame', 'potato'],
+  ['springs', 'wheels'],
+  ['axles', 'broom'],
+  ['motor', 'wheels'],
+  ['battery', 'steering'],
+  ['rod', 'broom'],
+  ['steering', 'potato'],
+  ['brakes', 'body'],
+  ['body', 'wheels'],
+  ['wheels', 'potato'],
 ];
+/** Steps whose mechanism moves as soon as it is on: springs, steering, brakes. */
+const MOVING_STEPS = [1, 6, 7];
+
+/** Three big cards, all on screen at once, so nobody has to swipe. */
+async function assertCards(page, label, right) {
+  const cards = await page.evaluate(() => [...document.querySelectorAll('#parts-dock .part-slot')].map((el) => {
+    const box = el.getBoundingClientRect();
+    return { id: el.dataset.card, left: box.left, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+  }));
+  const view = page.viewportSize();
+  if (cards.length !== 3 || new Set(cards.map((card) => card.id)).size !== 3) fail(`${label} cards ${JSON.stringify(cards)}`);
+  if (!cards.some((card) => card.id === right)) fail(`${label} is missing ${right}`);
+  for (const card of cards) {
+    if (card.width < 88 || card.height < 88) fail(`${label} small card ${JSON.stringify(card)}`);
+    if (card.left < 0 || card.right > view.width || card.bottom > view.height) fail(`${label} card off screen ${JSON.stringify(card)}`);
+  }
+}
+
+const installedCount = (page) => page.evaluate(() => window.__KIT__.getState().a.length);
+
+async function assertBouncesOff(page, label, wrong) {
+  const before = await installedCount(page);
+  await page.click(`[data-card="${wrong}"]`);
+  await page.waitForTimeout(120);
+  if ((await installedCount(page)) !== before) fail(`${label} let ${wrong} onto the car`);
+  const said = await page.evaluate(() => document.querySelector('#build-says')?.textContent ?? '');
+  if (!/won't stay on there/.test(said)) fail(`${label} said ${said}`);
+}
 
 async function assertStepClear(page, label) {
   const report = await overlapReport(page);
@@ -192,35 +229,36 @@ async function desktop(browser) {
     brand: document.querySelector('.brand-link')?.textContent ?? '',
     tabs: [...document.querySelectorAll('.mode-tabs button')].map((btn) => btn.textContent),
   }));
-  if (chrome.brand !== '← Multi Potato Heads') fail(`brand ${chrome.brand}`);
+  if (chrome.brand !== '← Notanegg') fail(`brand ${chrome.brand}`);
   if (chrome.tabs.join('|') !== 'Build|Drive') fail(`tabs ${chrome.tabs}`);
-  const startReady = await page.evaluate(() => ({
-    cue: document.querySelector('#tray-cue')?.textContent ?? '',
-    frameReady: document.querySelector('[data-group="chassis"]')?.dataset.ready ?? '',
-    wheelsReady: document.querySelector('[data-group="wheels"]')?.dataset.ready ?? '',
-  }));
-  if (startReady.frameReady !== 'true') fail(`frame not ready at start ${startReady.frameReady}`);
-  if (startReady.wheelsReady !== 'false') fail(`wheels looked ready at start ${startReady.wheelsReady}`);
-  if (BUILD_TAPS.length !== 22) fail(`build tap count ${BUILD_TAPS.length}`);
+  if (BUILD_TAPS.length > 12) fail(`build takes ${BUILD_TAPS.length} taps`);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
-    await assertStepClear(page, `desktop step ${i + 1}`);
-    const group = BUILD_TAPS[i];
-    if (i === 4 || i === 15 || i === 17) {
-      const before = await page.evaluate(() => window.__KIT__.mechanismSample());
-      await page.click(`[data-group="${group}"]`);
-      await page.waitForTimeout(80);
-      await page.click(`[data-group="${group}"]`);
-      await page.waitForTimeout(420);
-      const after = await page.evaluate(() => window.__KIT__.mechanismSample());
-      const moved = Math.abs(after.coil - before.coil) + Math.abs(after.motor - before.motor) + Math.abs(after.rackZ - before.rackZ) + Math.abs(after.knuckle - before.knuckle) + Math.abs(after.caliper - before.caliper) + Math.abs(after.shaft - before.shaft);
+    if (i === BUILD_TAPS.length - 1) await watchFinish(page);
+    const [right, wrong] = BUILD_TAPS[i];
+    const label = `desktop step ${i + 1}`;
+    await assertStepClear(page, label);
+    await assertCards(page, label, right);
+    await assertBouncesOff(page, label, wrong);
+    const count = await installedCount(page);
+    const before = await page.evaluate(() => window.__KIT__.mechanismSample());
+    await page.click(`[data-card="${right}"]`);
+    if ((await installedCount(page)) <= count) fail(`${label} did not take ${right}`);
+    if (MOVING_STEPS.includes(i)) {
+      // The parts swing back and forth, so look at the whole swing and not at one moment of it.
+      let moved = 0;
+      let after = before;
+      for (let look = 0; look < 6; look += 1) {
+        await page.waitForTimeout(70);
+        after = await page.evaluate(() => window.__KIT__.mechanismSample());
+        moved = Math.max(moved, Math.abs(after.coil - before.coil) + Math.abs(after.motor - before.motor) + Math.abs(after.rackZ - before.rackZ) + Math.abs(after.knuckle - before.knuckle) + Math.abs(after.caliper - before.caliper) + Math.abs(after.shaft - before.shaft));
+      }
       if (moved < 0.02) {
         const anim = await page.evaluate(() => window.__KIT__.getAnimation());
-        fail(`desktop subsystem ${i + 1} did not move ${JSON.stringify({ before, after, anim })}`);
+        fail(`${label} did not move ${JSON.stringify({ before, after, anim })}`);
       }
-      continue;
     }
-    if (i === 16) {
-      await page.click('[data-group="steer"]');
+    if (i === 7) {
+      await page.evaluate(() => window.__KIT__.inspectPart('steer-wheel'));
       await page.waitForTimeout(500);
       const inspect = await page.evaluate(() => {
         const card = document.querySelector('#step-card')?.getBoundingClientRect();
@@ -234,22 +272,17 @@ async function desktop(browser) {
       if (!/^[A-Z]/.test(inspect.caption)) fail(`inspect caption case ${inspect.caption}`);
       if (inspect.overlap) fail(`inspect card overlaps car ${JSON.stringify(inspect)}`);
       await page.screenshot({ path: `${SHOT}/qa-v41-p2-build-inspect-desktop.png` });
-      await page.click('[data-group="steer"]');
-      await page.waitForTimeout(80);
+      await page.evaluate(() => window.__KIT__.inspectPart('steer-wheel'));
     }
-    await page.click(`[data-group="${group}"]`);
-    await page.waitForTimeout(40);
-    await page.click(`[data-group="${group}"]`);
-    await page.waitForTimeout(40);
   }
   const built = await page.evaluate(() => window.__KIT__.getState().a.length);
   if (built !== 40) fail(`desktop build ended at ${built}`);
-  await page.waitForTimeout(500);
+  const finish = await (await page.waitForFunction(() => window.__finish)).jsonValue();
   const fit = await page.evaluate(() => window.__KIT__.fitAudit());
-  const mode = await page.evaluate(() => window.__KIT__.getMode());
-  if (mode !== 'build') fail(`complete shot left build: ${mode}`);
+  console.log(`half a second after the last tap: ${JSON.stringify(finish)}`);
+  if (finish.mode !== 'build' && (finish.skipped || finish.liveMs < 2900)) fail(`complete shot left build: ${JSON.stringify(finish)}`);
   if (!fit || fit.potato) fail(`desktop potato or missing fit ${JSON.stringify(fit)}`);
-  const seated = await page.evaluate(() => window.__KIT__.getState().a.includes('seat') || Boolean(document.querySelector('[data-group="seat"]')));
+  const seated = await page.evaluate(() => window.__KIT__.getState().a.includes('seat'));
   if (seated) fail('desktop still has the Seat part');
   await page.screenshot({ path: `${SHOT}/qa-v41-build-complete-desktop.png` });
   await page.click('#mode-drive');
@@ -292,18 +325,14 @@ async function mobile(browser) {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__KIT__);
   await page.evaluate(() => window.__KIT__.resetBench());
-  for (let i = 0; i < 15; i += 1) {
-    await assertStepClear(page, `mobile step ${i + 1}`);
-    if (i === 14) break;
-    await page.click(`[data-group="${BUILD_TAPS[i]}"]`);
-    await page.waitForTimeout(30);
-    await page.click(`[data-group="${BUILD_TAPS[i]}"]`);
-    await page.waitForTimeout(30);
+  for (let i = 0; i < BUILD_TAPS.length; i += 1) {
+    const [right, wrong] = BUILD_TAPS[i];
+    const label = `mobile step ${i + 1}`;
+    await assertStepClear(page, label);
+    await assertCards(page, label, right);
+    if (i === BUILD_TAPS.length - 1) await assertBouncesOff(page, label, wrong);
+    else await page.tap(`[data-card="${right}"]`);
   }
-  const step15 = await overlapReport(page);
-  if (/Step \d+ \/ 22/.test(step15.step)) fail(`mobile step 15 line ${step15.step}`);
-  if (step15.hits.length) fail(`mobile step 15 overlap ${step15.hits.join(', ')}`);
-  if (step15.cards !== 0) fail(`mobile card count ${step15.cards}`);
   const row = await headerRow(page);
   if (row.titleShown) fail('mobile title still on a second row');
   const tops = [row.link?.top, row.tabs?.top, row.actions?.top].filter((n) => Number.isFinite(n));
@@ -317,7 +346,7 @@ async function mobile(browser) {
       if (hit) fail(`mobile header overlap ${JSON.stringify(row)}`);
     }
   }
-  await page.screenshot({ path: `${SHOT}/qa-v41-build-step15-mobile.png` });
+  await page.screenshot({ path: `${SHOT}/qa-v41-build-last-step-mobile.png` });
   await page.evaluate(() => window.__KIT__.autoAssemble());
   await page.waitForTimeout(900);
   await page.evaluate(() => window.__KIT__.enterDrive());

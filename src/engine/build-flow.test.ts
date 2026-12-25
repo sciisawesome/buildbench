@@ -7,16 +7,9 @@ import {
   allInstalled,
   canPlace,
   installedFromStep,
-  buildWhisper,
-  neededTrayGroup,
   nextOpenPart,
-  readyGroupIds,
   stepCaption,
   stepFromInstalled,
-  subsystemCompletedBy,
-  trayCue,
-  tryPlace,
-  trySeatGroup,
 } from './build-flow';
 
 describe('interactive build flow', () => {
@@ -46,95 +39,6 @@ describe('interactive build flow', () => {
     assert.match(blocked.hint ?? '', /rack and steering/);
   });
 
-  it('lets a later tray group seat once its mounts exist, without waiting on the lesson order', () => {
-    const afterFrame = trySeatGroup('chassis', []);
-    assert.equal(afterFrame.ok, true);
-    assert.deepEqual(afterFrame.installed, ['chassis']);
-    const power = trySeatGroup('steer', ['chassis']);
-    assert.equal(power.ok, true);
-    assert.ok(power.installed.includes('battery'));
-    const springs = canPlace('susp-rl', ['chassis']);
-    assert.equal(springs.ok, true);
-  });
-
-  it('refuses a tray group that has nowhere to attach and names the missing mount', () => {
-    const wheels = trySeatGroup('wheels', []);
-    assert.equal(wheels.ok, false);
-    assert.equal(wheels.hint, 'Wheels need Power first.');
-    assert.equal(neededTrayGroup('wheels', []), 'steer');
-    const knuckle = canPlace('knuckle-l', ['chassis']);
-    assert.equal(knuckle.ok, false);
-    assert.match(knuckle.hint ?? '', /kingpin/);
-    const links = trySeatGroup('links', ['chassis', 'rack', 'caps']);
-    assert.equal(links.ok, false);
-    assert.equal(links.hint, 'Tie-rods need Knuckles first.');
-  });
-
-  it('keeps the 21 lesson steps as the tray seating units', () => {
-    let installed: string[] = [];
-    const taps = [
-      'chassis',
-      'chassis',
-      'axle',
-      'axle',
-      'axle',
-      'steer',
-      'steer',
-      'steer',
-      'steer',
-      'steer',
-      'rack',
-      'column',
-      'kingpins',
-      'knuckles',
-      'links',
-      'wheel',
-      'caps',
-      'caps',
-      'body',
-      'wheels',
-      'wheels',
-      'wheels',
-    ];
-    assert.equal(taps.length, 22);
-    assert.equal(CAR_LESSON.length, 21);
-    for (const group of taps) {
-      const result = trySeatGroup(group, installed);
-      assert.equal(result.ok, true, `${group} after ${installed.join(',')}`);
-      installed = result.installed;
-    }
-    assert.equal(allInstalled(installed), true);
-  });
-
-  it('shows only the tray groups that can attach right now', () => {
-    assert.deepEqual(readyGroupIds([]), ['chassis']);
-    assert.equal(trayCue([]), '');
-    assert.equal(trayCue([], 'chassis'), 'This is where it goes.');
-    const afterFrame = trySeatGroup('chassis', []);
-    const ready = readyGroupIds(afterFrame.installed);
-    assert.ok(ready.includes('chassis'));
-    assert.ok(ready.includes('axle'));
-    assert.ok(ready.includes('steer'));
-    assert.equal(ready.includes('wheels'), false);
-    assert.equal(ready.includes('knuckles'), false);
-    assert.equal(trayCue(installedFromStep(21)), '');
-  });
-
-  it('rejects a drop onto the wrong port and keeps the tray unchanged', () => {
-    const installed = installedFromStep(10);
-    const result = tryPlace('rack', 'chassis.kingpin-l', installed);
-    assert.equal(result.ok, false);
-    assert.match(result.hint ?? '', /different part/);
-    assert.deepEqual(result.installed, installed);
-  });
-
-  it('snaps the rack onto the open guide', () => {
-    const installed = installedFromStep(10);
-    const result = tryPlace('rack', 'chassis.rack-guide', installed);
-    assert.equal(result.ok, true);
-    assert.ok(result.installed.includes('rack'));
-  });
-
   it('marks the kit complete only after every instance', () => {
     assert.equal(allInstalled(ALL_INSTANCE_IDS.slice(0, 39)), false);
     assert.equal(allInstalled([...ALL_INSTANCE_IDS]), true);
@@ -160,18 +64,5 @@ describe('interactive build flow', () => {
     assert.equal(stepCaption(['chassis']), CAR_LESSON[1]?.caption);
     assert.equal(CAR_LESSON[20]?.caption, "Hubcaps cover the wheel centers and finish the car. It's ready to drive.");
     assert.equal(stepCaption(installedFromStep(21)), CAR_LESSON[20]?.caption);
-    assert.equal(buildWhisper([]), '');
-    assert.equal(buildWhisper(['chassis']), '');
-    assert.equal(buildWhisper(installedFromStep(21)), '');
-    assert.equal(/Step \d+ \/ 21/.test(buildWhisper([])), false);
-    assert.equal(/Place /.test(trayCue([])), false);
-  });
-
-  it('names the subsystem animation when a subsystem step is complete', () => {
-    assert.equal(subsystemCompletedBy('susp-pins', ['susp-pins']), 'suspension');
-    assert.equal(subsystemCompletedBy('bearings', ['bearings']), null);
-    assert.equal(subsystemCompletedBy('steer-wheel', ['steer-wheel']), 'steering');
-    assert.equal(subsystemCompletedBy('caliper-rr', ['caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr']), 'brakes');
-    assert.equal(subsystemCompletedBy('hub-rr', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr']), null, 'hubcaps can go on before the car is finished');
   });
 });

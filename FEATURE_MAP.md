@@ -2,25 +2,24 @@
 
 ## Header
 - Build and Drive are the only tabs.
-- The potato mark returns to nightlab.dev.
+- The logo returns to nightlab.dev.
 - Reset clears the bench. Reset and Reframe are plain text actions.
 - Every visit starts at the first part. Nothing is saved between visits. Test scripts can seat every part with `__KIT__.instantBuild()`.
 
 ## Look
-- Matches the Multi Potato Heads entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
+- Matches the Notanegg entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
 - Light, floor shadow and room reflections are set in `src/view/studio.ts`. Colors are the `page`, `clay*` and `road*` tokens in `src/view/palette.ts`. Type and page colors are at the top of `src/styles.css`.
 - `src/framework/sink-three.ts` rounds every part's edges inside its original dimensions.
 - Tray pictures are drawn from the real parts when the page loads, so they cannot drift from the model.
 
 ## Build
-- 21 steps in six subsystems: Frame, Suspension, Drivetrain, Steering, Brakes, Cockpit.
-- Once the wheels are on, or three or fewer tray groups are left, a line above the tray names them ("Still to go: Tie-rods"). Small motions show a finished subsystem; nothing spins or circles before the last part is on.
-- Tray groups that can attach now stay highlighted. The rest stay dimmed but tappable.
-- Tap a part to select it. The bench shows where that part belongs. Tap the shown place, or tap the same tray part again, to put it in place.
-- If a waiting group is tapped, the hint names the tray button to tap next, highlights that button, and on a phone scrolls it into view.
-- The bench does not keep a step counter or a prescribed next-part prompt.
-- Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
-- Click a fitted tray group again to toggle its placed-group note.
+- Small motions show a finished subsystem; nothing spins or circles before the last part is on.
+- The build is ten taps, from the ground up (`src/engine/build-steps.ts`): frame, springs, axles, motor, battery, steering rod, steering wheel, brakes, body, wheels. Parts that belong together go on together.
+- The missing part shows as a gray shape in its place on the car. For parts under the frame the view drops down low.
+- The tray offers three large cards that always fit the screen, so nothing scrolls. One matches the gray shape. Tap it, or drag it up onto the car. The right card never sits in the same place twice in a row.
+- A wrong card is tried on the car (`src/view/tryout.ts`): it lands where the missing part goes, wobbles, and the car shakes it off. After two wrong tries the right card starts to hop. With reduced motion the wrong part only appears for a moment.
+- Ten dots under the tray fill in as the car grows.
+- Click a placed part on the 3D canvas to read its note. Reset starts over.
 - The camera keeps the car between the headline and the tray at any window size. The headline steps aside when someone turns or zooms the view.
 - After the last part seats, the car drives off in one unbroken shot of about three seconds (`src/engine/handover.ts`). The springs bounce, the tray drops away, the car squats and pulls out with the normal driving physics, and Tater's paint broom draws a line that opens out into the road. The driver takes over at the start line with the car already rolling. Any tap or key takes over early. With reduced motion it is a quick change of view.
 

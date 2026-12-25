@@ -11,7 +11,7 @@
   --edge: 32px;
   /* The main page's 1180px column, so the logo sits in the same place on both. */
   --column: max(var(--edge), calc((100vw - 1180px) / 2 + 32px));
-  --tray: 148px;
+  --tray: 178px;
   --safe-top: env(safe-area-inset-top, 0px);
 }
 
@@ -62,12 +62,6 @@ canvas,
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-}
-
-.parts-edge,
-.parts-row,
-.part-slot {
-  touch-action: pan-x;
 }
 
 :focus-visible {
@@ -137,21 +131,20 @@ canvas,
   padding: calc(18px + var(--safe-top)) var(--column) 18px;
 }
 
-/* The potatoes and the way back to them are one link. */
+/* The logo and the way back to the studio are one link. */
 .brand-link {
   display: inline-flex;
   align-items: center;
+  width: 150px;
   min-height: 46px;
-  padding-left: 74px;
-  background: url("/crew.png") left center / 62px 46px no-repeat;
-  color: var(--muted);
-  font-size: 16px;
-  text-decoration: none;
+  background: url("/crew.png") left center / 150px auto no-repeat;
   white-space: nowrap;
 }
 
-.brand-link:hover {
-  color: var(--ink);
+/* The logo already says it. The words are for screen readers. */
+.brand-link span {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .brand-title {
@@ -171,6 +164,23 @@ canvas,
   margin-bottom: 2px;
   color: var(--muted);
   font: 500 16px/1.35 var(--font);
+}
+
+.maker-mark {
+  position: fixed;
+  inset: calc(156px + var(--safe-top)) 16px auto;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+/* The drive needs this space for the lap time and "Your turn!". */
+body[data-mode="drive"] .maker-mark,
+body[data-view="own"] .maker-mark,
+body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"]) .maker-mark {
+  opacity: 0;
 }
 
 body[data-mode="drive"] .brand-title,
@@ -238,99 +248,83 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
   transition: opacity 250ms ease, transform 250ms ease;
 }
 
-.tray-cue,
-.mount-hint {
-  text-align: center;
-  font-weight: 700;
-  font-size: 18px;
-  line-height: 1.25;
-  text-wrap: balance;
-}
-
+/* Three big cards in thumb reach. They always fit, so there is nothing to swipe. */
 .parts-row {
-  display: flex;
-  max-width: 100%;
-  padding: 6px 18px 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 150px));
+  justify-content: center;
+  width: 100%;
+  padding: 0 12px;
 }
 
 .part-slot {
-  flex: none;
   display: grid;
   justify-items: center;
   gap: 2px;
-  width: clamp(76px, 7.2vw, 96px);
-  padding-bottom: 8px;
-  color: var(--muted);
+  padding: 4px 0 8px;
+  color: var(--ink);
   font-size: 16px;
+  font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
+  touch-action: none;
 }
 
 .part-picture {
-  width: 72px;
-  height: 72px;
-  transition: transform 180ms ease, opacity 180ms ease;
+  width: 104px;
+  height: 104px;
+  transition: transform 140ms ease;
 }
 
-/* Hangs outside the label, so a tick never wraps the word. The label holds it, so it scrolls with the tray. */
-.part-slot > span {
-  position: relative;
+.part-slot:active .part-picture {
+  transform: scale(0.9);
 }
 
-.fit-mark {
-  position: absolute;
-  margin-top: 0.22em;
-  width: 0.8em;
-  height: 0.8em;
-  margin-left: 3px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+@media (hover: hover) {
+  .part-slot:hover .part-picture {
+    transform: translateY(-4px);
+  }
+
+  .part-slot:active .part-picture {
+    transform: scale(0.94);
+  }
 }
 
-.part-slot[data-ready="false"] .part-picture {
-  opacity: 0.4;
+.part-slot.is-hopping .part-picture {
+  animation: card-hop 900ms ease-in-out infinite;
 }
 
-.part-slot[data-fitted="true"] .part-picture {
-  opacity: 0.75;
+@keyframes card-hop {
+  0%, 45%, 100% { transform: none; }
+  15% { transform: translateY(-16px) rotate(-4deg); }
+  30% { transform: translateY(0) scale(1.06, 0.92); }
 }
 
-.part-slot[data-ready="true"],
-.part-slot[data-needed="true"],
-.part-slot[aria-pressed="true"] {
-  color: var(--ink);
-  font-weight: 700;
+.build-dots {
+  display: flex;
+  gap: 8px;
 }
 
-.part-slot[data-ready="true"]:hover .part-picture {
-  transform: translateY(-4px);
+.build-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.16;
+  transition: opacity 200ms ease;
 }
 
-.part-slot[data-needed="true"] .part-picture,
-.part-slot[aria-pressed="true"] .part-picture {
+.build-dots i.is-on {
   opacity: 1;
-  transform: translateY(-4px) scale(1.12);
 }
 
-.part-slot[data-needed="true"] > span,
-.part-slot[aria-pressed="true"] > span {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
-}
-
-.mount-hint {
-  position: fixed;
-  inset: auto 18px var(--tray);
-}
-
-body[data-mode="drive"] .mount-hint {
-  bottom: 28px;
+/* Read out by screen readers only. */
+.quiet-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* A part's name and note are plain text, like a potato's spoken line. */
@@ -356,33 +350,6 @@ body[data-mode="drive"] .mount-hint {
   font-size: 18px;
   line-height: 1.25;
   text-wrap: balance;
-}
-
-.spec-actions {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.btn-primary,
-.btn-secondary {
-  min-height: 44px;
-  padding: 0 20px;
-  border-radius: 8px;
-  background: var(--ink);
-  color: var(--page);
-  font-weight: 700;
-}
-
-.btn-secondary {
-  border: 1px solid var(--line);
-  background: var(--page);
-  color: var(--ink);
-}
-
-.btn-secondary:hover {
-  border-color: var(--ink);
 }
 
 /* Drive */
@@ -526,13 +493,13 @@ body[data-mode="drive"] .mount-hint {
 
 /* The drive-off: the bench clears away downward and upward as the car pulls out between them. */
 body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"])
-  :is(.parts-edge, .mount-hint, .build-whisper) {
+  :is(.parts-edge, .build-whisper) {
   transform: translateY(calc(100% + 40px));
   transition: transform 560ms cubic-bezier(0.5, -0.25, 0.75, 0.6);
   pointer-events: none;
 }
 
-body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
+body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
   visibility: hidden;
 }
 
@@ -570,10 +537,6 @@ body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
 }
 
 @media (max-width: 1080px) {
-  .part-slot {
-    font-size: 15px;
-  }
-
   .drive-keys {
     top: calc(118px + var(--safe-top));
   }
@@ -595,16 +558,11 @@ body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
   }
 
   .brand-link {
-    width: 54px;
+    width: 112px;
     height: 44px;
     min-height: 0;
     padding: 0;
     background-size: contain;
-  }
-
-  .brand-link span {
-    position: absolute;
-    clip-path: inset(50%);
   }
 
   .mode-tabs {
@@ -636,14 +594,6 @@ body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
     top: calc(70px + var(--safe-top));
   }
 
-  .parts-row {
-    width: 100%;
-  }
-
-  .part-slot {
-    width: 84px;
-  }
-
   .drive-hud {
     padding-inline: 20px;
   }
@@ -657,9 +607,19 @@ body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
     height: 1px;
     overflow: hidden;
   }
+
+  .maker-mark {
+    top: calc(66px + var(--safe-top));
+  }
 }
 
 @media (max-width: 380px) {
+  /* The full row of eggs would be too small to read here. */
+  .brand-link {
+    width: 44px;
+    background-image: url("/logo.png");
+  }
+
   .top-bar {
     gap: 10px;
   }
