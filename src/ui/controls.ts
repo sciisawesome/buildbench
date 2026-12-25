@@ -85,7 +85,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       (group) => `
         <button type="button" class="part-slot" data-group="${group.id}" aria-pressed="false">
           <canvas class="part-picture" aria-hidden="true"></canvas>
-          <span>${group.label}<i class="fit-mark" hidden> ✓</i></span>
+          <span>${group.label}</span>
         </button>`,
     ).join('');
   }
@@ -103,6 +103,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   bindDriveConsole(root, handlers);
   guardTouchTree(root);
 }
+
+const FIT_MARK = '<svg class="fit-mark" viewBox="0 0 12 12" role="img" aria-label="on the car"><path d="M2 6.5 4.8 9.3 10 3.2"/></svg>';
 
 /** The parts shown in each tray group's picture. */
 const PICTURED_PART: Record<string, readonly string[]> = {
@@ -296,7 +298,7 @@ export function syncChrome(
         extras.selected && (group.instances as readonly string[]).includes(extras.selected) ? 'true' : 'false',
       );
       const label = slot.querySelector('span');
-      if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
+      if (label) label.innerHTML = `${group.label}${fitted ? FIT_MARK : ''}`;
     }
   }
 

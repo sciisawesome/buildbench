@@ -1,4 +1,4 @@
-/* Shared with the potato entrance: white page, one ink, one grey, one typeface. */
+/* Shared with the potato entrance: white page, one ink, one grey, one pair of typefaces. */
 :root {
   color-scheme: light;
   --page: #ffffff;
@@ -6,7 +6,8 @@
   --muted: #666d75;
   --line: #d9dde2;
   --focus: #2f6690;
-  --font: "Darumadrop One", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
+  --title-font: "Mochiy Pop One", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
+  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
   --edge: 32px;
   --tray: 148px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -32,7 +33,7 @@ body {
   touch-action: none;
   background: var(--page);
   color: var(--ink);
-  font: 400 17px/1.35 var(--font);
+  font: 500 17px/1.35 var(--font);
 }
 
 p {
@@ -157,7 +158,9 @@ canvas,
 }
 
 .brand-title {
-  font-size: 24px;
+  font-family: var(--title-font);
+  font-weight: 400;
+  font-size: 21px;
   line-height: 1.1;
 }
 
@@ -174,7 +177,8 @@ canvas,
 }
 
 .mode-tabs button {
-  font-size: 20px;
+  font-weight: 700;
+  font-size: 19px;
 }
 
 .mode-tabs button[aria-pressed="true"] {
@@ -220,7 +224,8 @@ canvas,
 .tray-cue,
 .mount-hint {
   text-align: center;
-  font-size: 19px;
+  font-weight: 700;
+  font-size: 18px;
   line-height: 1.25;
   text-wrap: balance;
 }
@@ -252,7 +257,14 @@ canvas,
 }
 
 .fit-mark {
-  font-style: normal;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .part-slot[data-ready="false"] .part-picture {
@@ -267,6 +279,7 @@ canvas,
 .part-slot[data-needed="true"],
 .part-slot[aria-pressed="true"] {
   color: var(--ink);
+  font-weight: 700;
 }
 
 .part-slot[data-ready="true"]:hover .part-picture {
@@ -314,7 +327,8 @@ body[data-mode="drive"] .mount-hint {
 }
 
 #build-caption {
-  font-size: 19px;
+  font-weight: 700;
+  font-size: 18px;
   line-height: 1.25;
   text-wrap: balance;
 }
@@ -333,6 +347,7 @@ body[data-mode="drive"] .mount-hint {
   border-radius: 8px;
   background: var(--ink);
   color: var(--page);
+  font-weight: 700;
 }
 
 .btn-secondary {
@@ -355,6 +370,7 @@ body[data-mode="drive"] .mount-hint {
 }
 
 .lap-chip {
+  font-weight: 700;
   left: var(--edge);
   display: flex;
   gap: 16px;
@@ -379,7 +395,7 @@ body[data-mode="drive"] .mount-hint {
 .lap-chip i,
 #drive-status i {
   display: inline-block;
-  width: 0.62em;
+  width: 0.55em;
   font-style: normal;
   text-align: center;
 }
@@ -520,7 +536,7 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
 
 @media (max-width: 1080px) {
   .brand-title {
-    font-size: 20px;
+    font-size: 17px;
   }
 
   .drive-keys {
