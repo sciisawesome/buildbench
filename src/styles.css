@@ -135,17 +135,16 @@ canvas,
 .brand-link {
   display: inline-flex;
   align-items: center;
+  width: 150px;
   min-height: 46px;
-  padding-left: 164px;
   background: url("/crew.png") left center / 150px auto no-repeat;
-  color: var(--muted);
-  font-size: 16px;
-  text-decoration: none;
   white-space: nowrap;
 }
 
-.brand-link:hover {
-  color: var(--ink);
+/* The logo already says it. The words are for screen readers. */
+.brand-link span {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 .brand-title {
@@ -564,11 +563,6 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
     min-height: 0;
     padding: 0;
     background-size: contain;
-  }
-
-  .brand-link span {
-    position: absolute;
-    clip-path: inset(50%);
   }
 
   .mode-tabs {
