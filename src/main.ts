@@ -1,27 +1,18 @@
 import './styles.css';
-import * as THREE from 'three';
 import { car01 } from '../registry/builds/car-01/build';
 import { solveAssembly } from './engine/assembly';
 import {
   ALL_INSTANCE_IDS,
   allInstalled,
-  canPlace,
   isInstanceId,
-  mountTargets,
   nextOpenPart,
-  placedGroupSummary,
-  neededTrayGroup,
-  remainingInGroup,
   stepCaption,
-  subsystemCompletedBy,
-  tryPlace,
-  trySeatGroup,
   type InstanceId,
-  type SubsystemAnim,
 } from './engine/build-flow';
+import { CARDS, currentStep, isCardId, type CardId, type StepMove } from './engine/build-steps';
 import { runChecks } from './engine/checks';
 import { partReadout } from './engine/explain';
-import { clickInstalledPart, removeInstalledPart } from './engine/inspect';
+import { clickInstalledPart } from './engine/inspect';
 import { solveMotion } from './engine/motion';
 import { clampSteerAngle, stepSteerAngle } from './engine/steer';
 import {
@@ -33,8 +24,7 @@ import {
   type LabState,
 } from './state/url';
 import { Viewport, type LabMode } from './view/viewport';
-import { groupPickId, mountChrome, partPictures, syncChrome } from './ui/controls';
-import { TRAY_GROUPS } from './engine/build-flow';
+import { mountChrome, setCardPictures, syncChrome } from './ui/controls';
 import { partLabel } from './engine/build-flow';
 import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
@@ -64,15 +54,12 @@ const chromeHost: HTMLElement = chromeEl;
 const viewport = new Viewport(viewportHost);
 
 let state = bootState();
-let selected: InstanceId | null = null;
+/** Wrong cards tried on this step. After two, the right one starts to hop. */
+let misses = 0;
+let tryUntil = 0;
 let justPlaced: string[] | null = null;
 let hovered: string | null = null;
 let inspected: InstanceId | null = null;
-let groupFocus: string | null = null;
-let neededGroup: string | null = null;
-let dragging: InstanceId | null = null;
-let dragPoint: THREE.Vector3 | null = null;
-let hint = '';
 let mode: LabMode = 'build';
 let driving = false;
 let driveHandle = 0;
@@ -85,18 +72,15 @@ let pedalBrake = false;
 let steerAxis = 0;
 let steerDirect = false;
 let steerAngle = 0;
-let lastRemoved: InstanceId[] | null = null;
 let pointerDown: { x: number; y: number; id: string | null; at: number } | null = null;
 let lastEmptyTap = 0;
-let dragFromDock = false;
 let reframePending = false;
 let unlocked = allInstalled(state.a);
 let crashed = false;
 let completed = false;
 let driveHintHideAt = 0;
-let buildAnim: { name: SubsystemAnim; started: number } | null = null;
+let buildAnim: { name: StepMove; started: number } | null = null;
 let buildAnimHandle = 0;
-let seatCueTimer = 0;
 let handoverStarted = 0;
 let handoverBegan = 0;
 let handoverHandle = 0;
@@ -181,14 +165,6 @@ function pushKartFeel(): void {
   });
 }
 
-function isMobileUi(): boolean {
-  return window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
-}
-
-function seatRadius(): number {
-  return isMobileUi() ? 48 : 28;
-}
-
 mountChrome(chromeHost, {
   onResetBench: () => {
     if (mode === 'drive') resetDriveLine();
@@ -199,10 +175,7 @@ mountChrome(chromeHost, {
     else enterDrive();
   },
   onBuild: () => enterBuild(),
-  onPickGroup: (groupId) => pickOrPlaceGroup(groupId),
-  onDockPointerDown: (groupId, event) => beginDockDrag(groupId, event),
-  onRemove: () => removeInspected(),
-  onUndo: () => undoRemove(),
+  onPickCard: (id) => pickCard(id),
   onSteer: (value) => {
     steerAxis = value;
   },
@@ -215,7 +188,6 @@ mountChrome(chromeHost, {
   onPedals: (_gas, brake) => {
     pedalBrake = brake;
   },
-  onPlace: () => undefined,
   onReframe: () => {
     reframePending = true;
     if (mode === 'build' && allInstalled(state.a)) viewport.frameFinishedCar();
@@ -255,136 +227,49 @@ function setInstalled(ids: readonly string[]): void {
   paint();
 }
 
-function pickPart(id: string, autoFrame = true): void {
-  if (!isInstanceId(id) || state.a.includes(id)) return;
-  selected = id;
+/** One tap puts the right part on. A wrong one is tried on the car, which shakes it off. */
+function pickCard(id: string): void {
+  const step = currentStep(state.a);
+  if (!step || !isCardId(id) || mode !== 'build' || handoverRunning()) return;
   inspected = null;
-  paint();
-  if (autoFrame) frameSelectedSeat();
-}
-
-function nextOpenSeatId(part: InstanceId): string | null {
-  return mountTargets(part)[0]?.id ?? null;
-}
-
-function frameSelectedSeat(): void {
-  if (!selected || mode !== 'build' || dragFromDock || dragging) return;
-  const seatId = nextOpenSeatId(selected);
-  const world = seatId ? viewport.seatWorld(seatId) : null;
-  if (world) viewport.frameSeat(world);
-}
-
-function afterSeat(added: InstanceId[], installed: readonly string[]): void {
-  const last = added.at(-1) ?? null;
+  if (id !== step.card) {
+    tryWrongCard(id, step.spots);
+    return;
+  }
+  misses = 0;
+  tryUntil = 0;
+  viewport.stopTrying();
+  say(`${CARDS[id].label} on.`);
+  const added = step.parts.filter((part) => !state.a.includes(part));
   justPlaced = added;
-  selected = null;
-  inspected = null;
-  groupFocus = null;
-  showHint('');
+  const installed = [...state.a, ...added] as LabState['a'];
   if (allInstalled(installed)) {
     unlocked = true;
     reframePending = true;
     viewport.setFinishedFrame(true);
-    state = clampState({ ...state, a: installed as LabState['a'] });
+    state = clampState({ ...state, a: installed });
     startHandover();
     return;
   }
   setInstalled(installed);
-  const group = TRAY_GROUPS.find((item) => last && item.instances.includes(last));
-  if (group) showSeatCue(`${group.label} is on.`);
-  const anim = last ? subsystemCompletedBy(last, installed) : null;
-  if (anim) startSubsystemAnim(anim);
+  if (step.move) startStepMove(step.move);
 }
 
-function placeSelected(): void {
-  putSelectedInPlace();
-}
-
-function putSelectedInPlace(): void {
-  if (!selected) return;
-  const group = TRAY_GROUPS.find((item) => item.instances.includes(selected!));
-  if (!group) return;
-  const result = trySeatGroup(group.id, state.a);
-  if (!result.ok) {
-    neededGroup = neededTrayGroup(group.id, state.a);
-    showHint(result.hint ?? 'That part cannot attach yet.');
-    paint();
-    revealNeededGroup();
-    return;
-  }
-  neededGroup = null;
-  const added = result.installed.filter((id) => !state.a.includes(id));
-  afterSeat(added, result.installed);
-}
-
-function pickOrPlaceGroup(groupId: string): void {
-  const remaining = TRAY_GROUPS.find((group) => group.id === groupId);
-  if (remaining && remainingInGroup(remaining, state.a).length) {
-    if (selected && remaining.instances.includes(selected)) {
-      putSelectedInPlace();
-      return;
-    }
-    const result = trySeatGroup(groupId, state.a);
-    if (!result.ok) {
-      selected = null;
-      neededGroup = neededTrayGroup(groupId, state.a);
-      showHint(result.hint ?? 'That part cannot attach yet.');
-      paint();
-      revealNeededGroup();
-      return;
-    }
-    neededGroup = null;
-    showHint('');
-    const next = remainingInGroup(remaining, state.a)[0];
-    if (next) pickPart(next);
-    return;
-  }
-  const summary = placedGroupSummary(groupId);
-  if (!summary) return;
-  const fitted = TRAY_GROUPS.find((group) => group.id === groupId)?.instances.every((part) => state.a.includes(part));
-  if (!fitted) return;
-  inspected = null;
-  selected = null;
-  groupFocus = groupFocus === groupId ? null : groupId;
+function tryWrongCard(id: CardId, spots: readonly InstanceId[]): void {
+  // Fast tapping doesn't cut a tryout short.
+  if (performance.now() < tryUntil) return;
+  tryUntil = performance.now() + 800;
+  misses += 1;
+  const { label, looks, big } = CARDS[id];
+  say(`${label} won't stay on there.`);
+  viewport.tryWrong(looks, big ? spots.slice(0, 1) : spots);
   paint();
 }
 
-function beginDockDrag(groupId: string, event: PointerEvent): void {
-  if (mode !== 'build') return;
-  const id = groupPickId(groupId, state.a);
-  if (!id || !isInstanceId(id)) return;
-  pickPart(id, false);
-  dragging = id;
-  dragFromDock = true;
-  viewport.cancelCameraEase();
-  viewport.setOrbitEnabled(false);
-  const point = viewport.projectToPlane(event.clientX, event.clientY);
-  dragPoint = point ? viewport.magneticSnap(id, event.clientX, event.clientY, point) : null;
-  paint();
-}
-
-function seatPart(part: string, targetId: string | null): void {
-  if (!isInstanceId(part)) return;
-  if (!targetId) {
-    paint();
-    return;
-  }
-  const ready = canPlace(part, state.a);
-  if (!ready.ok) {
-    const group = TRAY_GROUPS.find((item) => item.instances.includes(part));
-    neededGroup = group ? neededTrayGroup(group.id, state.a) : null;
-    showHint((group ? trySeatGroup(group.id, state.a).hint : ready.hint) ?? 'That part cannot seat yet.');
-    paint();
-    revealNeededGroup();
-    return;
-  }
-  const result = tryPlace(part, targetId, state.a);
-  if (!result.ok) {
-    showHint(result.hint ?? 'That part cannot seat there yet.');
-    paint();
-    return;
-  }
-  afterSeat([part], result.installed);
+/** For screen readers. Everyone else sees it happen. */
+function say(text: string): void {
+  const el = document.querySelector<HTMLElement>('#build-says');
+  if (el) el.textContent = text;
 }
 
 /** Seats every part at once. Only the test scripts use it, through `__KIT__`. */
@@ -392,10 +277,8 @@ function instantBuild(): void {
   const alreadyDone = handoverDone && allInstalled(state.a);
   stopHandover(false);
   enterBuild();
-  selected = null;
   justPlaced = null;
   unlocked = true;
-  showHint('');
   state = clampState({ ...state, a: ALL_INSTANCE_IDS as unknown as LabState['a'] });
   reframePending = true;
   viewport.setFinishedFrame(true);
@@ -409,12 +292,12 @@ function instantBuild(): void {
 
 function resetBench(): void {
   enterBuild();
+  misses = 0;
+  tryUntil = 0;
+  viewport.stopTrying();
   state = defaultState();
-  selected = null;
   justPlaced = null;
   inspected = null;
-  groupFocus = null;
-  lastRemoved = null;
   pose = spawnPose();
   steerAngle = 0;
   steerAxis = 0;
@@ -423,7 +306,7 @@ function resetBench(): void {
   unlocked = false;
   crashed = false;
   completed = false;
-  stopSubsystemAnim();
+  stopStepMove();
   stopHandover(false);
   handoverDone = false;
   handoverHold = false;
@@ -434,9 +317,6 @@ function resetBench(): void {
   viewport.showBuildCues();
   viewport.setFinishedFrame(false);
   showRemix(false);
-  seatCue = '';
-  neededGroup = null;
-  showHint('');
   paint();
 }
 
@@ -476,18 +356,14 @@ function currentHandoverPhase(): HandoverPhase {
 
 function startHandover(): void {
   if (handoverDone) return;
-  stopSubsystemAnim();
+  stopStepMove();
   handoverReduced = prefersReducedMotion();
   handoverSkipped = false;
   handoverStarted = performance.now();
   handoverBegan = handoverStarted;
   handoverLiveAt = 0;
   handoverSkipAt = 0;
-  selected = null;
   inspected = null;
-  groupFocus = null;
-  showHint('');
-  seatCue = '';
   if (!driveWarmed) {
     viewport.warmupDrive();
     driveWarmed = true;
@@ -532,10 +408,7 @@ function arriveDrive(fromGas: boolean): void {
   mode = 'drive';
   driving = true;
   steerDirect = false;
-  selected = null;
   inspected = null;
-  groupFocus = null;
-  dragging = null;
   crashed = false;
   completed = false;
   pedalBrake = false;
@@ -628,16 +501,13 @@ function enterDrive(): void {
   mode = 'drive';
   driving = true;
   steerDirect = false;
-  selected = null;
   inspected = null;
-  groupFocus = null;
-  dragging = null;
   crashed = false;
   completed = false;
   pose = spawnPose();
   kart = freshKart();
   pedalBrake = false;
-  stopSubsystemAnim();
+  stopStepMove();
   viewport.restoreCarParts();
   endFall();
   viewport.setWheelPlants(pose.plants);
@@ -677,7 +547,6 @@ function enterBuild(): void {
   pushKartFeel();
   viewport.setMode('build');
   viewport.showBuildCues();
-  selected = null;
   paint();
   if (allInstalled(state.a)) viewport.frameFinishedCar();
 }
@@ -775,13 +644,13 @@ function driveLoop(now: number): void {
   }
 }
 
-function startSubsystemAnim(name: SubsystemAnim): void {
+function startStepMove(name: StepMove): void {
   buildAnim = { name, started: performance.now() };
   paint();
   if (!buildAnimHandle) buildAnimHandle = requestAnimationFrame(buildAnimLoop);
 }
 
-function stopSubsystemAnim(): void {
+function stopStepMove(): void {
   buildAnim = null;
   if (buildAnimHandle) cancelAnimationFrame(buildAnimHandle);
   buildAnimHandle = 0;
@@ -845,52 +714,11 @@ function showRemix(on: boolean): void {
   if (el) el.hidden = !on;
 }
 
-let seatCue = '';
-
-function showHint(text: string): void {
-  hint = text;
-  const el = document.querySelector<HTMLElement>('#mount-hint');
-  if (!el) return;
-  el.hidden = !text;
-  el.textContent = text;
-}
-
-function revealNeededGroup(): void {
-  if (!neededGroup) return;
-  const slot = document.querySelector<HTMLElement>(`[data-group="${neededGroup}"]`);
-  slot?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-}
-
-function showSeatCue(text: string): void {
-  seatCue = text;
-  if (seatCueTimer) window.clearTimeout(seatCueTimer);
-  paint();
-  seatCueTimer = window.setTimeout(() => {
-    seatCue = '';
-    seatCueTimer = 0;
-    paint();
-  }, 1200);
-}
-
 function inspectPart(id: InstanceId): void {
   const result = clickInstalledPart(state.a, id);
-  inspected = result.inspected;
-  groupFocus = null;
-  selected = null;
+  // A second tap on the same part puts its note away.
+  inspected = result.inspected === inspected ? null : result.inspected;
   paint();
-}
-
-function removeInspected(): void {
-  if (!inspected) return;
-  lastRemoved = [...state.a];
-  const result = removeInstalledPart(state.a, inspected);
-  setInstalled(result.installed);
-}
-
-function undoRemove(): void {
-  if (!lastRemoved) return;
-  setInstalled(lastRemoved);
-  lastRemoved = null;
 }
 
 function paint(): void {
@@ -908,11 +736,11 @@ function paint(): void {
   const onRoad = mode === 'drive' || handoverRunning();
   viewport.apply(car01, params, motion, state.step, {
     installed: mode === 'build' && !handoverRunning() ? state.a : ALL_INSTANCE_IDS,
-    selected: handoverRunning() ? null : selected,
+    low: Boolean(currentStep(state.a)?.low),
+    through: Boolean(currentStep(state.a)?.through),
+    missing: handoverRunning() ? [] : currentStep(state.a)?.parts ?? [],
     justPlaced,
     hovered: handoverRunning() ? null : hovered,
-    dragging: handoverRunning() ? null : dragging,
-    dragPoint,
     inspected: handoverRunning() ? null : inspected,
     mode,
   });
@@ -924,20 +752,13 @@ function paint(): void {
     viewport.warmupDrive();
     driveWarmed = true;
   }
-  const groupCopy = groupFocus ? placedGroupSummary(groupFocus) : null;
-  const inspectedCopy = groupCopy
-    ?? (inspected
-      ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
-      : null);
-  const next = selected ?? nextOpenPart(state.a);
+  const inspectedCopy = inspected
+    ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
+    : null;
   syncChrome(chromeHost, state, mode, inspectedCopy, { steer: steerAngle, speed: pose.speed }, allInstalled(state.a), {
-    placeLabel: next ? partLabel(next) : null,
-    placeable: next ? canPlace(next, state.a).ok : false,
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
-    inspectActions: Boolean(inspected),
-    neededGroup,
-    selected,
+    hopping: misses >= 2,
     keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
     hideTray: allInstalled(state.a) && !handoverRunning(),
@@ -953,8 +774,6 @@ function paint(): void {
   const hud = document.querySelector<HTMLElement>('#drive-hud');
   if (hud) hud.classList.toggle('is-entering', mode === 'drive' && controlsEntering);
   if (controlsEntering && handoverLiveAt && performance.now() - handoverLiveAt > 520) controlsEntering = false;
-  const cue = document.querySelector<HTMLElement>('#tray-cue');
-  if (cue && !cue.hidden && seatCue) cue.textContent = seatCue;
   justPlaced = null;
 
   const debug = {
@@ -975,8 +794,7 @@ function paint(): void {
     encode: () => hashFromState(state),
     canvas: () => viewport.canvas(),
     exporters: 0,
-    pickPart,
-    seatPart,
+    pickCard,
     autoAssemble: () => instantBuild(),
     resetBench,
     enterDrive,
@@ -1007,7 +825,6 @@ function paint(): void {
       pushKartFeel();
       paint();
     },
-    getHint: () => hint,
     getNote: () => '',
     getMode: () => mode,
     isDriving: () => driving,
@@ -1026,7 +843,6 @@ function paint(): void {
       scale: viewport.carScale(),
       size: viewport.carWorldSize(),
     }),
-    portScreenPoint: (id: string) => viewport.portScreenPoint(id),
     partScreenPoint: (id: string) => viewport.partScreenPoint(id),
     partWorldPoint: (id: string) => viewport.partWorldPoint(id),
     wheelWorldVertices: (id: string) => viewport.wheelWorldVertices(id),
@@ -1049,14 +865,11 @@ function paint(): void {
       paint();
     },
     closeup: () => viewport.closeup(),
-    seatWorld: (id: string) => viewport.seatWorld(id),
-    seatSelected: () => placeSelected(),
     explainPart: (id: string) => (isInstanceId(id) ? partReadout(id) : ''),
     getReadout: () => (inspected ? partReadout(inspected) : ''),
     inspectPart: (id: string) => {
       if (isInstanceId(id)) inspectPart(id);
     },
-    removeInspected,
     getInspected: () => inspected,
     getSteerAngle: () => steerAngle,
     getLookTarget: () => viewport.getLookTarget(),
@@ -1112,60 +925,30 @@ canvasHost.addEventListener(
     viewport.cancelCameraEase();
     const hit = viewport.pick(event.clientX, event.clientY);
     pointerDown = { x: event.clientX, y: event.clientY, id: hit.instanceId, at: performance.now() };
-    if (!selected && hit.instanceId && isInstanceId(hit.instanceId) && !state.a.includes(hit.instanceId)) {
-      dragging = hit.instanceId;
-      dragFromDock = false;
-      viewport.setOrbitEnabled(false);
-      pickPart(hit.instanceId, false);
-      event.stopImmediatePropagation();
-      event.preventDefault();
-    }
   },
   { capture: true },
 );
 canvasHost.addEventListener('pointermove', (event) => {
   const hit = viewport.pick(event.clientX, event.clientY);
   hovered = hit.instanceId;
-  if (dragging && isInstanceId(dragging)) {
-    const point = viewport.projectToPlane(event.clientX, event.clientY);
-    dragPoint = point ? viewport.magneticSnap(dragging, event.clientX, event.clientY, point) : dragPoint;
-    paint();
-    return;
-  }
   paint();
 });
 canvasHost.addEventListener('pointerup', (event) => {
-  if (dragFromDock) return;
   const dx = pointerDown ? event.clientX - pointerDown.x : 0;
   const dy = pointerDown ? event.clientY - pointerDown.y : 0;
   const elapsed = pointerDown ? performance.now() - pointerDown.at : 999;
-  const dragged = dragging;
   pointerDown = null;
-  dragging = null;
-  dragPoint = null;
   viewport.setOrbitEnabled(true);
   if (mode !== 'build') return;
   const hit = viewport.pick(event.clientX, event.clientY);
   const moved = Math.hypot(dx, dy);
   const tap = moved < 10 && elapsed < 300;
   if (!tap) {
-    if (dragged && moved >= 10 && !selected) seatDraggedPart(dragged, event.clientX, event.clientY);
-    else paint();
+    paint();
     return;
-  }
-  if (selected) {
-    const seat = placementSeat(selected, event.clientX, event.clientY, hit);
-    if (seat) {
-      putSelectedInPlace();
-      return;
-    }
   }
   if (hit.instanceId && isInstanceId(hit.instanceId) && state.a.includes(hit.instanceId)) {
     inspectPart(hit.instanceId);
-    return;
-  }
-  if (hit.instanceId && isInstanceId(hit.instanceId) && !state.a.includes(hit.instanceId)) {
-    pickPart(hit.instanceId);
     return;
   }
   const now = performance.now();
@@ -1177,52 +960,9 @@ canvasHost.addEventListener('pointerup', (event) => {
     return;
   }
   lastEmptyTap = now;
+  inspected = null;
+  paint();
 });
-
-window.addEventListener(
-  'pointermove',
-  (event) => {
-    if (!dragging || !isInstanceId(dragging)) return;
-    const point = viewport.projectToPlane(event.clientX, event.clientY);
-    dragPoint = point ? viewport.magneticSnap(dragging, event.clientX, event.clientY, point) : dragPoint;
-    paint();
-  },
-  { capture: true },
-);
-window.addEventListener('pointerup', (event) => {
-  if (!dragging || !isInstanceId(dragging)) return;
-  const part = dragging;
-  dragging = null;
-  dragPoint = null;
-  dragFromDock = false;
-  viewport.setOrbitEnabled(true);
-  seatDraggedPart(part, event.clientX, event.clientY);
-});
-
-function inferSeat(part: InstanceId, hostId: string | null): string | null {
-  if (!hostId) return null;
-  const targets = mountTargets(part);
-  const match = targets.find((target) => target.instance === hostId);
-  return match?.id ?? null;
-}
-
-function placementSeat(
-  part: InstanceId,
-  clientX: number,
-  clientY: number,
-  hit: { instanceId: string | null; seatId: string | null },
-): string | null {
-  const near = viewport.nearestSeat(part, clientX, clientY);
-  const forgiving = viewport.seatNear(mountTargets(part).map((target) => target.id), clientX, clientY, seatRadius());
-  return hit.seatId ?? inferSeat(part, hit.instanceId) ?? forgiving ?? (near && near.dist <= seatRadius() ? near.id : null);
-}
-
-function seatDraggedPart(part: InstanceId, clientX: number, clientY: number): void {
-  const hit = viewport.pick(clientX, clientY);
-  const seat = placementSeat(part, clientX, clientY, hit);
-  if (seat) seatPart(part, seat);
-  else paint();
-}
 
 const DRIVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 
@@ -1250,10 +990,6 @@ window.addEventListener('keydown', (event) => {
   if (mode === 'drive' && (key === ' ' || key.startsWith('arrow') || key === 'r')) {
     event.preventDefault();
     if (key === 'r') reassembleRetry();
-  }
-  if ((event.key === ' ' || event.key === 'Enter') && mode === 'build' && selected) {
-    event.preventDefault();
-    placeSelected();
   }
 });
 window.addEventListener('keyup', (event) => {
@@ -1287,7 +1023,8 @@ window.addEventListener(
 );
 
 paint();
-viewport.drawPartPictures(partPictures(chromeHost));
+setCardPictures(viewport.drawPartPictures(Object.entries(CARDS).map(([id, card]) => ({ id, looks: card.looks }))));
+paint();
 if (!prefersReducedMotion()) window.setTimeout(() => void viewport.loadCrew(), 1200);
 
 declare global {

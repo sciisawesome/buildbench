@@ -45,61 +45,11 @@ export const ALL_INSTANCE_IDS = [
 
 export type InstanceId = (typeof ALL_INSTANCE_IDS)[number];
 
-export interface TrayGroup {
-  id: string;
-  label: string;
-  instances: readonly InstanceId[];
-}
-
-export interface MountTarget {
-  id: string;
-  instance: string;
-  port: string;
-  label: string;
-}
-
 export interface PlaceResult {
   ok: boolean;
   hint: string | null;
   installed: InstanceId[];
 }
-
-const GROUP_NOTES: Record<string, string> = {
-  chassis: 'The ladder frame and cradle hold every axle, drivetrain, and steering mount in alignment.',
-  axle: 'Coil springs and pins let each wheel follow the road while the frame stays steady.',
-  steer: 'The battery, motor, driveshaft, and differential turn stored energy into rear-wheel torque.',
-  rack: 'The toothed rack and brass end-caps slide side to side in the open nose.',
-  column: 'The pinion and column turn cockpit rotation into rack travel.',
-  links: 'Tie-rods carry the sliding rack out to both front knuckles.',
-  kingpins: 'Vertical kingpins are the pivots the front wheels steer around.',
-  knuckles: 'Knuckles hang on the kingpins and swing both front tires together.',
-  wheel: 'The tilted brass wheel is the leverage that aims both front tires.',
-  caps: 'Slate calipers clamp the spinning rotors when you press Brake.',
-  body: 'The cutaway birch shell leaves the drivetrain, suspension, and steering visible.',
-  wheels: 'Rubber tires and brass hubcaps put motor torque and steering onto the road.',
-};
-
-export function placedGroupSummary(groupId: string): { name: string; note: string } | null {
-  const group = TRAY_GROUPS.find((item) => item.id === groupId);
-  const note = GROUP_NOTES[groupId];
-  if (!group || !note) return null;
-  return { name: group.label, note };
-}
-
-export const TRAY_GROUPS: readonly TrayGroup[] = [
-  { id: 'chassis', label: 'Frame', instances: ['chassis', 'cradle'] },
-  { id: 'axle', label: 'Springs', instances: ['susp-rl', 'susp-rr', 'susp-fl', 'susp-fr', 'susp-pins'] },
-  { id: 'steer', label: 'Power', instances: ['battery', 'motor', 'driveshaft', 'rear-axle', 'bearings'] },
-  { id: 'rack', label: 'Rack', instances: ['rack', 'caps'] },
-  { id: 'column', label: 'Column', instances: ['steer-pinion', 'column'] },
-  { id: 'links', label: 'Tie-rods', instances: ['link-l', 'link-r'] },
-  { id: 'kingpins', label: 'Kingpins', instances: ['kingpin-l', 'kingpin-r'] },
-  { id: 'knuckles', label: 'Knuckles', instances: ['knuckle-l', 'knuckle-r'] },
-  { id: 'wheel', label: 'Wheel', instances: ['steer-wheel'] },
-  { id: 'caps', label: 'Brakes', instances: ['rotor-fl', 'rotor-fr', 'rotor-rl', 'rotor-rr', 'caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr'] },
-  { id: 'body', label: 'Body', instances: ['body'] },
-  { id: 'wheels', label: 'Wheels', instances: ['wheel-rl', 'wheel-rr', 'wheel-fl', 'wheel-fr', 'hub-fl', 'hub-fr', 'hub-rl', 'hub-rr'] },
-];
 
 const REQUIRES: Record<InstanceId, readonly InstanceId[]> = {
   chassis: [],
@@ -159,38 +109,6 @@ const BODY_COVERS: readonly InstanceId[] = [
   'link-r',
 ];
 
-const DECK: MountTarget = { id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis deck' };
-
-const TARGETS: Partial<Record<InstanceId, readonly MountTarget[]>> = {
-  chassis: [{ id: 'workbench', instance: 'workbench', port: 'pad', label: 'Workbench pad' }],
-  rack: [{ id: 'chassis.rack-guide', instance: 'chassis', port: 'rack-guide', label: 'Rack guide channel' }],
-  'steer-pinion': [{ id: 'chassis.steer-mount', instance: 'chassis', port: 'steer-mount', label: 'Pinion boss' }],
-  caps: [{ id: 'rack.end-l', instance: 'rack', port: 'end-l', label: 'Rack end-caps' }],
-  'link-l': [
-    { id: 'rack.end-l', instance: 'rack', port: 'end-l', label: 'Left rack pin' },
-    { id: 'knuckle-l.arm-pin', instance: 'knuckle-l', port: 'arm-pin', label: 'Left steering-arm pin' },
-  ],
-  'link-r': [
-    { id: 'rack.end-r', instance: 'rack', port: 'end-r', label: 'Right rack pin' },
-    { id: 'knuckle-r.arm-pin', instance: 'knuckle-r', port: 'arm-pin', label: 'Right steering-arm pin' },
-  ],
-  'kingpin-l': [{ id: 'chassis.kingpin-l', instance: 'chassis', port: 'kingpin-l', label: 'Left kingpin boss' }],
-  'kingpin-r': [{ id: 'chassis.kingpin-r', instance: 'chassis', port: 'kingpin-r', label: 'Right kingpin boss' }],
-  'knuckle-l': [{ id: 'kingpin-l.pin', instance: 'kingpin-l', port: 'pin', label: 'Left kingpin' }],
-  'knuckle-r': [{ id: 'kingpin-r.pin', instance: 'kingpin-r', port: 'pin', label: 'Right kingpin' }],
-  column: [{ id: 'steer-pinion.pinion', instance: 'steer-pinion', port: 'pinion', label: 'Pinion shaft' }],
-  'rear-axle': [
-    { id: 'chassis.rear-bearing-l', instance: 'chassis', port: 'rear-bearing-l', label: 'Left rear journal' },
-    { id: 'chassis.rear-bearing-r', instance: 'chassis', port: 'rear-bearing-r', label: 'Right rear journal' },
-  ],
-  body: [{ id: 'chassis.deck', instance: 'chassis', port: 'deck', label: 'Chassis deck' }],
-  'steer-wheel': [{ id: 'column.wheel', instance: 'column', port: 'wheel', label: 'Column head' }],
-  'wheel-fl': [{ id: 'knuckle-l.stub', instance: 'knuckle-l', port: 'stub', label: 'Left knuckle stub' }],
-  'wheel-fr': [{ id: 'knuckle-r.stub', instance: 'knuckle-r', port: 'stub', label: 'Right knuckle stub' }],
-  'wheel-rl': [{ id: 'rear-axle.seat-l', instance: 'rear-axle', port: 'seat-l', label: 'Left rear axle seat' }],
-  'wheel-rr': [{ id: 'rear-axle.seat-r', instance: 'rear-axle', port: 'seat-r', label: 'Right rear axle seat' }],
-};
-
 export function isInstanceId(value: string): value is InstanceId {
   return (ALL_INSTANCE_IDS as readonly string[]).includes(value);
 }
@@ -224,22 +142,9 @@ export function stepFromInstalled(installed: readonly string[]): number {
   return ALL_INSTANCE_IDS.length;
 }
 
-export function remainingInGroup(group: TrayGroup, installed: readonly string[]): InstanceId[] {
-  const have = new Set(installed);
-  return group.instances.filter((id) => !have.has(id));
-}
-
-export function nextInGroup(group: TrayGroup, installed: readonly string[]): InstanceId | null {
-  return remainingInGroup(group, installed)[0] ?? null;
-}
-
 export function nextOpenPart(installed: readonly string[]): InstanceId | null {
   const have = new Set(installed);
   return ALL_INSTANCE_IDS.find((id) => !have.has(id)) ?? null;
-}
-
-export function physicalRequires(part: InstanceId): readonly InstanceId[] {
-  return REQUIRES[part];
 }
 
 export function missingPrereqs(part: InstanceId, installed: readonly string[]): InstanceId[] {
@@ -265,10 +170,6 @@ export function attachHint(part: InstanceId, installed: readonly string[]): stri
   return `${partLabel(part)} needs the ${partLabel(host).toLowerCase()} first.`;
 }
 
-export function mountTargets(part: InstanceId): readonly MountTarget[] {
-  return TARGETS[part] ?? [DECK];
-}
-
 export function canPlace(part: InstanceId, installed: readonly string[]): PlaceResult {
   if (installed.includes(part)) {
     return { ok: false, hint: 'That part is already on the car.', installed: uniqueInstalled(installed) };
@@ -281,125 +182,6 @@ export function canPlace(part: InstanceId, installed: readonly string[]): PlaceR
     return { ok: false, hint: attachHint(part, installed), installed: uniqueInstalled(installed) };
   }
   return { ok: true, hint: null, installed: uniqueInstalled([...installed, part]) };
-}
-
-export function nextLessonStepForGroup(
-  groupId: string,
-  installed: readonly string[],
-): (typeof CAR_LESSON)[number] | null {
-  const group = TRAY_GROUPS.find((item) => item.id === groupId);
-  if (!group) return null;
-  const have = new Set(installed);
-  return (
-    CAR_LESSON.find((step) =>
-      step.add.some((raw) => isInstanceId(raw) && group.instances.includes(raw) && !have.has(raw)),
-    ) ?? null
-  );
-}
-
-export function trySeatLessonStep(
-  step: (typeof CAR_LESSON)[number],
-  installed: readonly string[],
-  only?: readonly InstanceId[],
-): PlaceResult {
-  let current = uniqueInstalled(installed);
-  let seated = false;
-  for (const raw of step.add) {
-    if (!isInstanceId(raw) || current.includes(raw)) continue;
-    if (only && !only.includes(raw)) continue;
-    const ready = canPlace(raw, current);
-    if (!ready.ok) return ready;
-    current = ready.installed;
-    seated = true;
-  }
-  if (!seated) {
-    return { ok: false, hint: 'Those parts are already on the car.', installed: current };
-  }
-  return { ok: true, hint: null, installed: current };
-}
-
-export function groupForInstance(id: InstanceId): TrayGroup | undefined {
-  return TRAY_GROUPS.find((group) => group.instances.includes(id));
-}
-
-function groupNeedsWord(label: string): 'need' | 'needs' {
-  return /s$/.test(label) ? 'need' : 'needs';
-}
-
-export function neededTrayGroup(groupId: string, installed: readonly string[]): string | null {
-  const group = TRAY_GROUPS.find((item) => item.id === groupId);
-  const step = nextLessonStepForGroup(groupId, installed);
-  if (!group || !step) return null;
-  let current = uniqueInstalled(installed);
-  for (const raw of step.add) {
-    if (!isInstanceId(raw) || current.includes(raw) || !group.instances.includes(raw)) continue;
-    const ready = canPlace(raw, current);
-    if (ready.ok) {
-      current = ready.installed;
-      continue;
-    }
-    if (OPEN_NOSE.has(raw) && current.includes('body')) return 'body';
-    if (raw === 'body') {
-      const missing = BODY_COVERS.find((id) => !current.includes(id));
-      return missing ? groupForInstance(missing)?.id ?? null : null;
-    }
-    const host = missingPrereqs(raw, current)[0];
-    return host ? groupForInstance(host)?.id ?? null : null;
-  }
-  return null;
-}
-
-export function trayRefusalHint(groupId: string, installed: readonly string[]): string {
-  const group = TRAY_GROUPS.find((item) => item.id === groupId);
-  const neededId = neededTrayGroup(groupId, installed);
-  const needed = TRAY_GROUPS.find((item) => item.id === neededId);
-  if (group && needed && needed.id !== group.id) {
-    return `${group.label} ${groupNeedsWord(group.label)} ${needed.label} first.`;
-  }
-  const fallback = trySeatLessonStep(nextLessonStepForGroup(groupId, installed) ?? CAR_LESSON[0]!, installed, group?.instances);
-  return fallback.hint ?? 'That part cannot attach yet.';
-}
-
-export function trySeatGroup(groupId: string, installed: readonly string[]): PlaceResult {
-  const group = TRAY_GROUPS.find((item) => item.id === groupId);
-  const step = nextLessonStepForGroup(groupId, installed);
-  if (!group || !step) {
-    return { ok: false, hint: 'Those parts are already on the car.', installed: uniqueInstalled(installed) };
-  }
-  const result = trySeatLessonStep(step, installed, group.instances);
-  if (result.ok) return result;
-  return { ...result, hint: trayRefusalHint(groupId, installed) };
-}
-
-export function groupCanSeat(groupId: string, installed: readonly string[]): boolean {
-  return trySeatGroup(groupId, installed).ok;
-}
-
-export function readyGroupIds(installed: readonly string[]): string[] {
-  return TRAY_GROUPS.filter((group) => groupCanSeat(group.id, installed)).map((group) => group.id);
-}
-
-export function trayCue(installed: readonly string[], selected: string | null = null): string {
-  if (allInstalled(installed)) return '';
-  if (selected) return 'This is where it goes.';
-  return '';
-}
-
-export function tryPlace(part: string, targetId: string, installed: readonly string[]): PlaceResult {
-  if (!isInstanceId(part)) {
-    return { ok: false, hint: 'Pick a part from the tray first.', installed: uniqueInstalled(installed) };
-  }
-  const ready = canPlace(part, installed);
-  if (!ready.ok) return ready;
-  const targets = mountTargets(part);
-  if (!targets.some((target) => target.id === targetId)) {
-    return {
-      ok: false,
-      hint: 'That seat belongs to a different part. Slide this piece onto its matching boss, axle, or stub.',
-      installed: uniqueInstalled(installed),
-    };
-  }
-  return ready;
 }
 
 export function allInstalled(installed: readonly string[]): boolean {
@@ -481,39 +263,12 @@ export function partLabel(id: InstanceId): string {
   }
 }
 
-export function buildWhisper(installed: readonly string[]): string {
-  void installed;
-  return '';
-}
-
 export function currentLessonStep(installed: readonly string[]): (typeof CAR_LESSON)[number] | null {
   const next = nextOpenPart(installed);
   if (!next) return CAR_LESSON[CAR_LESSON.length - 1] ?? null;
   return CAR_LESSON.find((step) => step.add.includes(next)) ?? null;
 }
 
-export function openLessonStep(installed: readonly string[]): (typeof CAR_LESSON)[number] | null {
-  const next = nextOpenPart(installed);
-  if (!next) return null;
-  return CAR_LESSON.find((step) => step.add.includes(next)) ?? null;
-}
-
 export function stepCaption(installed: readonly string[]): string {
   return currentLessonStep(installed)?.caption ?? '';
-}
-
-/** Small moves that show what a finished group does. Nothing rolls or turns around before the car is complete. */
-export type SubsystemAnim = 'suspension' | 'steering' | 'brakes';
-
-const ANIM_AT: Record<number, SubsystemAnim> = {
-  5: 'suspension',
-  15: 'steering',
-  17: 'brakes',
-};
-
-export function subsystemCompletedBy(part: InstanceId, installed: readonly string[]): SubsystemAnim | null {
-  const step = CAR_LESSON.find((item) => item.add.includes(part));
-  if (!step || !ANIM_AT[step.n]) return null;
-  if (!step.add.every((id) => installed.includes(id))) return null;
-  return ANIM_AT[step.n] ?? null;
 }

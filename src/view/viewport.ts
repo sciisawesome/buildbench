@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { requirePart } from '../framework/parts-lookup';
-import { CLAY_ROUGHNESS, ThreeSink, type MaterialRole } from '../framework/sink-three';
+import { ThreeSink, type MaterialRole } from '../framework/sink-three';
 import type { AssemblyBuild, MotionState, ParamValues } from '../framework/types';
 import { DEFAULT_CLEARANCE } from '../framework/types';
 import { instanceParams } from '../engine/assembly';
-import { solveAssembly } from '../engine/assembly';
 import { seatSlideOffset } from '../engine/bench';
-import { ALL_INSTANCE_IDS, isInstanceId, mountTargets, type InstanceId } from '../engine/build-flow';
+import { ALL_INSTANCE_IDS, isInstanceId } from '../engine/build-flow';
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
 import { chaseCameraOffset, headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { figureEightPoint } from '../engine/course';
@@ -22,6 +20,9 @@ import type { StuntPotato } from '../engine/stunt';
 import { partLoose, partSeated, type Fall } from '../engine/fall';
 import { easeInOut, easeSoft } from '../engine/handover';
 import { Tater } from './tater';
+import { makeOddThing, Tryout } from './tryout';
+import { prefersReducedMotion } from '../engine/handover';
+import type { OddThing } from '../engine/build-steps';
 import { STUDIO, StudioLight, contactShadow, shadowFloor } from './studio';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
@@ -29,11 +30,14 @@ export type LabMode = 'build' | 'drive';
 
 export interface ViewportBuildView {
   installed: readonly string[];
-  selected: InstanceId | null;
+  /** Parts of the current step. They show as gray shapes where they belong. */
+  missing: readonly string[];
+  /** Looks at the car from down low, for the parts that go under the frame. */
+  low: boolean;
+  /** Shows the gray shape through whatever is in front of it. */
+  through: boolean;
   justPlaced: string | readonly string[] | null;
   hovered: string | null;
-  dragging: string | null;
-  dragPoint: THREE.Vector3 | null;
   inspected: string | null;
   mode: LabMode;
 }
@@ -43,9 +47,11 @@ interface InstanceView {
   root: THREE.Object3D;
 }
 
-const SNAP_PX = 48;
-
-const WHITE = new THREE.Color('#FFFFFF');
+const MISSING_PALE = new THREE.Color(PALETTE.tableShade);
+const MISSING_DARK = new THREE.Color(PALETTE.aluminum);
+/** Parts that go on together land one after another. */
+const SETTLE_MS = 340;
+const SETTLE_GAP_MS = 45;
 
 /** Each wheel, then the parts that ride up and down with it. */
 const CORNERS = [
@@ -95,6 +101,8 @@ export class Viewport {
   private lastTaterTick = 0;
   private glideFrom = -1e6;
   private hillPitch = 0;
+  private readonly tryout = new Tryout();
+  private shaking = false;
   private fall: Fall | null = null;
   private fallStep = 0;
   private flying = new Map<string, FlyingPart>();
@@ -111,7 +119,6 @@ export class Viewport {
   private contactShadows: THREE.Group | null = null;
   private crashCam = false;
   private crashShake = 0;
-  private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -10);
   private settle = new Map<string, number>();
   private hoverLift = new Map<string, number>();
   private explode = 0;
@@ -132,6 +139,7 @@ export class Viewport {
   private framedWidth = 0;
   private framedHeight = 0;
   private finishedFrame = false;
+  private lowView = false;
   private inspectHold: { pos: THREE.Vector3; look: THREE.Vector3; hideFloor: boolean } | null = null;
   private emptyBench = true;
   private camAnimMs = 500;
@@ -213,6 +221,7 @@ export class Viewport {
     this.scene.add(this.tracks);
     this.ripples.name = 'snap-ripples';
     this.scene.add(this.ripples);
+    this.scene.add(this.tryout.root);
 
     this.resize();
     this.applyModeCamera(this.mode, false);
@@ -227,8 +236,8 @@ export class Viewport {
   }
 
   /** Draws the real parts for the tray, with the same light and finish as the bench. */
-  drawPartPictures(targets: ReadonlyArray<{ parts: readonly string[]; canvas: HTMLCanvasElement }>): void {
-    const css = 96;
+  drawPartPictures(pictures: ReadonlyArray<{ id: string; looks: readonly string[] }>): Map<string, HTMLCanvasElement> {
+    const css = 128;
     const ratio = Math.min(window.devicePixelRatio, 2);
     const size = this.renderer.getSize(new THREE.Vector2());
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1000);
@@ -240,33 +249,71 @@ export class Viewport {
     stage.add(key);
     this.renderer.setSize(css, css, false);
     this.renderer.setClearColor(PALETTE.page, 0);
-    for (const { parts, canvas } of targets) {
-      const root = new THREE.Group();
-      for (const part of parts) {
-        const copy = this.instances.get(part)?.root.clone();
-        if (!copy) continue;
-        copy.position.set(0, 0, 0);
-        copy.quaternion.identity();
-        copy.visible = true;
-        root.add(copy);
-      }
-      stage.add(root);
-      const box = new THREE.Box3().setFromObject(root, true);
-      const center = box.getCenter(new THREE.Vector3());
-      camera.position.copy(center).add(new THREE.Vector3(198, 150, 220));
-      camera.lookAt(center);
+    const drawn = new Map<string, HTMLCanvasElement>();
+    for (const { id, looks } of pictures) {
+      const root = this.copyParts(looks);
+      camera.position.set(198, 150, 220);
+      camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
-      const seen = new THREE.Box3().setFromObject(root, true).applyMatrix4(camera.matrixWorldInverse);
-      const half = (Math.max(seen.max.x - seen.min.x, seen.max.y - seen.min.y) / 2) * 0.92;
-      Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
+      // Measured as the camera sees it, so every picture fills its card.
+      const seenFrom = new THREE.Group();
+      seenFrom.applyMatrix4(camera.matrixWorldInverse);
+      seenFrom.add(root);
+      const seen = new THREE.Box3().setFromObject(seenFrom, true);
+      stage.add(root);
+      const middle = seen.getCenter(new THREE.Vector3());
+      const half = (Math.max(seen.max.x - seen.min.x, seen.max.y - seen.min.y) / 2) * 1.06;
+      Object.assign(camera, { left: middle.x - half, right: middle.x + half, top: middle.y + half, bottom: middle.y - half });
       camera.updateProjectionMatrix();
       this.renderer.render(stage, camera);
+      const canvas = document.createElement('canvas');
       canvas.width = canvas.height = css * ratio;
       canvas.getContext('2d')?.drawImage(this.renderer.domElement, 0, 0, canvas.width, canvas.height);
+      drawn.set(id, canvas);
       stage.remove(root);
     }
     this.renderer.setClearColor(PALETTE.page, 1);
     this.renderer.setSize(size.x, size.y, true);
+    return drawn;
+  }
+
+  /** Loose copies in their real colors, even while the parts themselves show as gray shapes. */
+  private copyParts(looks: readonly string[]): THREE.Group {
+    const group = new THREE.Group();
+    for (const look of looks) {
+      const part = this.instances.get(look)?.root;
+      const copy = part ? part.clone() : makeOddThing(look as OddThing);
+      if (part) {
+        copy.position.set(0, 0, 0);
+        copy.quaternion.identity();
+      }
+      copy.visible = true;
+      copy.traverse((child) => {
+        if (!part || !(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshStandardMaterial)) return;
+        const own = child.material.clone();
+        const clay = child.material.userData.clay;
+        if (clay instanceof THREE.Color) own.color.copy(clay);
+        child.material = own;
+        child.castShadow = true;
+      });
+      group.add(copy);
+    }
+    return group;
+  }
+
+  /** Tries the wrong part on the car, in the places where the right ones are missing. */
+  tryWrong(looks: readonly string[], spots: readonly string[]): void {
+    const places = spots.flatMap((id) => {
+      const root = this.instances.get(id)?.root;
+      return root ? [new THREE.Box3().setFromObject(root, true).getCenter(new THREE.Vector3())] : [];
+    });
+    const hand = new THREE.Vector3(0, -0.7, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    const from = this.camera.position.clone().addScaledVector(hand, this.camera.position.length() * 0.55);
+    this.tryout.start(() => this.copyParts(looks), places, from, performance.now(), prefersReducedMotion());
+  }
+
+  stopTrying(): void {
+    this.tryout.stop();
   }
 
   setExplode(amount: number): void {
@@ -685,18 +732,20 @@ export class Viewport {
     if (view.justPlaced) {
       const placed = typeof view.justPlaced === 'string' ? [view.justPlaced] : view.justPlaced;
       const nowPlaced = performance.now();
-      for (const id of placed) {
-        this.settle.set(id, nowPlaced);
+      placed.forEach((id, i) => {
+        this.settle.set(id, nowPlaced + i * SETTLE_GAP_MS);
         this.spawnRipple(id);
-      }
+      });
     }
+    const sameBench = this.lastApply?.view.mode === 'build' && this.mode === 'build';
     this.lastApply = { build, params, state, view: { ...view, justPlaced: null } };
     this.mode = view.mode;
     if (view.mode === 'build' && !this.handoverActive) {
       const empty = !installed.has('chassis');
-      if (empty !== this.emptyBench) {
+      if (empty !== this.emptyBench || view.low !== this.lowView) {
         this.emptyBench = empty;
-        if (!this.finishedFrame) this.applyModeCamera('build', false);
+        this.lowView = view.low;
+        if (!this.finishedFrame) this.applyModeCamera('build', sameBench && !empty);
       }
     }
     const now = performance.now();
@@ -705,22 +754,21 @@ export class Viewport {
       const item = this.instances.get(inst.id);
       if (!item) continue;
       const onCar = installed.has(inst.id);
-      const dragging = view.dragging === inst.id;
-      const preview = view.mode === 'build' && view.selected === inst.id && !onCar && !dragging;
-        item.root.visible = view.mode === 'build' ? onCar || dragging || preview : onCar;
+      const missing = view.mode === 'build' && !onCar && view.missing.includes(inst.id);
+      const settle = this.settle.get(inst.id);
+      item.root.visible = missing || (onCar && (settle === undefined || now >= settle));
       if (!item.root.visible) continue;
 
       if (this.yardSale) {
         item.root.visible = onCar;
         continue;
       }
-      if (onCar && !dragging) {
+      if (onCar || missing) {
         if (item.root.parent !== this.carRoot) this.carRoot.add(item.root);
         const pose = state.transforms[inst.id];
         if (!pose) continue;
-        const settle = this.settle.get(inst.id);
         const slide = settle === undefined ? [0, 0, 0] : seatSlideOffset(isInstanceId(inst.id) ? inst.id : 'chassis');
-        const t = settle === undefined ? 1 : springSettle((now - settle) / 280);
+        const t = settle === undefined ? 1 : springSettle((now - settle) / SETTLE_MS);
         const explode = this.explode;
         const hover = view.hovered === inst.id || view.inspected === inst.id ? this.hoverAmount(inst.id, now) : 0;
         item.root.position.set(
@@ -730,32 +778,20 @@ export class Viewport {
         );
         item.root.quaternion.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]);
         this.spinMechanisms(item.root, inst.id, state);
-      } else if (dragging && view.dragPoint) {
-        if (item.root.parent !== this.scene) this.scene.add(item.root);
-        item.root.position.copy(view.dragPoint);
-      } else if (preview) {
-        if (item.root.parent !== this.scene) this.scene.add(item.root);
-        const pose = state.transforms[inst.id];
-        if (pose) {
-          item.root.position.set(pose.position[0], pose.position[1] + 7, pose.position[2]);
-          item.root.quaternion.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]);
-        }
-      } else {
-        if (item.root.parent !== this.scene) this.scene.add(item.root);
-        const hover = view.hovered === inst.id || view.selected === inst.id ? this.hoverAmount(inst.id, now) : 0;
-        item.root.position.set(0, 14 + hover, 0);
       }
 
       item.root.traverse((child) => {
         if (child instanceof THREE.Mesh) {
+          child.castShadow = !missing;
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           for (const mat of mats) {
             if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
             const ghosted = this.ghost && inst.id === 'chassis';
             mat.userData.clay ??= mat.color.clone();
             mat.color.copy(mat.userData.clay as THREE.Color);
-            // A part waiting to be placed is pale but solid, so its insides don't show through each other.
-            if (preview) mat.color.lerp(WHITE, 0.45);
+            if (missing) mat.color.copy(MISSING_PALE);
+            mat.polygonOffset = missing && view.through;
+            mat.polygonOffsetUnits = -60000;
             mat.transparent = ghosted;
             mat.opacity = ghosted ? 0.55 : 1;
             mat.emissive.set(ghosted ? PALETTE.clayTeal : '#000000');
@@ -766,7 +802,7 @@ export class Viewport {
       });
     }
 
-    this.syncSeats(build, params, state, view);
+    this.syncSeats(params, view);
     this.driver.visible = false;
     this.syncContactShadows(params, view.installed);
   }
@@ -1049,62 +1085,6 @@ export class Viewport {
     return this.pick(clientX, clientY).seatId;
   }
 
-  projectToPlane(clientX: number, clientY: number, y = 12): THREE.Vector3 | null {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    this.dragPlane.constant = -y;
-    const point = new THREE.Vector3();
-    const hit = this.raycaster.ray.intersectPlane(this.dragPlane, point);
-    return hit ? point : null;
-  }
-
-  nearestSeat(part: InstanceId, clientX: number, clientY: number): { id: string; dist: number } | null {
-    let best: { id: string; dist: number } | null = null;
-    for (const target of mountTargets(part)) {
-      const screen = this.portScreenPoint(target.id);
-      if (!screen) continue;
-      const dist = Math.hypot(screen.x - clientX, screen.y - clientY);
-      if (!best || dist < best.dist) best = { id: target.id, dist };
-    }
-    return best;
-  }
-
-  magneticSnap(part: InstanceId, clientX: number, clientY: number, point: THREE.Vector3): THREE.Vector3 {
-    const near = this.nearestSeat(part, clientX, clientY);
-    if (!near || near.dist > SNAP_PX) return point;
-    const world = this.seatWorld(near.id);
-    if (!world) return point;
-    const pull = 1 - near.dist / SNAP_PX;
-    return new THREE.Vector3(
-      point.x + (world[0] - point.x) * pull,
-      point.y + (world[1] + 4 - point.y) * pull,
-      point.z + (world[2] - point.z) * pull,
-    );
-  }
-
-  seatWorld(portId: string): [number, number, number] | null {
-    const marker = this.seats.children.find((child) => child.userData.seatId === portId);
-    if (!marker) return null;
-    const world = new THREE.Vector3();
-    marker.getWorldPosition(world);
-    return [world.x, world.y, world.z];
-  }
-
-  portScreenPoint(portId: string): { x: number; y: number } | null {
-    const marker = this.seats.children.find((child) => child.userData.seatId === portId);
-    if (!marker) return null;
-    const world = new THREE.Vector3();
-    marker.getWorldPosition(world);
-    const projected = world.project(this.camera);
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    return {
-      x: rect.left + ((projected.x + 1) / 2) * rect.width,
-      y: rect.top + ((-projected.y + 1) / 2) * rect.height,
-    };
-  }
-
   partScreenPoint(instanceId: string): { x: number; y: number } | null {
     const item = this.instances.get(instanceId);
     if (!item || !item.root.visible) return null;
@@ -1339,6 +1319,9 @@ export class Viewport {
     } else if (this.emptyBench) {
       this.targetCam.set(148, 112, 164);
       this.targetLook.set(0, 2, 0);
+    } else if (this.lowView) {
+      this.targetCam.set(208, 49, 262);
+      this.targetLook.set(0, 24, 0);
     } else if (portrait) {
       this.targetCam.set(292, 178, 328);
       this.targetLook.set(0, 12, 0);
@@ -1358,22 +1341,6 @@ export class Viewport {
       this.camera.lookAt(this.targetLook);
       this.controls.update();
     }
-  }
-
-  frameSeat(world: [number, number, number]): void {
-    if (this.mode === 'drive') return;
-    this.follow = false;
-    const portrait = (this.host.clientWidth || 800) < 760;
-    const side = world[2] < -4 ? -1 : 1;
-    const along = world[0] < -8 ? -1 : 1;
-    const dx = portrait ? 248 : 196;
-    const dy = portrait ? 156 : 176;
-    const dz = portrait ? 276 : 214;
-    this.targetLook.set(world[0], portrait ? world[1] - 22 : -6, world[2]);
-    this.targetCam.set(world[0] + along * dx, world[1] + dy, world[2] + side * dz);
-    this.fitTarget();
-    this.onOwnView?.(false);
-    this.beginCameraAnim(350);
   }
 
   setOnCameraIdle(handler: (() => void) | null): void {
@@ -1438,6 +1405,7 @@ export class Viewport {
     const { top, bottom } = this.freeSpace();
     const free = bottom - top;
     if (free < 80) return;
+    const narrow = (this.host.clientWidth || 800) < height * 0.85;
     const probe = this.camera.clone();
     const away = new THREE.Vector3();
     const up = new THREE.Vector3();
@@ -1461,7 +1429,8 @@ export class Viewport {
           }
         }
       }
-      const zoom = Math.max(1, (low - high) / free, side / 0.96);
+      // A phone has little width to spare, so there the car also comes closer until it fills it.
+      const zoom = Math.max(narrow ? 0.4 : 1, (low - high) / free, side / 0.96);
       away.subVectors(this.targetCam, this.targetLook).multiplyScalar(zoom);
       this.targetCam.copy(this.targetLook).add(away);
       const middle = height / 2 + ((high + low) / 2 - height / 2) / zoom;
@@ -1483,17 +1452,6 @@ export class Viewport {
     }
     return this.camera.position.distanceTo(this.defaultCam) > 8
       || flatDistance(this.controls.target, this.defaultLook) > 4;
-  }
-
-  seatNear(partSeatIds: readonly string[], clientX: number, clientY: number, radius: number): string | null {
-    let best: { id: string; dist: number } | null = null;
-    for (const id of partSeatIds) {
-      const screen = this.portScreenPoint(id);
-      if (!screen) continue;
-      const dist = Math.hypot(screen.x - clientX, screen.y - clientY);
-      if (dist <= radius && (!best || dist < best.dist)) best = { id, dist };
-    }
-    return best?.id ?? null;
   }
 
   private framedFov(width: number, height: number): number {
@@ -1676,46 +1634,34 @@ export class Viewport {
     });
   }
 
-  private syncSeats(
-    build: AssemblyBuild,
-    params: ParamValues,
-    state: MotionState,
-    view: ViewportBuildView,
-  ): void {
+  /** The empty bench has a soft shadow where the frame goes. */
+  private syncSeats(params: ParamValues, view: ViewportBuildView): void {
     while (this.seats.children.length) {
       const child = this.seats.children[0];
       if (!child) break;
       this.seats.remove(child);
       disposeObject(child);
     }
-    if (view.mode !== 'build' || this.handoverActive) return;
-    if (!view.installed.includes('chassis')) {
-      const ghost = makeChassisGhost(params);
-      // Once the frame is picked, it stands here itself.
-      const slab = ghost.getObjectByName('slab');
-      if (slab) slab.visible = view.selected !== 'chassis';
-      ghost.userData.seatId = 'workbench';
-      this.seats.add(ghost);
-    }
-    if (!view.selected) return;
-    const assembly = solveAssembly(build, params);
-    for (const target of mountTargets(view.selected)) {
-      const cue = makeSeatCue();
-      cue.userData.seatId = target.id;
-      if (target.id === 'workbench') {
-        cue.position.set(0, 1.1, 0);
-      } else {
-        const port = assembly.ports[target.instance]?.[target.port];
-        const pose = state.transforms[target.instance] ?? assembly.poses[target.instance];
-        if (port) {
-          const host = state.transforms[target.instance];
-          const rest = assembly.poses[target.instance];
-          const point = host && rest ? followHost(port.position, rest, host) : port.position;
-          const lift = target.port === 'kingpin-l' || target.port === 'kingpin-r' || target.port === 'steer-mount' ? 3.4 : 0;
-          cue.position.set(point[0], point[1] + lift, point[2]);
-        } else if (pose) cue.position.set(pose.position[0], pose.position[1], pose.position[2]);
-      }
-      this.seats.add(cue);
+    if (view.mode !== 'build' || this.handoverActive || view.installed.includes('chassis')) return;
+    const contact = contactShadow(chassisLength(params) * 1.3, chassisWidth(params) * 1.5);
+    contact.position.y = 0.3;
+    this.seats.add(contact);
+  }
+
+  /** The gray shapes breathe slowly, and step aside while a wrong part is being tried. */
+  private showMissing(now: number): void {
+    const view = this.lastApply?.view;
+    if (!view || view.mode !== 'build') return;
+    const glow = 0.5 - Math.cos(now / 420) * 0.5;
+    for (const id of view.missing) {
+      const root = this.instances.get(id)?.root;
+      if (!root || view.installed.includes(id)) continue;
+      root.visible = !this.tryout.active;
+      root.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+          child.material.color.lerpColors(MISSING_PALE, MISSING_DARK, glow);
+        }
+      });
     }
   }
 
@@ -1740,7 +1686,7 @@ export class Viewport {
     const now = performance.now();
     const wasSettling = this.settle.size > 0;
     for (const [id, started] of this.settle) {
-      if (now - started >= 280) this.settle.delete(id);
+      if (now - started >= SETTLE_MS) this.settle.delete(id);
     }
     for (let i = this.ripples.children.length - 1; i >= 0; i -= 1) {
       const ring = this.ripples.children[i];
@@ -1759,6 +1705,12 @@ export class Viewport {
     if (this.lastApply && (wasSettling || this.settle.size > 0 || this.ripples.children.length)) {
       const saved = this.lastApply;
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
+    }
+    this.showMissing(now);
+    const lean = this.tryout.step(now);
+    if (lean || this.shaking) {
+      this.carRoot.rotation.x = lean;
+      this.shaking = lean !== 0;
     }
     if (this.handoverEase !== 'none' && !this.follow && !this.crashCam) {
       if (this.handoverEase === 'arc') this.applyHandoverArc(easeSoft(this.handoverCamT));
@@ -1788,10 +1740,6 @@ export class Viewport {
       this.floor.visible = !this.inspectHold.hideFloor && this.mode !== 'drive';
     }
     else if (!this.follow && this.handoverEase === 'none') this.controls.update();
-    for (const cue of this.seats.children) {
-      const ring = cue.getObjectByName('seat-ring');
-      if (ring) ring.quaternion.copy(this.camera.quaternion);
-    }
     if (this.road.visible) this.road.step(now);
     if (this.yardSale) this.stepYardSale(this.yardSlow ? 0.2 / 60 : 1 / 60);
     if (!this.heroCapture) this.renderer.render(this.scene, this.camera);
@@ -2005,62 +1953,6 @@ function springSettle(t: number): number {
 function cubicBezier(t: number): number {
   const u = 1 - t;
   return 1 - u * u * u;
-}
-
-function followHost(
-  world: readonly [number, number, number],
-  rest: { position: readonly [number, number, number]; rotation: readonly [number, number, number, number] },
-  host: { position: readonly [number, number, number]; rotation: readonly [number, number, number, number] },
-): [number, number, number] {
-  const local = new THREE.Vector3(world[0] - rest.position[0], world[1] - rest.position[1], world[2] - rest.position[2]);
-  const restQ = new THREE.Quaternion(rest.rotation[0], rest.rotation[1], rest.rotation[2], rest.rotation[3]);
-  local.applyQuaternion(restQ.invert());
-  const hostQ = new THREE.Quaternion(host.rotation[0], host.rotation[1], host.rotation[2], host.rotation[3]);
-  local.applyQuaternion(hostQ);
-  return [host.position[0] + local.x, host.position[1] + local.y, host.position[2] + local.z];
-}
-
-function makeChassisGhost(params: ParamValues): THREE.Group {
-  const group = new THREE.Group();
-  const length = chassisLength(params);
-  const width = chassisWidth(params);
-  const y = chassisCenterY(params);
-  const fill = new THREE.Mesh(
-    new RoundedBoxGeometry(length, 3, width, 3, 1.2),
-    new THREE.MeshStandardMaterial({
-      color: PALETTE.clayFrame,
-      roughness: CLAY_ROUGHNESS,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    }),
-  );
-  fill.name = 'slab';
-  fill.position.y = y;
-  const contact = contactShadow(length * 1.3, width * 1.5);
-  contact.position.y = 0.3;
-  const hit = new THREE.Mesh(
-    new THREE.BoxGeometry(length, 6, width),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-  );
-  hit.position.y = y;
-  group.add(fill, contact, hit);
-  return group;
-}
-
-function makeSeatCue(): THREE.Group {
-  const group = new THREE.Group();
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(4.4, 0.6, 12, 40),
-    new THREE.MeshBasicMaterial({ color: PALETTE.clayTeal, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, toneMapped: false }),
-  );
-  ring.name = 'seat-ring';
-  const hit = new THREE.Mesh(
-    new THREE.SphereGeometry(8, 10, 10),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-  );
-  group.add(ring, hit);
-  return group;
 }
 
 function makeDriveMarks(): THREE.Group {
