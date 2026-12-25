@@ -56,6 +56,8 @@ const viewport = new Viewport(viewportHost);
 let state = bootState();
 /** Wrong cards tried on this step. After two, the right one starts to hop. */
 let misses = 0;
+/** The right card hops to show that it wants a tap. */
+let pointed = false;
 let tryUntil = 0;
 let justPlaced: string[] | null = null;
 let hovered: string | null = null;
@@ -176,6 +178,10 @@ mountChrome(chromeHost, {
   },
   onBuild: () => enterBuild(),
   onPickCard: (id) => pickCard(id),
+  onSwipeCards: () => {
+    pointed = true;
+    paint();
+  },
   onSteer: (value) => {
     steerAxis = value;
   },
@@ -203,7 +209,7 @@ viewport.setFreeSpace(() => {
   // The headline collapses to a dot on phones, where the header is the lower edge.
   const top = headline && headline.height > 2 ? headline.bottom : header?.bottom ?? 0;
   const tray = chromeHost.querySelector('#parts-dock')?.getBoundingClientRect();
-  const trayRoom = tray && tray.height > 0 ? window.innerHeight - tray.top + 44 : 40;
+  const trayRoom = tray && tray.height > 0 ? window.innerHeight - tray.top + (window.innerHeight < 480 ? 12 : 44) : 40;
   return { top: top + 14, bottom: window.innerHeight - trayRoom };
 });
 viewport.setOnOwnView((own) => {
@@ -237,6 +243,7 @@ function pickCard(id: string): void {
     return;
   }
   misses = 0;
+  pointed = false;
   tryUntil = 0;
   viewport.stopTrying();
   say(`${CARDS[id].label} on.`);
@@ -293,6 +300,7 @@ function instantBuild(): void {
 function resetBench(): void {
   enterBuild();
   misses = 0;
+  pointed = false;
   tryUntil = 0;
   viewport.stopTrying();
   state = defaultState();
@@ -758,7 +766,7 @@ function paint(): void {
   syncChrome(chromeHost, state, mode, inspectedCopy, { steer: steerAngle, speed: pose.speed }, allInstalled(state.a), {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
-    hopping: misses >= 2,
+    hopping: pointed || misses >= 2 || state.a.length === 0,
     keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
     hideTray: allInstalled(state.a) && !handoverRunning(),

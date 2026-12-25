@@ -13,6 +13,8 @@ export interface ControlHandlers {
   onDrive: () => void;
   onBuild: () => void;
   onPickCard: (id: string) => void;
+  /** Someone swiped the cards sideways, looking for more of them. */
+  onSwipeCards: () => void;
   onSteer: (value: number) => void;
   onSteerDirect: (direct: boolean) => void;
   onThrottle: (value: number) => void;
@@ -32,7 +34,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.innerHTML = `
     <header class="top-bar">
       <div class="brand-lockup">
-        <a class="brand-link" href="https://nightlab.dev"><span>← ${STUDIO_NAME}</span></a>
+        <a class="brand-link" href="https://nightlab.dev"><img src="${import.meta.env.BASE_URL}notanegg.png" alt="" width="58" height="46" draggable="false" /><span>${STUDIO_NAME}</span></a>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-build" aria-pressed="true">Build</button>
@@ -55,7 +57,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock">${CARD_SLOT.repeat(3)}</div>
-      <p class="build-dots" id="build-dots" role="img">${'<i></i>'.repeat(BUILD_STEPS.length)}</p>
+      <p class="build-line" id="build-line"></p>
       <p class="quiet-label" id="build-says" role="status"></p>
     </div>
     <div class="lap-chip" id="lap-chip" hidden>
@@ -117,10 +119,12 @@ function syncCards(root: HTMLElement, installed: readonly string[], hopping: boo
         );
       }
     });
-    const dots = root.querySelector<HTMLElement>('#build-dots');
-    dots?.setAttribute('aria-label', `${done} of ${BUILD_STEPS.length} on the car`);
-    dots?.querySelectorAll('i').forEach((dot, i) => dot.classList.toggle('is-on', i < done));
   }
+  // Counts down in words: dots here look like more pages to swipe to.
+  const line = root.querySelector<HTMLElement>('#build-line');
+  const left = BUILD_STEPS.length - done;
+  const text = done === 0 || hopping ? 'Tap the missing part' : left === 1 ? 'Last part' : `${left} parts to go`;
+  if (line && line.textContent !== text) line.textContent = text;
   for (const slot of dock.querySelectorAll<HTMLElement>('.part-slot')) {
     slot.classList.toggle('is-hopping', hopping && slot.dataset.card === step.card);
   }
@@ -139,29 +143,71 @@ function setReadout(el: Element, text: string): void {
   );
 }
 
-/** A tap picks a card. Dragging it up onto the car and letting go does the same. */
-function bindCards(root: HTMLElement, handlers: ControlHandlers): void {
-  const dock = root.querySelector<HTMLElement>('#parts-dock');
-  if (!dock) return;
-  let held: { id: string; pointer: number; y: number } | null = null;
-  const cardAt = (event: Event) => (event.target as Element | null)?.closest?.<HTMLElement>('.part-slot')?.dataset.card;
+/** A finger is never quite still, so a touch that moves less than this is a tap. */
+const TAP_SLACK = 24;
 
-  dock.addEventListener('pointerdown', (event) => {
-    const id = cardAt(event);
-    held = id ? { id, pointer: event.pointerId, y: event.clientY } : null;
+/**
+ * A tap picks a card. A part dragged up follows the finger, and letting go picks it too.
+ * There are no more cards to the side, so a sideways swipe only makes the row give a little and spring back.
+ */
+function bindCards(root: HTMLElement, handlers: ControlHandlers): void {
+  const tray = root.querySelector<HTMLElement>('#parts-edge');
+  const dock = root.querySelector<HTMLElement>('#parts-dock');
+  if (!tray || !dock) return;
+  let held: { slot: HTMLElement | null; pointer: number; x: number; y: number; lifted: boolean } | null = null;
+  let handled = false;
+  const slotAt = (event: Event) => (event.target as Element | null)?.closest?.<HTMLElement>('.part-slot') ?? null;
+  const pick = (slot: HTMLElement | null) => {
+    if (slot?.dataset.card) handlers.onPickCard(slot.dataset.card);
+  };
+  const move = (el: HTMLElement | null | undefined, x: number, y: number, springs = false) => {
+    if (!el) return;
+    el.classList.toggle('is-springing', springs);
+    el.style.translate = x || y ? `${x}px ${y}px` : '';
+  };
+  const pictureOf = (slot: HTMLElement | null) => slot?.querySelector<HTMLElement>('.part-picture');
+
+  tray.addEventListener('pointerdown', (event) => {
+    handled = false;
+    if (held || event.button !== 0) return;
+    held = { slot: slotAt(event), pointer: event.pointerId, x: event.clientX, y: event.clientY, lifted: false };
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (!held || held.pointer !== event.pointerId) return;
+    const dx = event.clientX - held.x;
+    const dy = event.clientY - held.y;
+    if (held.slot && dy < -TAP_SLACK) held.lifted = true;
+    if (held.lifted) {
+      move(dock, 0, 0, true);
+      move(pictureOf(held.slot), dx, dy);
+    } else {
+      move(dock, Math.max(-28, Math.min(28, dx * 0.3)), 0);
+    }
   });
   window.addEventListener('pointerup', (event) => {
     if (!held || held.pointer !== event.pointerId) return;
-    const { id, y } = held;
+    const { slot, x, y, lifted } = held;
     held = null;
-    if (y - event.clientY > 60) handlers.onPickCard(id);
+    // The click that follows belongs to this same touch.
+    handled = true;
+    const picked = lifted ? y - event.clientY > TAP_SLACK : Math.hypot(event.clientX - x, event.clientY - y) <= TAP_SLACK;
+    move(dock, 0, 0, true);
+    move(pictureOf(slot), 0, 0, !picked);
+    if (picked) pick(slot);
+    else if (!lifted) handlers.onSwipeCards();
   });
-  window.addEventListener('pointercancel', () => {
+  window.addEventListener('pointercancel', (event) => {
+    if (!held || held.pointer !== event.pointerId) return;
+    move(dock, 0, 0, true);
+    move(pictureOf(held.slot), 0, 0, true);
     held = null;
   });
+  // Keeps Safari from turning the swipe into a page bounce, which would take the finger away from the card.
+  tray.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false });
+  // Keyboards and screen readers click without a finger.
   dock.addEventListener('click', (event) => {
-    const id = cardAt(event);
-    if (id) handlers.onPickCard(id);
+    if (!handled) pick(slotAt(event));
+    handled = false;
   });
 }
 

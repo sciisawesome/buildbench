@@ -33,6 +33,9 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   background: var(--page);
   color: var(--ink);
   font: 500 17px/1.35 var(--font);
@@ -131,20 +134,16 @@ canvas,
   padding: calc(18px + var(--safe-top)) var(--column) 18px;
 }
 
-/* The logo and the way back to the studio are one link. */
+/* The logo and the way back to the studio are one link, the same size as on the homepage. */
 .brand-link {
   display: inline-flex;
   align-items: center;
-  width: 150px;
+  gap: 12px;
   min-height: 46px;
-  background: url("/crew.png") left center / 150px auto no-repeat;
+  color: var(--ink);
+  font: 400 17px/1.1 var(--title-font);
+  text-decoration: none;
   white-space: nowrap;
-}
-
-/* The logo already says it. The words are for screen readers. */
-.brand-link span {
-  position: absolute;
-  clip-path: inset(50%);
 }
 
 .brand-title {
@@ -246,6 +245,8 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
   justify-items: center;
   gap: 8px;
   transition: opacity 250ms ease, transform 250ms ease;
+  pointer-events: auto;
+  touch-action: none;
 }
 
 /* Three big cards in thumb reach. They always fit, so there is nothing to swipe. */
@@ -291,31 +292,23 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
 }
 
 .part-slot.is-hopping .part-picture {
-  animation: card-hop 900ms ease-in-out infinite;
+  animation: card-hop 1300ms ease-in-out infinite;
+}
+
+/* Lets go of a finger and springs home. */
+.is-springing {
+  transition: translate 320ms cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 
 @keyframes card-hop {
-  0%, 45%, 100% { transform: none; }
-  15% { transform: translateY(-16px) rotate(-4deg); }
-  30% { transform: translateY(0) scale(1.06, 0.92); }
+  0%, 40%, 100% { transform: none; }
+  12% { transform: translateY(-16px) rotate(-4deg); }
+  26% { transform: translateY(0) scale(1.06, 0.92); }
 }
 
-.build-dots {
-  display: flex;
-  gap: 8px;
-}
-
-.build-dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ink);
-  opacity: 0.16;
-  transition: opacity 200ms ease;
-}
-
-.build-dots i.is-on {
-  opacity: 1;
+.build-line {
+  color: var(--muted);
+  font-size: 16px;
 }
 
 /* Read out by screen readers only. */
@@ -558,15 +551,19 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
   }
 
   .brand-link {
-    width: 112px;
-    height: 44px;
-    min-height: 0;
-    padding: 0;
-    background-size: contain;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .brand-link img {
+    width: auto;
+    height: 38px;
   }
 
   .mode-tabs {
     gap: 14px;
+    margin-left: 8px;
   }
 
   .mode-tabs button {
@@ -614,12 +611,6 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
 }
 
 @media (max-width: 380px) {
-  /* The full row of eggs would be too small to read here. */
-  .brand-link {
-    width: 44px;
-    background-image: url("/logo.png");
-  }
-
   .top-bar {
     gap: 10px;
   }
@@ -630,6 +621,38 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
 
   .top-actions button {
     font-size: 13px;
+  }
+}
+
+/* A phone on its side: smaller cards leave room for the car. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .top-bar {
+    padding-block: calc(8px + var(--safe-top)) 8px;
+  }
+
+  .maker-mark {
+    display: none;
+  }
+
+  .part-picture {
+    width: 60px;
+    height: 60px;
+  }
+
+  .parts-edge {
+    gap: 2px;
+  }
+}
+
+@media (max-width: 350px) {
+  /* No room for the name next to Build and Drive. "Made by Notanegg." is just below. */
+  .brand-link span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .mode-tabs {
+    margin-left: 0;
   }
 }
 
