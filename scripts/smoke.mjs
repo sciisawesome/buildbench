@@ -165,7 +165,7 @@ try {
   }
   if (kitBits.includes('drive-unit')) throw new Error('drive tower is still on the car');
   const desktopPads = await page.evaluate(() => document.querySelector('#drive-hud')?.textContent ?? '');
-  if (!/STEER/.test(desktopPads) || !/GAS/.test(desktopPads) || !/BRAKE/.test(desktopPads)) {
+  if (!/Steer/.test(desktopPads) || !/Gas/.test(desktopPads) || !/Brake/.test(desktopPads)) {
     throw new Error('desktop drive console missing');
   }
 
@@ -178,7 +178,7 @@ try {
     };
   });
   if (desktopDriveUi.hudHidden) throw new Error('drive instrument HUD is hidden');
-  if (!/STEER/.test(desktopDriveUi.hudText) || !/GAS/.test(desktopDriveUi.hudText)) {
+  if (!/Steer/.test(desktopDriveUi.hudText) || !/Gas/.test(desktopDriveUi.hudText)) {
     throw new Error('desktop drive console is hidden');
   }
   await page.keyboard.down('w');

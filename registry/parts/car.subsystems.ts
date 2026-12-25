@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
+import { CLAY_ROUGHNESS } from '../../src/framework/sink-three';
 import { PALETTE } from '../../src/view/palette';
 import {
   axleY,
@@ -14,8 +15,9 @@ import {
   springZ,
 } from '../../src/engine/layout';
 
-const SLATE = '#3B424A';
-const ALUMINUM = '#B8BEC6';
+const TEAL = PALETTE.clayTeal;
+const DEEP = PALETTE.clayTealDeep;
+const CREAM = PALETTE.clayCream;
 
 function tag(handle: unknown, name: string): unknown {
   (handle as { name: string }).name = name;
@@ -23,10 +25,10 @@ function tag(handle: unknown, name: string): unknown {
 }
 
 function coilSpring(height: number, at: [number, number, number]): THREE.Group {
-  const turns = 7;
+  const turns = 5;
   const steps = turns * 18;
   const radius = 1.72;
-  const wire = 0.38;
+  const wire = 0.5;
   const points: THREE.Vector3[] = [];
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
@@ -36,7 +38,7 @@ function coilSpring(height: number, at: [number, number, number]): THREE.Group {
   const curve = new THREE.CatmullRomCurve3(points);
   const mesh = new THREE.Mesh(
     new THREE.TubeGeometry(curve, steps, wire, 8, false),
-    new THREE.MeshStandardMaterial({ color: PALETTE.birch, roughness: 0.62, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: TEAL, roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -47,7 +49,7 @@ function coilSpring(height: number, at: [number, number, number]): THREE.Group {
   return group;
 }
 
-function paint(handle: unknown, color: string, roughness: number, metalness: number): void {
+function paint(handle: unknown, color: string): void {
   const root = handle as THREE.Object3D;
   root.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
@@ -55,8 +57,6 @@ function paint(handle: unknown, color: string, roughness: number, metalness: num
     if (!(source instanceof THREE.MeshStandardMaterial)) return;
     const mat = source.clone();
     mat.color.set(color);
-    mat.roughness = roughness;
-    mat.metalness = metalness;
     child.material = mat;
   });
 }
@@ -138,13 +138,13 @@ export const batteryPack: PartPrimitive = {
   mechanical: { massHint: 'medium', notes: 'A slate-aluminum cell block that stores the energy for the drive motor.' },
   draw(_p, _ctx, sink) {
     const caseMesh = sink.box([22, 4.2, 16], [0, 0, 0]);
-    paint(caseMesh, SLATE, 0.62, 0.42);
+    paint(caseMesh, TEAL);
     const ribA = sink.box([18, 0.5, 1.1], [0, 2.2, -4]);
     const ribB = sink.box([18, 0.5, 1.1], [0, 2.2, 0]);
     const ribC = sink.box([18, 0.5, 1.1], [0, 2.2, 4]);
-    paint(ribA, ALUMINUM, 0.38, 0.62);
-    paint(ribB, ALUMINUM, 0.38, 0.62);
-    paint(ribC, ALUMINUM, 0.38, 0.62);
+    paint(ribA, CREAM);
+    paint(ribB, CREAM);
+    paint(ribC, CREAM);
     return { root: sink.union([caseMesh, ribA, ribB, ribC]) };
   },
 };
@@ -158,11 +158,11 @@ export const driveMotor: PartPrimitive = {
   mechanical: { rotates: true, massHint: 'medium', notes: 'A compact motor that turns stored energy into shaft torque.' },
   draw(_p, _ctx, sink) {
     const body = sink.cylinder(4.6, 10, 'x', [2, 0, 0]);
-    paint(body, SLATE, 0.5, 0.48);
+    paint(body, TEAL);
     const bell = sink.cylinder(3.2, 2.2, 'x', [-4.2, 0, 0]);
-    paint(bell, ALUMINUM, 0.36, 0.6);
+    paint(bell, CREAM);
     const shaftMesh = sink.cylinder(1.05, 8, 'x', [0, 0, 0]);
-    paint(shaftMesh, ALUMINUM, 0.32, 0.7);
+    paint(shaftMesh, CREAM);
     const pivot = new THREE.Group();
     pivot.name = 'motor-shaft';
     pivot.position.set(-8.2, 0, 0);
@@ -182,11 +182,11 @@ export const driveshaft: PartPrimitive = {
   draw(_p, ctx, sink) {
     const span = driveshaftSpan(ctx.build);
     const shaft = tag(sink.cylinder(1.05, span.length, 'x'), 'driveshaft-shaft');
-    paint(shaft, ALUMINUM, 0.34, 0.66);
+    paint(shaft, CREAM);
     const frontCoupling = sink.cylinder(1.9, 2.4, 'x', [span.length / 2 - 0.4, 0, 0]);
-    paint(frontCoupling, SLATE, 0.48, 0.4);
+    paint(frontCoupling, DEEP);
     const rearCoupling = sink.cylinder(2.3, 2.6, 'x', [-span.length / 2 + 0.5, 0, 0]);
-    paint(rearCoupling, SLATE, 0.48, 0.4);
+    paint(rearCoupling, DEEP);
     return { root: sink.union([shaft, frontCoupling, rearCoupling]) };
   },
 };
@@ -202,8 +202,8 @@ export const axleBearings: PartPrimitive = {
     const z = halfKingpin(ctx.build);
     const left = sink.tube(3.4, 2.15, 2.4, 'z', [0, 0, -z]);
     const right = sink.tube(3.4, 2.15, 2.4, 'z', [0, 0, z]);
-    paint(left, ALUMINUM, 0.36, 0.58);
-    paint(right, ALUMINUM, 0.36, 0.58);
+    paint(left, CREAM);
+    paint(right, CREAM);
     return { root: sink.union([left, right]) };
   },
 };
@@ -217,9 +217,9 @@ export const brakeRotor: PartPrimitive = {
   mechanical: { rotates: true, massHint: 'light', notes: 'A machined disc on the hub that the caliper can grip.' },
   draw(_p, _ctx, sink) {
     const disc = tag(sink.cylinder(10.5, 0.8, 'z', [0, 0, 0]), 'rotor-disc');
-    paint(disc, ALUMINUM, 0.42, 0.58);
+    paint(disc, CREAM);
     const hat = sink.cylinder(3.2, 1.4, 'z', [0, 0, 0.6]);
-    paint(hat, ALUMINUM, 0.4, 0.55);
+    paint(hat, CREAM);
     return { root: sink.union([disc, hat]) };
   },
 };
@@ -233,11 +233,11 @@ export const brakeCaliper: PartPrimitive = {
   mechanical: { massHint: 'light', notes: 'A slate-anodized caliper that clamps inward on the rotor when you brake.' },
   draw(_p, _ctx, sink) {
     const body = sink.box([3.4, 7.2, 3.2], [0, 6.2, 0]);
-    paint(body, SLATE, 0.58, 0.36);
+    paint(body, DEEP);
     const bridge = sink.box([8.2, 2.2, 2.6], [0, 9.2, 0]);
-    paint(bridge, SLATE, 0.58, 0.36);
+    paint(bridge, DEEP);
     const pad = tag(sink.box([1.15, 4.4, 2.2], [2.4, 6.2, 0.2]), 'caliper-pad');
-    paint(pad, SLATE, 0.72, 0.22);
+    paint(pad, DEEP);
     return { root: sink.union([body, bridge, pad]) };
   },
 };

@@ -33,7 +33,7 @@ import {
   type LabState,
 } from './state/url';
 import { Viewport, type LabMode } from './view/viewport';
-import { groupPickId, mountChrome, syncChrome } from './ui/controls';
+import { groupPickId, mountChrome, partPictures, syncChrome } from './ui/controls';
 import { TRAY_GROUPS } from './engine/build-flow';
 import { partLabel } from './engine/build-flow';
 import { createKart, stepKart, type KartState } from './engine/kart';
@@ -1212,6 +1212,7 @@ window.addEventListener(
 );
 
 paint();
+viewport.drawPartPictures(partPictures(chromeHost));
 
 declare global {
   interface Window {

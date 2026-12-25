@@ -156,7 +156,7 @@ async function assertDriveHud(page, label) {
       world: window.__KIT__.roadSummary(),
     };
   });
-  if (!/LAP \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
+  if (!/Lap \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
   if (hud.lapBg !== 'rgb(255, 255, 255)') fail(`${label} lap bg ${hud.lapBg}`);
   if (!hud.world.finish || hud.world.boosts !== 0) fail(`${label} markers ${JSON.stringify(hud.world)}`);
   if (hud.drift) fail(`${label} drift button still present`);

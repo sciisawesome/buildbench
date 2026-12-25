@@ -1,39 +1,11 @@
 import * as THREE from 'three';
-import { closedCurbIndices, closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
+import { closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { CLAY_ROUGHNESS } from '../framework/sink-three';
 import { PALETTE } from './palette';
+import { contactShadow, shadowFloor } from './studio';
 import { createRevealUniforms, ensureRoadRevealAttributes, patchRevealTree, setReveal, setStripReveal, type RevealUniforms } from './reveal';
 import { projectRoad, roadLength } from '../engine/road';
-
-const ASPHALT = '#4A4E54';
-const CURB = '#D5D8DC';
-const MARK = '#F4F5F7';
-const GROUND = '#F7F8FA';
-const BERM = '#F7F8FA';
-const SAGE = '#B5C2B7';
-const BIRCH_CROWN = '#DFC8A6';
-const BIRCH = '#E5CBA7';
-
-function asphaltTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = 'rgb(244, 245, 247)';
-    ctx.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 1400; i += 1) {
-      const tone = 90 + Math.floor(Math.random() * 50);
-      ctx.fillStyle = `rgba(${tone}, ${tone}, ${tone}, 0.22)`;
-      ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 1);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1, 1);
-  return texture;
-}
 
 function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: number, drop: number): THREE.BufferGeometry {
   const positions: number[] = [];
@@ -64,86 +36,82 @@ function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: numb
   return geometry;
 }
 
-function lineBoxes(samples: readonly RoadSample[], half: number, dashed: boolean): THREE.Group {
+function laneMarks(samples: readonly RoadSample[]): THREE.Group {
   const group = new THREE.Group();
-  const stations = samples;
-  const mat = new THREE.MeshStandardMaterial({
-    color: MARK,
-    roughness: 0.72,
-    metalness: 0,
-    transparent: true,
-    opacity: dashed ? 0.85 : 0.72,
-  });
-  const stride = dashed ? 5 : 3;
-  const marks: number[] = [];
-  for (let i = 0; i < stations.length - 1; i += stride) {
-    if (!(dashed && Math.floor(i / stride) % 2 === 1)) marks.push(i);
-  }
-  if (!marks.includes(stations.length - 2)) marks.push(stations.length - 2);
-  for (const i of marks) {
-    const sample = stations[i];
+  const mat = new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0 });
+  for (let i = 0; i < samples.length - 1; i += 6) {
+    const sample = samples[i];
     if (!sample) continue;
-    const sides = dashed ? [0] : [-1, 1];
-    for (const side of sides) {
-      const edge = dashed ? 0 : half * 0.92 * side;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(dashed ? 18 : 14, 0.42, dashed ? 3.6 : 1.5),
-        mat,
-      );
-      mesh.position.set(sample.x + sample.nx * edge, sample.height + 0.55, sample.z + sample.nz * edge);
-      mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 2;
-      ensureRoadRevealAttributes(mesh.geometry, sample.s, edge);
-      group.add(mesh);
-    }
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(5, 1.2, 30, 3, 0.55), mat);
+    mesh.position.set(sample.x, sample.height + 0.1, sample.z);
+    mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
+    mesh.receiveShadow = true;
+    ensureRoadRevealAttributes(mesh.geometry, sample.s, 0);
+    group.add(mesh);
   }
   return group;
 }
 
-function curbStrips(samples: readonly RoadSample[], inner: number, outer: number, height: number): THREE.BufferGeometry {
+const EDGE_STEPS = 8;
+
+/** A rounded rim along both sides of the road. */
+function roadEdge(samples: readonly RoadSample[], inner: number, outer: number, height: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const roadS: number[] = [];
   const roadLat: number[] = [];
-  samples.forEach((sample) => {
-    for (const side of [-1, 1] as const) {
-      positions.push(
-        sample.x + sample.nx * inner * side,
-        sample.height + height,
-        sample.z + sample.nz * inner * side,
-        sample.x + sample.nx * outer * side,
-        sample.height + height * 0.28,
-        sample.z + sample.nz * outer * side,
-      );
-      roadS.push(sample.s, sample.s);
-      roadLat.push(inner * side, outer * side);
-    }
+  const indices: number[] = [];
+  const middle = (inner + outer) / 2;
+  const reach = (outer - inner) / 2;
+  const row = EDGE_STEPS + 1;
+  [-1, 1].forEach((side, strip) => {
+    const base = strip * samples.length * row;
+    samples.forEach((sample, station) => {
+      for (let k = 0; k <= EDGE_STEPS; k += 1) {
+        const angle = (k / EDGE_STEPS) * Math.PI;
+        const lat = (middle - Math.cos(angle) * reach) * side;
+        positions.push(sample.x + sample.nx * lat, sample.height - 1 + Math.sin(angle) * (height + 1), sample.z + sample.nz * lat);
+        roadS.push(sample.s);
+        roadLat.push(lat);
+        if (station === samples.length - 1 || k === EDGE_STEPS) continue;
+        const a = base + station * row + k;
+        const b = a + row;
+        if (side === 1) indices.push(a, b, a + 1, a + 1, b, b + 1);
+        else indices.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    });
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('roadS', new THREE.Float32BufferAttribute(roadS, 1));
   geometry.setAttribute('roadLat', new THREE.Float32BufferAttribute(roadLat, 1));
-  geometry.setIndex(closedCurbIndices(samples.length));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
 }
 
-function tree(x: number, z: number, y: number, sage: boolean): THREE.Group {
+const CROWNS = [PALETTE.clayTeal, PALETTE.clayBody, PALETTE.clayFrame];
+
+/** A potato-shaped tree, painted like the car. */
+function tree(x: number, z: number, y: number, index: number): THREE.Group {
   const group = new THREE.Group();
+  const size = 1 + ((index * 7) % 4) * 0.14;
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.7, 1.05, 16, 10),
-    new THREE.MeshStandardMaterial({ color: BIRCH, roughness: 0.82, metalness: 0 }),
+    new THREE.CylinderGeometry(2.2, 2.8, 26, 20),
+    new THREE.MeshStandardMaterial({ color: PALETTE.clayWood, roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
-  trunk.position.y = 8;
-  trunk.castShadow = true;
+  trunk.position.y = 12;
   const crown = new THREE.Mesh(
-    new THREE.SphereGeometry(sage ? 6.4 : 5.6, 16, 12),
-    new THREE.MeshStandardMaterial({ color: sage ? SAGE : BIRCH_CROWN, roughness: 0.9, metalness: 0 }),
+    new THREE.SphereGeometry(17, 40, 28),
+    new THREE.MeshStandardMaterial({ color: CROWNS[index % CROWNS.length], roughness: CLAY_ROUGHNESS, metalness: 0 }),
   );
-  crown.position.y = 18;
-  crown.scale.set(1, 0.82, 1);
-  crown.castShadow = true;
-  group.add(trunk, crown);
+  crown.position.y = 42;
+  crown.scale.set(1, 1.3, 1);
+  trunk.castShadow = crown.castShadow = true;
+  trunk.receiveShadow = crown.receiveShadow = true;
+  const contact = contactShadow(46, 34);
+  contact.position.y = 0.4;
+  group.add(trunk, crown, contact);
+  group.scale.setScalar(size);
   group.position.set(x, y, z);
   return group;
 }
@@ -160,67 +128,34 @@ export class RoadScene {
     const samples = roadSamples();
     const half = roadHalfWidth(68);
     const asphalt = new THREE.Mesh(
-      ribbonGeometry(samples, half, 0, 28),
-      new THREE.MeshStandardMaterial({
-        color: ASPHALT,
-        map: asphaltTexture(),
-        roughness: 0.92,
-        metalness: 0,
-        side: THREE.DoubleSide,
-      }),
+      ribbonGeometry(samples, half + 2, 0, 1),
+      new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
     );
     asphalt.receiveShadow = true;
     asphalt.castShadow = false;
     asphalt.name = 'asphalt';
 
-    const curbMat = new THREE.MeshStandardMaterial({ color: CURB, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
-    const curb = new THREE.Mesh(curbStrips(samples, half + 1.4, half + 9, 4), curbMat);
-    curb.castShadow = true;
+    const curb = new THREE.Mesh(
+      roadEdge(samples, half, half + 11, 4.5),
+      new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0, side: THREE.DoubleSide }),
+    );
     curb.receiveShadow = true;
     curb.name = 'stone-curb';
 
-    const berm = new THREE.Mesh(
-      ribbonGeometry(samples, half + 46, -1.2, 16),
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: new THREE.Color(BERM),
-        emissiveIntensity: 0.42,
-        roughness: 0.96,
-        metalness: 0,
-        side: THREE.DoubleSide,
-      }),
-    );
-    berm.receiveShadow = true;
-    berm.name = 'sage-berm';
+    // The roadside is the white page. It only catches shadows.
+    const roadside = new THREE.Mesh(ribbonGeometry(samples, half + 110, -1.2, 0), shadowFloor());
+    roadside.receiveShadow = true;
+    roadside.name = 'roadside';
 
-    const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(2600, 64),
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: new THREE.Color(GROUND),
-        emissiveIntensity: 0.42,
-        roughness: 0.96,
-        metalness: 0,
-      }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -16;
-    ground.receiveShadow = true;
-    ground.name = 'stone-ground';
-
-    const marks = lineBoxes(samples, half, true);
+    const marks = laneMarks(samples);
     marks.name = 'lane-marks';
-    const shoulders = lineBoxes(samples, half, false);
-    shoulders.name = 'shoulder-lines';
 
-    this.root.add(ground, berm, asphalt, curb, marks, shoulders);
+    this.root.add(roadside, asphalt, curb, marks);
     this.addFinish(samples[0]!, half);
     this.addLandmarks(samples, half);
     patchRevealTree(asphalt, this.reveal);
-    patchRevealTree(berm, this.reveal);
     patchRevealTree(curb, this.reveal);
     patchRevealTree(marks, this.reveal);
-    patchRevealTree(shoulders, this.reveal);
     const finish = this.root.getObjectByName('start-finish');
     if (finish) patchRevealTree(finish, this.reveal);
     this.root.visible = false;
@@ -252,10 +187,10 @@ export class RoadScene {
     for (let row = 0; row < rows; row += 1) {
       for (let col = 0; col < cols; col += 1) {
         const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(span / cols - 0.4, 0.16, 11),
+          new THREE.BoxGeometry(span / cols, 0.16, 12),
           new THREE.MeshStandardMaterial({
-            color: (row + col) % 2 === 0 ? PALETTE.tire : PALETTE.lane,
-            roughness: 0.78,
+            color: (row + col) % 2 === 0 ? PALETTE.clayTire : PALETTE.roadEdge,
+            roughness: CLAY_ROUGHNESS,
             metalness: 0,
           }),
         );
@@ -285,24 +220,12 @@ export class RoadScene {
       const sample = usable[i];
       if (!sample) continue;
       const side = planted % 2 === 0 ? 1 : -1;
-      const offset = half + 28 + (planted % 3) * 8;
-      trees.add(tree(sample.x + sample.nx * offset * side, sample.z + sample.nz * offset * side, sample.height - 1, planted % 2 === 0));
+      const offset = half + 44 + (planted % 3) * 12;
+      trees.add(tree(sample.x + sample.nx * offset * side, sample.z + sample.nz * offset * side, sample.height - 1.2, planted));
       planted += 1;
     }
-    const posts = new THREE.Group();
-    posts.name = 'road-posts';
-    const postMat = new THREE.MeshStandardMaterial({ color: BIRCH, roughness: 0.8, metalness: 0 });
-    const stoneMat = new THREE.MeshStandardMaterial({ color: CURB, roughness: 0.88, metalness: 0 });
-    for (let i = 0; i < 4; i += 1) {
-      const sample = usable[Math.floor((i + 1) * usable.length / 6)];
-      if (!sample) continue;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 7, 8), i % 2 === 0 ? postMat : stoneMat);
-      post.position.set(sample.x + sample.nx * (half + 16), sample.height + 3.2, sample.z + sample.nz * (half + 16));
-      post.castShadow = true;
-      posts.add(post);
-    }
-    this.root.add(trees, posts);
-    this.landmarks = [trees, posts];
+    this.root.add(trees);
+    this.landmarks = [trees];
   }
 
   setReveal(radius: number, originX: number, originZ: number, enabled: boolean): void {

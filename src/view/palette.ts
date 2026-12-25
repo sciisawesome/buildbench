@@ -1,5 +1,18 @@
 /** Pure Daylight White tokens. No red or vermilion hues. */
 export const PALETTE = {
+  // Shared with the potato entrance: white page, one ink, matte clay colors taken from the crew.
+  page: '#FFFFFF',
+  clayFrame: '#EDCB94',
+  clayBody: '#EAB04A',
+  clayTire: '#33343A',
+  clayDisc: '#F6EEDF',
+  clayWood: '#9A6238',
+  clayTeal: '#3E8C93',
+  clayTealDeep: '#2A626B',
+  clayCream: '#F6F0EA',
+  clayShadow: '#3A2F28',
+  road: '#C9BBA9',
+  roadEdge: '#F6EEDF',
   tableLight: '#FFFFFF',
   tableMid: '#F7F8FA',
   tableShade: '#EEF1F4',
