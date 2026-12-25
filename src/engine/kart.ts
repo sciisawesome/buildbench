@@ -2,6 +2,7 @@ import { clamp } from './math';
 import {
   projectRoad,
   roadHalfWidth,
+  speedShare,
   START_LINE_S,
   stepRoadPose,
   type RoadPose,
@@ -9,6 +10,11 @@ import {
 import type { TuneGeom } from './stunt';
 
 const LOOK_TURN = (5 * Math.PI) / 180;
+/** The same steering turns the car less at speed, so a key tap on the straight is a nudge and not a swerve. */
+const YAW_SLOW = 1.58;
+const YAW_FAST = 1.15;
+/** Degrees the view widens by at top speed. */
+const SPEED_FOV = 6;
 const ROLL_TURN = (4.5 * Math.PI) / 180;
 
 export interface KartInput {
@@ -112,8 +118,10 @@ export function stepKart(
   next.dust = false;
   next.spark = 0;
 
+  // Below about 4 m/s the handling is unchanged.
+  const fast = clamp((speedShare(pose.speed) - 0.4) / 0.6, 0, 1);
   const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
-    yawScale: 1.58,
+    yawScale: YAW_SLOW + (YAW_FAST - YAW_SLOW) * fast,
     speedScale: 1,
     curbBlend: 0.07,
   });
@@ -144,6 +152,6 @@ export function stepKart(
     ? -rollSign * ROLL_TURN * clamp(Math.abs(steer) / maxSteer, 0.45, 1)
     : 0;
   next.roll = damp(kart.roll, rollTarget, safeDt, 7);
-  next.fovKick = damp(kart.fovKick, 0, safeDt, 6);
+  next.fovKick = damp(kart.fovKick, SPEED_FOV * fast, safeDt, 3);
   return { pose: { ...moved, roll: next.roll, pitch: 0 }, kart: next };
 }

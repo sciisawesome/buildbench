@@ -12,9 +12,12 @@ const LEVEL_MM = 320;
 /** Drive-loop speed is stored in model units; the HUD shows units / 32 as m/s. */
 export const ROAD_SPEED_MPS = 32;
 export const ROAD_ACCEL = 248;
-export const ROAD_BRAKE = 360;
+export const ROAD_BRAKE = 560;
 export const ROAD_COAST = 0.72;
-export const ROAD_MAX_SPEED = 172;
+/** 10 m/s in the readout. */
+export const ROAD_MAX_SPEED = 10 * ROAD_SPEED_MPS;
+/** Share of the pull that is gone at top speed, so the last stretch builds instead of stopping dead at the limit. */
+const ROAD_ACCEL_FADE = 0.6;
 export const ROAD_MAX_REVERSE = 24;
 export const ROAD_MAX_SPEED_LEGACY = 86;
 
@@ -327,6 +330,11 @@ export function roadSpawn(tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxS
   };
 }
 
+/** How close to top speed the car is, from 0 to 1. */
+export function speedShare(speed: number): number {
+  return clamp(Math.abs(speed) / ROAD_MAX_SPEED, 0, 1);
+}
+
 export interface RoadHandling {
   yawScale?: number;
   speedScale?: number;
@@ -346,7 +354,7 @@ export function stepRoadPose(
   const speedScale = Number.isFinite(handling.speedScale) ? handling.speedScale ?? 1 : 1;
   const curbBlend = Number.isFinite(handling.curbBlend) ? handling.curbBlend ?? 0.22 : 0.22;
   let speed = Number.isFinite(pose.speed) ? pose.speed : 0;
-  if (throttle > 0) speed += throttle * ROAD_ACCEL * safeDt;
+  if (throttle > 0) speed += throttle * ROAD_ACCEL * (1 - ROAD_ACCEL_FADE * speedShare(speed) ** 2) * safeDt;
   else if (throttle < 0) speed += throttle * ROAD_BRAKE * safeDt;
   else speed *= Math.exp(-ROAD_COAST * safeDt);
   speed = clamp(speed, -ROAD_MAX_REVERSE, ROAD_MAX_SPEED);

@@ -6,7 +6,7 @@ import {
   stepKart,
   type KartState,
 } from './kart';
-import { boostStripSamples, projectRoad, START_LINE_S, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, roadHalfWidth, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
+import { boostStripSamples, projectRoad, START_LINE_S, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, ROAD_SPEED_MPS, roadHalfWidth, roadPoint, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
 import { stepSteerAngle } from './steer';
 import type { TuneGeom } from './stunt';
 
@@ -191,6 +191,34 @@ describe('mario kart drive feel', () => {
     }
     assert.ok(pose.speed > ROAD_MAX_SPEED_LEGACY + 20, `top speed ${pose.speed}`);
     assert.ok(pose.speed <= ROAD_MAX_SPEED + 0.01, `capped ${pose.speed}`);
+  });
+
+  it('reaches 10 m/s, stops within a second, and stays on the road for a whole lap', () => {
+    assert.equal(ROAD_MAX_SPEED / ROAD_SPEED_MPS, 10);
+    let pose = roadSpawn(tune);
+    let kart = createKart(0);
+    let peak = 0;
+    let widest = 0;
+    for (let t = 0; t < 40 && kart.lap === 1; t += 1 / 60) {
+      const here = projectRoad(pose.x, pose.z);
+      const aim = roadPoint(here.s + 60 + pose.speed * 0.35);
+      const turn = Math.atan2(aim.z - pose.z, aim.x - pose.x) - pose.yaw;
+      const error = Math.atan2(Math.sin(turn), Math.cos(turn));
+      // Full lock or nothing, the way the arrow keys steer.
+      const steer = Math.abs(error) > 0.07 ? Math.sign(error) * 30 : 0;
+      ({ pose, kart } = stepKart(pose, kart, 1 / 60, { throttle: 1, steerDeg: steer, maxSteer: 30 }, tune));
+      peak = Math.max(peak, pose.speed);
+      widest = Math.max(widest, Math.abs(projectRoad(pose.x, pose.z).lateral));
+    }
+    assert.equal(kart.lap, 2);
+    assert.ok(peak > ROAD_MAX_SPEED - 1, `peak ${peak}`);
+    assert.ok(widest < 40, `strayed ${widest}`);
+    let braking = 0;
+    while (pose.speed > 0 && braking < 3) {
+      ({ pose, kart } = stepKart(pose, kart, 1 / 60, { throttle: -1, steerDeg: 0, maxSteer: 30 }, tune));
+      braking += 1 / 60;
+    }
+    assert.ok(braking < 1, `braking ${braking}`);
   });
 
   it('holds the lap timer at zero until the car first crosses the start line', () => {
