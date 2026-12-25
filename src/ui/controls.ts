@@ -3,8 +3,8 @@ import type { LabState } from '../state/url';
 import { allInstalled, partLabel } from '../engine/build-flow';
 import { BUILD_STEPS, CARDS, cardsFor, currentStep } from '../engine/build-steps';
 import { MADE_BY, STUDIO_NAME } from '../brand';
-import { formatLapTime } from '../engine/kart';
-import { bindDriveConsole, driveConsoleMarkup, resetDriveConsole, syncDriveConsole } from './drive-console';
+import { ROAD_EGGS } from '../engine/run';
+import { driveConsoleMarkup, turnWheel } from './thumb-steer';
 
 export type ChromeMode = 'build' | 'drive';
 
@@ -15,12 +15,7 @@ export interface ControlHandlers {
   onPickCard: (id: string) => void;
   /** Someone swiped the cards sideways, looking for more of them. */
   onSwipeCards: () => void;
-  onSteer: (value: number) => void;
-  onSteerDirect: (direct: boolean) => void;
-  onThrottle: (value: number) => void;
-  onPedals?: (gas: boolean, brake: boolean) => void;
   onReframe: () => void;
-  onReassemble: () => void;
   onRunAgain: () => void;
 }
 
@@ -60,24 +55,26 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <p class="build-line" id="build-line"></p>
       <p class="quiet-label" id="build-says" role="status"></p>
     </div>
-    <div class="lap-chip" id="lap-chip" hidden>
-      <span id="lap-readout">Lap 1 · 00:00.0</span>
-      <span id="lap-best" hidden>Best 00:00.0</span>
+    <p class="egg-count" id="egg-count" hidden></p>
+    <div class="drive-hud" id="drive-hud" hidden>${driveConsoleMarkup()}</div>
+    <div class="takeover" id="takeover" role="status" hidden>
+      <p>Hit the eggs!</p>
+      <p class="takeover-how">${coarse() ? 'Slide your thumb to steer' : 'Steer with ← →'}</p>
     </div>
-    <div class="drive-hud" id="drive-hud" hidden>
-      <p class="drive-keys" id="drive-keys" hidden>W/↑ gas · S/↓ brake · A D or ← → steer</p>
-      ${driveConsoleMarkup()}
+    <div class="finale" id="finale" role="status" hidden>
+      <p class="finale-line">Not an egg.</p>
+      <p class="finale-count" id="finale-count"></p>
+      <button type="button" id="run-again">Drive again</button>
     </div>
-    <p class="takeover" id="takeover" role="status" hidden>Your turn!</p>
   `;
 
   root.querySelector('#mode-build')?.addEventListener('click', () => handlers.onBuild());
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
+  root.querySelector('#run-again')?.addEventListener('click', () => handlers.onRunAgain());
 
   bindCards(root, handlers);
-  bindDriveConsole(root, handlers);
   guardTouchTree(root);
 }
 
@@ -128,19 +125,6 @@ function syncCards(root: HTMLElement, installed: readonly string[], hopping: boo
   for (const slot of dock.querySelectorAll<HTMLElement>('.part-slot')) {
     slot.classList.toggle('is-hopping', hopping && slot.dataset.card === step.card);
   }
-}
-
-/** Hand-lettered digits have different widths, so each gets an equal cell to keep the clock still. */
-function setReadout(el: Element, text: string): void {
-  if (el.textContent === text) return;
-  el.replaceChildren(
-    ...text.split(/(\d)/).filter(Boolean).map((piece) => {
-      if (!/\d/.test(piece)) return piece;
-      const digit = document.createElement('i');
-      digit.textContent = piece;
-      return digit;
-    }),
-  );
 }
 
 /** A finger is never quite still, so a touch that moves less than this is a tap. */
@@ -211,25 +195,15 @@ function bindCards(root: HTMLElement, handlers: ControlHandlers): void {
   });
 }
 
-function guardTouchTarget(el: Element | null, options: { preventHold?: boolean } = {}): void {
-  if (!el) return;
-  const prevent = (event: Event) => {
-    event.preventDefault();
-  };
-  el.addEventListener('contextmenu', prevent);
-  el.addEventListener('selectstart', prevent);
-  if (options.preventHold) {
-    el.addEventListener('touchstart', prevent, { passive: false });
-    el.addEventListener('pointerdown', prevent);
-  }
+/** Holding a finger down opens no menu and selects no text. */
+function guardTouchTree(root: HTMLElement): void {
+  const prevent = (event: Event) => event.preventDefault();
+  root.addEventListener('contextmenu', prevent);
+  root.addEventListener('selectstart', prevent);
 }
 
-function guardTouchTree(root: HTMLElement): void {
-  const nodes = root.querySelectorAll('button, a, input, .part-slot, .steer-wheel, .drive-pedal, .drive-console, .parts-row');
-  for (const node of nodes) {
-    const holdButton = node.id === 'steer-wheel' || node.id === 'drive-gas' || node.id === 'drive-brake';
-    guardTouchTarget(node, { preventHold: holdButton });
-  }
+function coarse(): boolean {
+  return window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
 }
 
 export function syncChrome(
@@ -237,19 +211,18 @@ export function syncChrome(
   state: LabState,
   mode: ChromeMode,
   inspected: { name: string; note: string } | null,
-  drive: { steer: number; speed: number },
-  ready: boolean,
   extras: {
     cameraMoved?: boolean;
     unlocked?: boolean;
-    crashed?: boolean;
-    completed?: boolean;
-    bowled?: number;
-    bestJump?: number;
     hopping?: boolean;
-    lap?: { lap: number; time: number; best: number | null };
-    boost?: boolean;
-    keyHint?: boolean;
+    /** Eggs knocked off the road on this run. */
+    eggs?: number;
+    /** How far the steering is turned, from -1 to 1. */
+    steer?: number;
+    /** The car has run into the giant egg. */
+    bumped?: boolean;
+    /** The giant egg is open and the joke is told. */
+    finale?: boolean;
     handover?: HandoverPhase;
     hideTray?: boolean;
   } = {},
@@ -267,7 +240,7 @@ export function syncChrome(
   const leaving = handover === 'settle' || handover === 'squat';
   const hideTray = Boolean(extras.hideTray) || (finished && !leaving) || (handover !== 'idle' && !leaving);
   if (parts) parts.hidden = mode !== 'build' || hideTray;
-  if (hud) hud.hidden = mode !== 'drive';
+  if (hud) hud.hidden = mode !== 'drive' || Boolean(extras.bumped);
 
   if (mode === 'build') syncCards(root, state.a, Boolean(extras.hopping));
 
@@ -284,45 +257,23 @@ export function syncChrome(
     if (caption) caption.textContent = '';
   }
   if (whisper) whisper.hidden = mode !== 'build' || !inspected || handover !== 'idle';
-  const keysHint = root.querySelector<HTMLElement>('#drive-keys');
-  const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
-  if (keysHint) keysHint.hidden = mode !== 'drive' || touchUi || !extras.keyHint;
-
-  const lapChip = root.querySelector<HTMLElement>('#lap-chip');
-  const lapReadout = root.querySelector('#lap-readout');
-  const lapBest = root.querySelector<HTMLElement>('#lap-best');
-  if (lapChip) lapChip.hidden = mode !== 'drive';
-  if (lapReadout && extras.lap) setReadout(lapReadout, `Lap ${extras.lap.lap} · ${formatLapTime(extras.lap.time)}`);
-  if (lapBest) {
-    lapBest.hidden = extras.lap?.best == null;
-    if (extras.lap?.best != null) setReadout(lapBest, `Best ${formatLapTime(extras.lap.best)}`);
+  const eggs = `${extras.eggs ?? 0} of ${ROAD_EGGS.length} eggs`;
+  const count = root.querySelector<HTMLElement>('#egg-count');
+  if (count) {
+    count.hidden = mode !== 'drive' || Boolean(extras.bumped);
+    if (count.textContent !== eggs) {
+      count.textContent = eggs;
+      if (extras.eggs && !prefersReducedMotion()) count.animate([{ scale: 1.3 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
+    }
   }
-  document.body.dataset.boost = mode === 'drive' && extras.boost ? '1' : '0';
-  if (mode !== 'drive' || !ready) resetDriveConsole(root);
-  else syncDriveConsole(root, drive, readDriveKeys());
+  const finale = root.querySelector<HTMLElement>('#finale');
+  if (finale) finale.hidden = mode !== 'drive' || !extras.finale;
+  const score = root.querySelector('#finale-count');
+  if (score && extras.finale) score.textContent = extras.eggs === ROAD_EGGS.length ? `All ${ROAD_EGGS.length} eggs` : eggs;
+  if (mode === 'drive') turnWheel(root, extras.steer ?? 0);
 
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');
-  const mobile = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
-  if (reframe) reframe.hidden = !(mobile && extras.cameraMoved && mode === 'build');
+  if (reframe) reframe.hidden = !(coarse() && extras.cameraMoved && mode === 'build');
 }
-
-function readDriveKeys(): { gas: boolean; brake: boolean } {
-  return {
-    gas: keyIsDown('w') || keyIsDown('ArrowUp') || keyIsDown('arrowup'),
-    brake: keyIsDown('s') || keyIsDown('ArrowDown') || keyIsDown('arrowdown'),
-  };
-}
-
-function keyIsDown(key: string): boolean {
-  return heldUiKeys.has(key.toLowerCase()) || heldUiKeys.has(key);
-}
-
-const heldUiKeys = new Set<string>();
-window.addEventListener('keydown', (event) => {
-  heldUiKeys.add(event.key.toLowerCase());
-});
-window.addEventListener('keyup', (event) => {
-  heldUiKeys.delete(event.key.toLowerCase());
-});
 
 export { partLabel };

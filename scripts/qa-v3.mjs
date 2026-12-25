@@ -206,37 +206,66 @@ async function assertDriveHud(page, label) {
   const hud = await page.evaluate(() => {
     const box = (sel) => {
       const el = document.querySelector(sel);
-      if (!(el instanceof HTMLElement) || el.hidden || el.closest('[hidden]')) return null;
+      if (!el || el.closest('[hidden]')) return null;
       const rect = el.getBoundingClientRect();
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
     };
-    const lap = document.querySelector('#lap-chip');
     return {
       wheel: box('#steer-wheel'),
-      gas: box('#drive-gas'),
-      brake: box('#drive-brake'),
-      drift: box('#drive-drift'),
-      lap: box('#lap-chip'),
+      count: box('#egg-count'),
       header: box('.top-bar'),
-      lapText: document.querySelector('#lap-readout')?.textContent ?? '',
-      lapBg: lap ? getComputedStyle(lap).backgroundColor : '',
+      pedals: Boolean(document.querySelector('#drive-gas, #drive-brake')),
+      countText: document.querySelector('#egg-count')?.textContent ?? '',
+      width: window.innerWidth,
+      height: window.innerHeight,
       world: window.__KIT__.roadSummary(),
     };
   });
-  if (!/Lap \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
-  if (hud.lapBg !== 'rgb(255, 255, 255)') fail(`${label} lap bg ${hud.lapBg}`);
+  if (!/^\d+ of 15 eggs$/.test(hud.countText)) fail(`${label} egg count ${hud.countText}`);
   if (!hud.world.finish || hud.world.boosts !== 0) fail(`${label} markers ${JSON.stringify(hud.world)}`);
-  if (hud.drift) fail(`${label} drift button still present`);
-  if (!hud.brake) fail(`${label} missing brake ${JSON.stringify(hud)}`);
-  const names = ['wheel', 'gas', 'brake', 'lap'];
-  for (let i = 0; i < names.length; i += 1) {
-    for (let j = i + 1; j < names.length; j += 1) {
-      const left = names[i];
-      const right = names[j];
-      if (boxesOverlap(hud[left], hud[right])) fail(`${label} ${left} overlaps ${right}`);
-    }
+  if (hud.pedals) fail(`${label} pedals still present`);
+  if (!hud.wheel || !hud.count) fail(`${label} controls ${JSON.stringify(hud)}`);
+  // A turned wheel's box is larger than the wheel, so allow for its corners.
+  if (hud.wheel.left < 0 || hud.wheel.right > hud.width || hud.wheel.bottom > hud.height + 24) fail(`${label} wheel off screen ${JSON.stringify(hud.wheel)}`);
+  if (boxesOverlap(hud.wheel, hud.count)) fail(`${label} wheel overlaps egg count`);
+  if (boxesOverlap(hud.count, hud.header)) fail(`${label} egg count overlaps header`);
+}
+
+/** With nobody steering, the car drives itself, meets eggs, cracks the giant one and offers another go. */
+async function assertRunEnds(page, label) {
+  await page.evaluate(() => window.__KIT__.enterDrive());
+  await page.waitForFunction(() => window.__KIT__.getRun().eggs > 0, null, { timeout: 30000 });
+  await page.evaluate(() => window.__KIT__.jump(4100));
+  await page.waitForFunction(() => window.__KIT__.getRun().bump !== null, null, { timeout: 30000 });
+  await page.waitForSelector('#run-again', { state: 'visible', timeout: 30000 });
+  const end = await page.evaluate(() => ({
+    text: document.querySelector('#finale')?.textContent ?? '',
+    wheel: document.querySelector('#steer-wheel')?.closest('[hidden]') !== null,
+    fall: window.__KIT__.getFall(),
+  }));
+  if (!/Not an egg\./.test(end.text) || !end.wheel || end.fall) fail(`${label} ending ${JSON.stringify(end)}`);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOT}/qa-v41-ending-${label}.png` });
+  await page.click('#run-again');
+  await page.waitForFunction(() => window.__KIT__.getFall() === null && window.__KIT__.getRun().bump === null, null, { timeout: 30000 });
+  const again = await page.evaluate(() => ({ run: window.__KIT__.getRun(), pose: window.__KIT__.getPose(), hidden: document.querySelector('#finale')?.hidden }));
+  if (again.run.eggs > 1 || Math.hypot(again.pose.x, again.pose.z) > 400 || !again.hidden) fail(`${label} drive again ${JSON.stringify(again)}`);
+}
+
+/** One thumb anywhere on the road turns the car: slide left, go left. */
+async function assertThumbSteers(page) {
+  await page.evaluate(() => window.__KIT__.enterDrive());
+  const client = await page.context().newCDPSession(page);
+  for (const side of [-1, 1]) {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 420, id: 1 }] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 + side * 80, y: 424, id: 1 }] });
+    const turned = await page
+      .waitForFunction((want) => window.__KIT__.getSteerAngle() * want > 5, side, { timeout: 5000 })
+      .then(() => true, () => false);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    if (!turned) fail(`thumb ${side} did not steer: ${await page.evaluate(() => window.__KIT__.getSteerAngle())}`);
+    await page.evaluate(() => window.__KIT__.enterDrive());
   }
-  if (boxesOverlap(hud.lap, hud.header)) fail(`${label} lap overlaps header`);
 }
 
 async function headerRow(page) {
@@ -338,10 +367,11 @@ async function desktop(browser) {
   await page.waitForFunction(() => window.__KIT__.getFall()?.phase === 'rebuilding', null, { timeout: 20000 });
   await page.waitForFunction(() => window.__KIT__.getFall() === null, null, { timeout: 20000 });
   await page.waitForTimeout(300);
-  const back = await page.evaluate(() => ({ pose: window.__KIT__.getPose(), contact: window.__KIT__.roadContact(), lap: document.querySelector('#lap-readout')?.textContent }));
+  const back = await page.evaluate(() => ({ pose: window.__KIT__.getPose(), contact: window.__KIT__.roadContact(), eggs: window.__KIT__.getRun().eggs }));
   if (Math.hypot(back.pose.x, back.pose.z) > 5) fail(`desktop restart at ${back.pose.x}, ${back.pose.z}`);
   if (back.contact.length !== 4 || back.contact.some((wheel) => Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.1)) fail(`desktop rebuilt car ${JSON.stringify(back.contact)}`);
-  if (!/^Lap 1 · 00:00/.test(back.lap ?? '')) fail(`desktop restart lap ${back.lap}`);
+  if (back.eggs !== 0) fail(`desktop restart kept ${back.eggs} eggs`);
+  await assertRunEnds(page, 'desktop');
   await assertClean(page, errors, 'desktop');
   await page.close();
 }
@@ -384,14 +414,7 @@ async function mobile(browser) {
   await page.evaluate(() => window.__KIT__.enterDrive());
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOT}/qa-v41-p2-drive-mobile.png` });
-  const layout = await page.evaluate(() => {
-    const wheel = document.querySelector('#steer-wheel')?.getBoundingClientRect();
-    const gas = document.querySelector('#drive-gas')?.getBoundingClientRect();
-    const brake = document.querySelector('#drive-brake')?.getBoundingClientRect();
-    return { wheel, gas, brake, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
-  });
-  if (layout.overflow) fail('mobile drive overflow');
-  if (!layout.wheel || !layout.gas || !layout.brake) fail(`mobile controls ${JSON.stringify(layout)}`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) fail('mobile drive overflow');
   await assertDriveHud(page, 'mobile');
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 0));
   await page.waitForTimeout(700);
@@ -402,6 +425,8 @@ async function mobile(browser) {
   const fit = await page.evaluate(() => window.__KIT__.fitAudit());
   if (!fit || fit.potato) fail(`mobile potato ${JSON.stringify(fit)}`);
   await page.screenshot({ path: `${SHOT}/qa-v41-drive-road-mobile.png` });
+  await assertThumbSteers(page);
+  await assertRunEnds(page, 'mobile');
   await assertClean(page, errors, 'mobile');
   await page.close();
 }

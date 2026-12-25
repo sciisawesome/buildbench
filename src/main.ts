@@ -14,7 +14,7 @@ import { runChecks } from './engine/checks';
 import { partReadout } from './engine/explain';
 import { clickInstalledPart } from './engine/inspect';
 import { solveMotion } from './engine/motion';
-import { clampSteerAngle, stepSteerAngle } from './engine/steer';
+import { clampSteerAngle } from './engine/steer';
 import {
   clampState,
   defaultState,
@@ -28,7 +28,11 @@ import { mountChrome, setCardPictures, syncChrome } from './ui/controls';
 import { partLabel } from './engine/build-flow';
 import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
-import { projectRoad, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
+import { bumpPose, easySteer, eggsHit, hitsGiant, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP } from './engine/run';
+import { restSound, sound, wakeSound, wakeSoundIfUsed } from './ui/sound';
+import { bindThumbSteer } from './ui/thumb-steer';
+import { BUILD_STEPS } from './engine/build-steps';
+import { projectRoad, roadPoint, roadSamples, roadSpawn, speedShare, TREAD_LIFT, type RoadPose } from './engine/road';
 import {
   driveOffThrottle,
   HANDOVER_GO_MS,
@@ -70,9 +74,15 @@ let rebuiltKey = '';
 let pose: RoadPose = spawnPose();
 let kart: KartState = createKart(0);
 let throttle = 0;
-let pedalBrake = false;
 let steerAxis = 0;
-let steerDirect = false;
+/** The steering as it is now. It follows `steerAxis` a moment later. */
+let steerNow = 0;
+/** Test scripts can drive the car themselves, without the help people get. */
+let handDriven = false;
+/** Eggs knocked off the road on this run. */
+let eggs = new Set<number>();
+/** Seconds since the car ran into the giant egg, and where it was. */
+let bump: { from: RoadPose; seconds: number } | null = null;
 let steerAngle = 0;
 let pointerDown: { x: number; y: number; id: string | null; at: number } | null = null;
 let lastEmptyTap = 0;
@@ -80,7 +90,6 @@ let reframePending = false;
 let unlocked = allInstalled(state.a);
 let crashed = false;
 let completed = false;
-let driveHintHideAt = 0;
 let buildAnim: { name: StepMove; started: number } | null = null;
 let buildAnimHandle = 0;
 let handoverStarted = 0;
@@ -123,17 +132,57 @@ function endFall(): void {
 /** A fresh run from the start line. The best lap stays. */
 function restartRun(): void {
   pose = spawnPose();
-  kart = { ...freshKart(), best: kart.best };
+  kart = freshKart();
   viewport.setWheelPlants(pose.plants);
+}
+
+/** Every egg is back in its place, and the giant one is whole again. */
+function resetEggs(): void {
+  eggs = new Set();
+  bump = null;
+  viewport.resetEggs();
+}
+
+/** The car ran into the giant egg. It bounces back and watches what comes out. */
+function stepBump(dt: number): void {
+  if (!bump) return;
+  const before = bump.seconds;
+  bump = { ...bump, seconds: before + dt };
+  pose = bumpPose(bump.from, bump.seconds);
+  viewport.setWheelPlants(pose.plants);
+  viewport.setSpringPulse(calmMotion ? 0 : Math.sin(bump.seconds * 18) * Math.exp(-4 * bump.seconds) * 1.4);
+  viewport.setLean(calmMotion ? 0 : -0.09 * Math.sin(bump.seconds * 13) * Math.exp(-5 * bump.seconds));
+  viewport.smashGiant(bump.seconds);
+  if (before < PUNCHLINE_AT && bump.seconds >= PUNCHLINE_AT) sound.punchline();
+}
+
+/** The car comes back together at the start line, the same way it does after a trip off the edge. */
+function driveAgain(): void {
+  if (mode !== 'drive' || !bump) return;
+  if (calmMotion) {
+    restartRun();
+    resetEggs();
+    viewport.setMode('drive');
+    paint();
+    return;
+  }
+  const start = spawnPose();
+  fall = { ...startFall(pose, state.p.trackWidth), phase: 'rebuilding', time: 0, x: start.x, y: start.y, z: start.z, yaw: start.yaw, roll: 0 };
+  bump = null;
+  viewport.endBump();
+  viewport.setFall(fall);
+  restartRun();
 }
 
 function goOverEdge(): void {
   if (calmMotion) {
     restartRun();
+    resetEggs();
     endFall();
     viewport.setMode('drive');
     return;
   }
+  sound.fall();
   fall = startFall(pose, state.p.trackWidth);
   viewport.setFall(fall);
 }
@@ -145,6 +194,7 @@ function stepOverEdge(dt: number): void {
   if (fall.phase === 'rebuilding' && before !== 'rebuilding') restartRun();
   if (fall.phase === 'done') {
     endFall();
+    resetEggs();
     return;
   }
   // The wheels keep turning in the air.
@@ -173,7 +223,7 @@ mountChrome(chromeHost, {
     else resetBench();
   },
   onDrive: () => {
-    if (handoverRunning()) skipHandover(false);
+    if (handoverRunning()) skipHandover();
     else enterDrive();
   },
   onBuild: () => enterBuild(),
@@ -182,27 +232,21 @@ mountChrome(chromeHost, {
     pointed = true;
     paint();
   },
-  onSteer: (value) => {
-    steerAxis = value;
-  },
-  onSteerDirect: (direct) => {
-    steerDirect = direct;
-  },
-  onThrottle: (value) => {
-    throttle = value;
-  },
-  onPedals: (_gas, brake) => {
-    pedalBrake = brake;
-  },
   onReframe: () => {
     reframePending = true;
     if (mode === 'build' && allInstalled(state.a)) viewport.frameFinishedCar();
     else viewport.reframe();
     paint();
   },
-  onReassemble: () => reassembleRetry(),
-  onRunAgain: () => enterDrive(),
+  onRunAgain: () => driveAgain(),
 });
+bindThumbSteer(
+  () => mode === 'drive' && !bump,
+  (axis) => {
+    steerAxis = axis;
+    handDriven = false;
+  },
+);
 viewport.setFreeSpace(() => {
   const headline = chromeHost.querySelector('.brand-title')?.getBoundingClientRect();
   const header = chromeHost.querySelector('.top-bar')?.getBoundingClientRect();
@@ -247,6 +291,7 @@ function pickCard(id: string): void {
   tryUntil = 0;
   viewport.stopTrying();
   say(`${CARDS[id].label} on.`);
+  sound.land(BUILD_STEPS.indexOf(step), 0.17);
   const added = step.parts.filter((part) => !state.a.includes(part));
   justPlaced = added;
   const installed = [...state.a, ...added] as LabState['a'];
@@ -269,6 +314,7 @@ function tryWrongCard(id: CardId, spots: readonly InstanceId[]): void {
   misses += 1;
   const { label, looks, big } = CARDS[id];
   say(`${label} won't stay on there.`);
+  sound.wrong();
   viewport.tryWrong(looks, big ? spots.slice(0, 1) : spots);
   paint();
 }
@@ -309,7 +355,6 @@ function resetBench(): void {
   pose = spawnPose();
   steerAngle = 0;
   steerAxis = 0;
-  steerDirect = false;
   throttle = 0;
   unlocked = false;
   crashed = false;
@@ -353,7 +398,7 @@ function holdHandover(on: boolean): void {
   if (handoverTimer) window.clearTimeout(handoverTimer);
   handoverTimer = window.setTimeout(() => {
     handoverTimer = 0;
-    if (handoverRunning()) arriveDrive(false);
+    if (handoverRunning()) arriveDrive();
   }, Math.max(0, remain));
 }
 
@@ -366,6 +411,7 @@ function startHandover(): void {
   if (handoverDone) return;
   stopStepMove();
   handoverReduced = prefersReducedMotion();
+  sound.driveOff();
   handoverSkipped = false;
   handoverStarted = performance.now();
   handoverBegan = handoverStarted;
@@ -386,7 +432,7 @@ function startHandover(): void {
   if (handoverTimer) window.clearTimeout(handoverTimer);
   handoverTimer = window.setTimeout(() => {
     handoverTimer = 0;
-    if (handoverRunning()) arriveDrive(false);
+    if (handoverRunning()) arriveDrive();
   }, handoverReduced ? HANDOVER_REDUCED_MS : HANDOVER_LIVE_MS);
 }
 
@@ -401,34 +447,32 @@ function stopHandover(markDone: boolean): void {
   document.body.dataset.handover = markDone ? 'ready' : 'idle';
 }
 
-function skipHandover(fromGas: boolean): void {
+function skipHandover(): void {
   if (!handoverRunning()) return;
   handoverSkipped = true;
   handoverSkipAt = performance.now();
-  arriveDrive(fromGas);
+  arriveDrive();
 }
 
-function arriveDrive(fromGas: boolean): void {
+function arriveDrive(): void {
   const skipStarted = handoverSkipAt || performance.now();
   handoverLiveAt = performance.now();
   stopHandover(true);
   viewport.finishHandoverScene();
   mode = 'drive';
   driving = true;
-  steerDirect = false;
   inspected = null;
   crashed = false;
   completed = false;
-  pedalBrake = false;
-  throttle = fromGas ? 1 : 0;
+  throttle = 0;
   viewport.restoreCarParts();
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
   viewport.setSpringPulse(0);
   pushKartFeel();
   viewport.arriveOnRoad(handoverSkipped);
+  resetEggs();
   showTakeover();
-  driveHintHideAt = 0;
   lastTick = performance.now();
   controlsEntering = true;
   lean = 0;
@@ -453,7 +497,7 @@ function rollDriveOff(): void {
   }
 }
 
-/** Says out loud that the car is now theirs. Pressing gas or steering clears it. */
+/** Says what to do, once the car is theirs. */
 function showTakeover(): void {
   const el = document.querySelector<HTMLElement>('#takeover');
   if (!el) return;
@@ -461,7 +505,7 @@ function showTakeover(): void {
   window.clearTimeout(takeoverTimer);
   takeoverTimer = window.setTimeout(() => {
     el.hidden = true;
-  }, 1900);
+  }, 4200);
 }
 
 function handoverLoop(): void {
@@ -492,7 +536,7 @@ function handoverLoop(): void {
   }
   paint();
   if (phase === 'ready' || elapsed >= (handoverReduced ? HANDOVER_REDUCED_MS : HANDOVER_LIVE_MS)) {
-    arriveDrive(false);
+    arriveDrive();
     return;
   }
   handoverHandle = requestAnimationFrame(handoverLoop);
@@ -501,20 +545,21 @@ function handoverLoop(): void {
 function enterDrive(): void {
   if (!unlocked && !allInstalled(state.a)) return;
   if (handoverRunning()) {
-    skipHandover(false);
+    skipHandover();
     return;
   }
   stopHandover(true);
   viewport.finishHandoverScene();
   mode = 'drive';
   driving = true;
-  steerDirect = false;
   inspected = null;
   crashed = false;
   completed = false;
+  handDriven = false;
+  throttle = 0;
+  steerAxis = 0;
   pose = spawnPose();
   kart = freshKart();
-  pedalBrake = false;
   stopStepMove();
   viewport.restoreCarParts();
   endFall();
@@ -523,7 +568,8 @@ function enterDrive(): void {
   viewport.setSpringPulse(0);
   pushKartFeel();
   viewport.setMode('drive');
-  driveHintHideAt = 0;
+  resetEggs();
+  showTakeover();
   lastTick = performance.now();
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
   paint();
@@ -536,11 +582,11 @@ function enterBuild(): void {
   if (takeover) takeover.hidden = true;
   mode = 'build';
   driving = false;
+  resetEggs();
+  sound.drive(0);
   inspected = null;
   throttle = 0;
   steerAxis = 0;
-  steerDirect = false;
-  pedalBrake = false;
   crashed = false;
   completed = false;
   state = clampState({ ...state, s: { ...state.s, steerInput: 0 } });
@@ -561,13 +607,13 @@ function enterBuild(): void {
 
 function resetDriveLine(): void {
   endFall();
+  resetEggs();
+  viewport.setMode('drive');
   pose = spawnPose();
   kart = freshKart();
   steerAngle = 0;
   steerAxis = 0;
-  steerDirect = false;
   throttle = 0;
-  pedalBrake = false;
   viewport.setWheelPlants(pose.plants);
   viewport.setBrake(0);
   pushKartFeel();
@@ -611,41 +657,46 @@ function driveLoop(now: number): void {
       paint();
       return;
     }
-    const keyGas = keys.has('w') || keys.has('arrowup');
     const keyBrake = keys.has('s') || keys.has('arrowdown');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    const brakeDown = pedalBrake || keyBrake;
+    if (keySteer) handDriven = false;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
-      if (steerDirect && !keySteer) {
-        steerAngle = clampSteerAngle(steerAxis * state.p.maxSteer, state.p.maxSteer);
-      } else if (keySteer) {
-        steerDirect = false;
-        steerAngle = clampSteerAngle(keySteer * state.p.maxSteer, state.p.maxSteer);
-      } else {
-        steerAngle = stepSteerAngle(steerAngle, steerAxis, state.p.maxSteer, dt);
+      viewport.stepEggs(dt);
+      if (bump) {
+        stepBump(dt);
+        continue;
       }
-      steerAngle = clampSteerAngle(steerAngle, state.p.maxSteer);
+      steerNow += ((keySteer || steerAxis) - steerNow) * (1 - Math.exp(-16 * dt));
+      steerAngle = clampSteerAngle(handDriven || fall ? steerNow * state.p.maxSteer : easySteer(pose, steerNow, tuneGeom()), state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
       if (fall) {
         stepOverEdge(dt);
         continue;
       }
-      const drivePush = brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
-      const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, maxSteer: state.p.maxSteer }, tuneGeom());
-      pose = stepped.pose;
+      // The car drives itself. Steering is all there is to learn, and the brake is there for keyboards.
+      const push = keyBrake ? -1 : handDriven ? throttle : 1;
+      const stepped = stepKart(pose, kart, dt, { throttle: push, steerDeg: steerAngle, maxSteer: state.p.maxSteer, grip: handDriven ? 1 : RUN_GRIP }, tuneGeom());
+      pose = keyBrake && stepped.pose.speed < 0 ? { ...stepped.pose, speed: 0 } : stepped.pose;
       kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
-      viewport.setBrake(brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
-      if (kart.overEdge) goOverEdge();
+      viewport.setBrake(push < 0 ? 1 : 0);
+      for (const index of eggsHit(pose, eggs)) {
+        eggs.add(index);
+        sound.egg(eggs.size);
+        viewport.knockEgg(index, pose);
+      }
+      if (hitsGiant(pose)) {
+        bump = { from: pose, seconds: 0 };
+        sound.crash();
+        viewport.beginBump();
+      } else if (kart.overEdge) goOverEdge();
     }
-    if (!driveHintHideAt && Math.abs(pose.speed) > 0.8) {
-      driveHintHideAt = performance.now() + 3200;
-    }
+    sound.drive(fall || bump ? 0 : speedShare(pose.speed));
     pushKartFeel();
     viewport.sendTaterOff();
-    if (!fall) leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
+    if (!fall && !bump) leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
     paint();
   } finally {
     if (driving) driveHandle = requestAnimationFrame(driveLoop);
@@ -676,7 +727,7 @@ function animMotion(): { steerInput: number; rollDistance: number } {
     return { steerInput: 0, rollDistance: pose.travel };
   }
   if (!buildAnim || mode !== 'build') {
-    viewport.setSpringPulse(0);
+    if (!bump) viewport.setSpringPulse(0);
     if (mode !== 'drive') viewport.setBrake(0);
     return { steerInput: mode === 'drive' ? state.s.steerInput : 0, rollDistance: pose.travel || state.s.rollScrub };
   }
@@ -763,19 +814,16 @@ function paint(): void {
   const inspectedCopy = inspected
     ? { name: partLabel(inspected), note: partReadout(inspected).split(' — ')[1] ?? partReadout(inspected) }
     : null;
-  syncChrome(chromeHost, state, mode, inspectedCopy, { steer: steerAngle, speed: pose.speed }, allInstalled(state.a), {
+  syncChrome(chromeHost, state, mode, inspectedCopy, {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
     hopping: pointed || misses >= 2 || state.a.length === 0,
-    keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
     hideTray: allInstalled(state.a) && !handoverRunning(),
-    lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
-    boost: kart.boost > 0,
-    crashed,
-    completed,
-    bowled: 0,
-    bestJump: 0,
+    eggs: eggs.size,
+    steer: steerNow,
+    bumped: bump !== null,
+    finale: bump !== null && bump.seconds >= PUNCHLINE_AT,
   });
   document.body.dataset.mode = mode;
   document.body.dataset.installed = String(state.a.length);
@@ -810,9 +858,9 @@ function paint(): void {
     enterBench: () => enterBuild(),
     enterBuild,
     setDriveInput: (nextThrottle: number, nextSteer: number) => {
+      handDriven = true;
       throttle = nextThrottle;
       steerAxis = nextSteer;
-      steerDirect = false;
     },
     getKart: () => kart,
     frameDriveAt: (distance: number) => {
@@ -832,6 +880,12 @@ function paint(): void {
       kart = { ...kart, s: best.s, lapArmed: best.s > 280 };
       pushKartFeel();
       paint();
+    },
+    /** Puts the rolling car anywhere along the road, so a script needn't drive the whole way. */
+    jump: (distance: number) => {
+      const road = roadPoint(distance);
+      pose = { ...pose, x: road.x, z: road.z, y: road.height + TREAD_LIFT, yaw: Math.atan2(road.tz, road.tx) };
+      kart = { ...kart, s: road.s };
     },
     getNote: () => '',
     getMode: () => mode,
@@ -856,6 +910,7 @@ function paint(): void {
     wheelWorldVertices: (id: string) => viewport.wheelWorldVertices(id),
     getPose: () => pose,
     getFall: () => fall,
+    getRun: () => ({ eggs: eggs.size, of: ROAD_EGGS.length, bump: bump?.seconds ?? null }),
     fitAudit: () => viewport.fitAudit(),
     roadContact: () => viewport.roadContact(),
     roadSummary: () => viewport.roadSummary(),
@@ -925,7 +980,7 @@ canvasHost.addEventListener(
   'pointerdown',
   (event) => {
     if (handoverRunning()) {
-      skipHandover(false);
+      skipHandover();
       return;
     }
     if (mode !== 'build') return;
@@ -990,10 +1045,12 @@ window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   keys.add(key);
   if (mode === 'drive' && DRIVE_KEYS.has(key)) releaseTabFocus();
-  if (handoverRunning()) {
-    const gas = key === 'w' || key === 'arrowup';
-    skipHandover(gas);
-    if (gas) throttle = 1;
+  wakeSound();
+  if (handoverRunning()) skipHandover();
+  if (bump && bump.seconds >= PUNCHLINE_AT && (key === ' ' || key === 'enter')) {
+    event.preventDefault();
+    driveAgain();
+    return;
   }
   if (mode === 'drive' && (key === ' ' || key.startsWith('arrow') || key === 'r')) {
     event.preventDefault();
@@ -1002,6 +1059,13 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('keyup', (event) => {
   keys.delete(event.key.toLowerCase());
+});
+
+// Safari starts sound at the end of a touch, other browsers at the start of a click.
+for (const kind of ['pointerup', 'touchend', 'click']) window.addEventListener(kind, wakeSound, { capture: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) restSound();
+  else wakeSoundIfUsed();
 });
 
 window.addEventListener('hashchange', () => {
@@ -1025,7 +1089,7 @@ window.addEventListener(
     if (!handoverRunning()) return;
     const target = event.target;
     if (target instanceof Element && target.closest('#reset-bench, #mode-build, #reframe-cam, .brand-link')) return;
-    skipHandover(false);
+    skipHandover();
   },
   { capture: true },
 );

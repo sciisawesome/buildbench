@@ -11,7 +11,7 @@ import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, 
 import { chaseCameraOffset, headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { figureEightPoint } from '../engine/course';
 import { PALETTE } from './palette';
-import { projectRoad, roadHalfWidth, roadLength, type WheelPlants } from '../engine/road';
+import { projectRoad, roadHalfWidth, roadLength, roadPoint, type WheelPlants } from '../engine/road';
 import { CourseScene } from './course-scene';
 import { StuntScene } from './stunt-scene';
 import { RoadScene } from './road-scene';
@@ -22,6 +22,8 @@ import { easeInOut, easeSoft } from '../engine/handover';
 import { makeBadge } from './badge';
 import { Tater } from './tater';
 import { makeOddThing, Tryout } from './tryout';
+import { EggScene } from './egg-scene';
+import { GIANT_S, SHELL_BURSTS_AT } from '../engine/run';
 import { prefersReducedMotion } from '../engine/handover';
 import type { OddThing } from '../engine/build-steps';
 import { STUDIO, StudioLight, contactShadow, shadowFloor } from './studio';
@@ -51,7 +53,11 @@ interface InstanceView {
 const MISSING_PALE = new THREE.Color(PALETTE.tableShade);
 const MISSING_DARK = new THREE.Color(PALETTE.aluminum);
 /** Parts that go on together land one after another. */
-const SETTLE_MS = 340;
+const SETTLE_MS = 420;
+/** Share of that time a part is in the air. */
+const AIR = 0.4;
+/** Parts come from this many times farther than their own short slide. */
+const DROP = 4.5;
 const SETTLE_GAP_MS = 45;
 
 /** Each wheel, then the parts that ride up and down with it. */
@@ -104,6 +110,11 @@ export class Viewport {
   private hillPitch = 0;
   private readonly tryout = new Tryout();
   private shaking = false;
+  private readonly eggs = new EggScene();
+  /** Seconds since the car ran into the giant egg, and where the view was. */
+  private bump: { seconds: number; from: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  /** When the last part comes down on the car. */
+  private landsAt = 0;
   private fall: Fall | null = null;
   private fallStep = 0;
   private flying = new Map<string, FlyingPart>();
@@ -223,6 +234,7 @@ export class Viewport {
     this.ripples.name = 'snap-ripples';
     this.scene.add(this.ripples);
     this.scene.add(this.tryout.root);
+    this.scene.add(this.eggs.root);
 
     this.resize();
     this.applyModeCamera(this.mode, false);
@@ -736,6 +748,7 @@ export class Viewport {
     if (view.justPlaced) {
       const placed = typeof view.justPlaced === 'string' ? [view.justPlaced] : view.justPlaced;
       const nowPlaced = performance.now();
+      this.landsAt = nowPlaced + SETTLE_MS * AIR;
       placed.forEach((id, i) => {
         this.settle.set(id, nowPlaced + i * SETTLE_GAP_MS);
         this.spawnRipple(id);
@@ -772,7 +785,7 @@ export class Viewport {
         const pose = state.transforms[inst.id];
         if (!pose) continue;
         const slide = settle === undefined ? [0, 0, 0] : seatSlideOffset(isInstanceId(inst.id) ? inst.id : 'chassis');
-        const t = settle === undefined ? 1 : springSettle((now - settle) / SETTLE_MS);
+        const t = settle === undefined ? 1 : 1 - DROP * dropLeft((now - settle) / SETTLE_MS);
         const explode = this.explode;
         const hover = view.hovered === inst.id || view.inspected === inst.id ? this.hoverAmount(inst.id, now) : 0;
         item.root.position.set(
@@ -856,8 +869,56 @@ export class Viewport {
     if (this.fall) this.scatterParts(this.fall);
     if (this.mode === 'drive' && !this.fall) this.syncDriveFx();
     if (this.fall) this.alignFallCamera(this.fall, x, z, yaw);
+    else if (this.bump) this.alignBumpCamera(this.bump);
     else if (this.crashCam) this.alignCrashCamera(x, z);
     else if (this.follow) this.alignChaseCamera(x, z, yaw);
+  }
+
+  resetEggs(): void {
+    this.bump = null;
+    this.eggs.reset();
+  }
+
+  stepEggs(dt: number): void {
+    this.eggs.step(dt, this.mode === 'drive', prefersReducedMotion());
+  }
+
+  knockEgg(index: number, pose: { x: number; z: number; yaw: number; vx: number; vz: number }): void {
+    const egg = this.eggs.place(index);
+    const side = (egg.z - pose.z) * Math.cos(pose.yaw) - (egg.x - pose.x) * Math.sin(pose.yaw);
+    this.eggs.knock(index, pose.vx, pose.vz, side);
+  }
+
+  beginBump(): void {
+    this.bump = { seconds: 0, from: this.camera.position.clone(), look: this.controls.target.clone(), fov: this.camera.fov };
+  }
+
+  smashGiant(seconds: number): void {
+    if (this.bump) this.bump.seconds = seconds;
+    this.eggs.smash(seconds, prefersReducedMotion());
+  }
+
+  endBump(): void {
+    this.bump = null;
+  }
+
+  /** Swings up and round to one side, so the car and what is in the egg both fit. */
+  private alignBumpCamera(bump: { seconds: number; from: THREE.Vector3; look: THREE.Vector3; fov: number }): void {
+    const road = roadPoint(GIANT_S);
+    const portrait = this.camera.aspect < 1;
+    const [back, side, up, aim] = portrait ? [730, 170, 250, 152] : [800, 250, 235, 185];
+    const t = easeInOut(Math.min(1, bump.seconds / 1.3));
+    const place = new THREE.Vector3(road.x - road.tx * back + road.nx * side, up, road.z - road.tz * back + road.nz * side);
+    const look = new THREE.Vector3(road.x - road.tx * 70, aim, road.z - road.tz * 70);
+    this.camera.position.lerpVectors(bump.from, place, t);
+    this.controls.target.lerpVectors(bump.look, look, easeInOut(Math.min(1, bump.seconds / 0.7)));
+    // A knock when the car hits, and a smaller one when the shell bursts.
+    const knock = prefersReducedMotion() ? 0 : Math.exp(-7 * bump.seconds) * 9 + (bump.seconds > SHELL_BURSTS_AT ? Math.exp(-6 * (bump.seconds - SHELL_BURSTS_AT)) * 7 : 0);
+    this.camera.position.y += Math.sin(bump.seconds * 62) * knock;
+    this.camera.fov = THREE.MathUtils.lerp(bump.fov, portrait ? 58 : 42, t);
+    this.camera.updateProjectionMatrix();
+    this.lastChaseTick = performance.now();
+    this.camera.lookAt(this.controls.target);
   }
 
   /** Follows a trip off the edge. Pass null once the car is whole and back on the road. */
@@ -1177,10 +1238,10 @@ export class Viewport {
     const w = this.host.clientWidth || 1;
     const h = this.host.clientHeight || 1;
     this.camera.aspect = w / h;
-    if (!this.fall) this.camera.fov = this.framedFov(w, h);
+    if (!this.fall && !this.bump) this.camera.fov = this.framedFov(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, true);
-    if (this.fall) return;
+    if (this.fall || this.bump) return;
     if ((this.mode === 'drive' || this.follow) && !this.crashCam) {
       this.alignChaseCamera(this.carRoot.position.x, this.carRoot.position.z, -this.carRoot.rotation.y, true);
     } else if (w !== this.framedWidth || h !== this.framedHeight && this.mode !== 'drive') {
@@ -1295,7 +1356,8 @@ export class Viewport {
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(world.x, 1.2, world.z);
-    ring.userData.born = performance.now();
+    ring.visible = false;
+    ring.userData.born = performance.now() + SETTLE_MS * AIR;
     this.ripples.add(ring);
   }
 
@@ -1656,6 +1718,14 @@ export class Viewport {
     this.seats.add(contact);
   }
 
+  /** The whole car gives under a part that lands on it. */
+  private thump(now: number): void {
+    const since = (now - this.landsAt) / 1000;
+    const calm = this.mode !== 'build' || this.handoverActive || since < 0 || since > 0.7 || prefersReducedMotion();
+    const give = calm ? 0 : Math.exp(-7 * since) * Math.cos(since * 24) * 0.075;
+    this.carRoot.scale.set(1 + give * 0.35, 1 - give, 1 + give * 0.35);
+  }
+
   /** The gray shapes breathe slowly, and step aside while a wrong part is being tried. */
   private showMissing(now: number): void {
     const view = this.lastApply?.view;
@@ -1706,7 +1776,9 @@ export class Viewport {
         disposeObject(ring);
         continue;
       }
-      ring.scale.setScalar(1 + t * 1.8);
+      ring.visible = t >= 0;
+      if (t < 0) continue;
+      ring.scale.setScalar(1 + t * 3.2);
       const mat = (ring as THREE.Mesh).material;
       if (mat instanceof THREE.MeshBasicMaterial) mat.opacity = 0.7 * (1 - t);
     }
@@ -1715,6 +1787,7 @@ export class Viewport {
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
     }
     this.showMissing(now);
+    this.thump(now);
     const lean = this.tryout.step(now);
     if (lean || this.shaking) {
       this.carRoot.rotation.x = lean;
@@ -1953,9 +2026,11 @@ function flatDistance(a: THREE.Vector3, b: THREE.Vector3): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-function springSettle(t: number): number {
+/** How far a part still is from its place: it falls faster and faster, lands, and hops once. */
+function dropLeft(t: number): number {
   const x = Math.min(1, Math.max(0, t));
-  return 1 - Math.exp(-6.2 * x) * Math.cos(7.4 * x);
+  if (x < AIR) return 1 - (x / AIR) ** 2;
+  return Math.sin(((x - AIR) / (1 - AIR)) * Math.PI) * 0.07;
 }
 
 function cubicBezier(t: number): number {

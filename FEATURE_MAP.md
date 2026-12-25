@@ -24,13 +24,15 @@
 - After the last part seats, the car drives off in one unbroken shot of about three seconds (`src/engine/handover.ts`). The springs bounce, the tray drops away, the car squats and pulls out with the normal driving physics, and Tater's paint broom draws a line that opens out into the road. The driver takes over at the start line with the car already rolling. Any tap or key takes over early. With reduced motion it is a quick change of view.
 
 ## Drive
-- Desktop gas: W or ↑. Brake: S or ↓. Steer: A D or ← →.
-- Desktop Drive shows "W/↑ gas · S/↓ brake · A D or ← → steer" until the car starts moving, then hides it after the first few seconds of driving. Touch screens skip the key hint. On-screen Drive controls sit at the sides so they leave the car visible.
-- Touch: Steer wheel, Brake, and Gas.
-- Steer, gas, and brake take effect on the next Drive frame. Keyboard steer snaps to lock; lifting the key damps the wheel home.
+- The car drives itself. The driver steers: a thumb slid left or right from wherever it lands, or A D or ← →. S or ↓ brakes.
+- Steering helps (`easySteer` in `src/engine/run.ts`): the car follows the bends, the thumb leans it to one side of the road, and letting go brings it straight. Held hard over, it still goes off the edge.
+- Fifteen eggs stand along the road. The corner counts them as they are hit. At the end stands a giant one; the car always meets it, about 14 seconds in. It cracks, bursts, and somebody who is "Not an egg." is standing there with the count and a Drive again button. The eggs are in `src/view/egg-scene.ts`.
+- "Hit the eggs!" and one line on how to steer show for the first moments. The wheel at the bottom turns with the thumb.
+- Sounds are made in code (`src/ui/sound.ts`): parts landing, the wrong part, driving off, the motor, eggs, the crash, the fall. They start with the first tap, stop when the tab is hidden, and an iPhone's silent switch mutes them.
+- Steer and brake take effect on the next Drive frame.
 - The body tilts with hills, lifts its nose under gas, and dips under braking. The road is level around the start, so the bench floor runs straight into it.
 - Tater is only in the drive-off (`src/view/tater.ts`): the broom paints the road, then Tater climbs away before the driver takes over. An early takeover sends Tater off within a second. The model is `public/tater.glb`, a copy of the crew's file. The drive works without it.
-- Top speed is 10 m/s, reached in about 1.7 seconds, and a full stop from there takes about 0.6. A lap takes about 18 seconds. Above 4 m/s the steering gets calmer and the view widens slightly (not with reduced motion).
-- The road floats in the white with nothing beside it. Driving off the edge ends the run (`src/engine/fall.ts`): the car tips over the rim under its own weight, lets go and tumbles down like off a cliff. Parts shake loose on the way, last built first, and fade into the white. Then it builds itself again at the start line. The lap count and clock start over; Best stays. It takes about 3.2 seconds. With reduced motion the car goes straight back to the start line.
+- Top speed is 10 m/s, reached in about 1.7 seconds, and a full stop from there takes about 0.6. Above 4 m/s the steering gets calmer and the view widens slightly (not with reduced motion).
+- The road floats in the white with nothing beside it. Driving off the edge ends the run (`src/engine/fall.ts`): the car tips over the rim under its own weight, lets go and tumbles down like off a cliff. Parts shake loose on the way, last built first, and fade into the white. Then it builds itself again at the start line. The eggs stand up again. It takes about 3.2 seconds. With reduced motion the car goes straight back to the start line.
 - Space and Shift do not start a drift. The car stays planted, with no drift slide, mini-turbo, sparks, or side bars.
-- The checkered inlay on the straight is Start/Finish. The corner text reads Lap and the running time. The timer starts when the car first crosses it. After lap 1 it adds Best beside it. Driving is never interrupted by a modal.
+- The checkered inlay on the straight is where the run starts.

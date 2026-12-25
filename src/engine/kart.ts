@@ -23,6 +23,8 @@ export interface KartInput {
   steerDeg: number;
   drift?: boolean;
   maxSteer: number;
+  /** Turns the car this much harder for the same steering. */
+  grip?: number;
 }
 
 export interface KartState {
@@ -96,6 +98,15 @@ function damp(current: number, target: number, dt: number, rate: number): number
   return current + (target - current) * (1 - Math.exp(-rate * dt));
 }
 
+/** Below about 4 m/s the handling is unchanged. */
+function fastShare(speed: number): number {
+  return clamp((speedShare(speed) - 0.4) / 0.6, 0, 1);
+}
+
+export function yawScaleAt(speed: number): number {
+  return YAW_SLOW + (YAW_FAST - YAW_SLOW) * fastShare(speed);
+}
+
 export function stepKart(
   pose: RoadPose,
   kart: KartState,
@@ -121,10 +132,9 @@ export function stepKart(
   next.dust = false;
   next.spark = 0;
 
-  // Below about 4 m/s the handling is unchanged.
-  const fast = clamp((speedShare(pose.speed) - 0.4) / 0.6, 0, 1);
+  const fast = fastShare(pose.speed);
   const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
-    yawScale: YAW_SLOW + (YAW_FAST - YAW_SLOW) * fast,
+    yawScale: yawScaleAt(pose.speed) * (input.grip ?? 1),
     speedScale: 1,
     open: true,
   });
