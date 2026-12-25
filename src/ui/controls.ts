@@ -1,3 +1,4 @@
+import type { HandoverPhase } from '../engine/handover';
 import type { LabState } from '../state/url';
 import {
   ALL_INSTANCE_IDS,
@@ -18,7 +19,6 @@ export interface ControlHandlers {
   onResetBench: () => void;
   onDrive: () => void;
   onBuild: () => void;
-  onInstant: () => void;
   onPickGroup: (groupId: string) => void;
   onDockPointerDown: (groupId: string, event: PointerEvent) => void;
   onRemove: () => void;
@@ -45,7 +45,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
       <div class="top-actions">
         <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
-        <button type="button" class="quiet-btn" id="instant-build">Instant build</button>
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
       </div>
     </header>
@@ -77,6 +76,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       ${driveConsoleMarkup()}
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
+    <p class="takeover" id="takeover" role="status" hidden>Your turn!</p>
   `;
 
   const dock = root.querySelector('#parts-dock');
@@ -93,7 +93,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#mode-build')?.addEventListener('click', () => handlers.onBuild());
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
-  root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstant());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
   root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
@@ -264,7 +263,7 @@ export function syncChrome(
     lap?: { lap: number; time: number; best: number | null };
     boost?: boolean;
     keyHint?: boolean;
-    handover?: 'idle' | 'fade' | 'check' | 'road' | 'reduced' | 'ready';
+    handover?: HandoverPhase;
     hideTray?: boolean;
   } = {},
 ): void {
@@ -278,9 +277,9 @@ export function syncChrome(
   const hud = root.querySelector<HTMLElement>('#drive-hud');
   const finished = allInstalled(state.a);
   const handover = extras.handover ?? 'idle';
-  const hideTray = Boolean(extras.hideTray) || (finished && handover !== 'fade') || (handover !== 'idle' && handover !== 'fade');
+  const leaving = handover === 'settle' || handover === 'squat';
+  const hideTray = Boolean(extras.hideTray) || (finished && !leaving) || (handover !== 'idle' && !leaving);
   if (parts) parts.hidden = mode !== 'build' || hideTray;
-  if (parts) parts.classList.toggle('is-leaving', handover === 'fade');
   if (hud) hud.hidden = mode !== 'drive';
 
   if (mode === 'build') {

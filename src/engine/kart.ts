@@ -2,7 +2,7 @@ import { clamp } from './math';
 import {
   projectRoad,
   roadHalfWidth,
-  roadLength,
+  START_LINE_S,
   stepRoadPose,
   type RoadPose,
 } from './road';
@@ -112,7 +112,6 @@ export function stepKart(
   next.dust = false;
   next.spark = 0;
 
-  const length = roadLength();
   const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
     yawScale: 1.58,
     speedScale: 1,
@@ -122,15 +121,16 @@ export function stepKart(
   const edge = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 8;
   if (Math.abs(planted.lateral) > edge * 0.9) next.curbPulse = 1;
 
-  const crossed = next.lapArmed && kart.s > length - 140 && planted.s < 140 && moved.speed > 6;
+  const atLine = kart.s < START_LINE_S && planted.s >= START_LINE_S && planted.s - kart.s < 140;
+  const crossed = next.lapArmed && atLine && moved.speed > 6;
   if (crossed) {
     next.best = next.best == null ? next.lapTime : Math.min(next.best, next.lapTime);
     next.lap += 1;
     next.lapTime = 0;
     next.lapArmed = false;
   } else if (next.lapClock) next.lapTime += safeDt;
-  if (!next.lapClock && Math.abs(moved.speed) > 0.8) next.lapClock = true;
-  if (planted.s > 280) next.lapArmed = true;
+  if (atLine) next.lapClock = true;
+  if (planted.s > START_LINE_S + 280) next.lapArmed = true;
   next.s = planted.s;
 
   next.curbPulse = Math.max(0, next.curbPulse - safeDt * 3.4);

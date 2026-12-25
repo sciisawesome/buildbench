@@ -6,7 +6,7 @@ import {
   stepKart,
   type KartState,
 } from './kart';
-import { boostStripSamples, projectRoad, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, roadHalfWidth, roadLength, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
+import { boostStripSamples, projectRoad, START_LINE_S, ROAD_MAX_SPEED, ROAD_MAX_SPEED_LEGACY, roadHalfWidth, roadSamples, roadSpawn, stepRoadPose, type RoadPose } from './road';
 import { stepSteerAngle } from './steer';
 import type { TuneGeom } from './stunt';
 
@@ -98,7 +98,6 @@ describe('mario kart drive feel', () => {
   it('increments the lap and keeps the best time after Start/Finish', () => {
     assert.equal(formatLapTime(14.83), '00:14.8');
     assert.equal(formatLapTime(18.4), '00:18.4');
-    const length = roadLength();
     const near = projectRoad(0, 0);
     let pose = { ...roadSpawn(tune), speed: 40 };
     let kart = createKart(near.s);
@@ -106,7 +105,7 @@ describe('mario kart drive feel', () => {
     assert.equal(warmup.kart.lap, 1);
     assert.equal(warmup.kart.best, null);
 
-    const endS = length - 30;
+    const endS = START_LINE_S - 30;
     let best = roadSamples()[0]!;
     for (const sample of roadSamples()) {
       if (Math.abs(sample.s - endS) < Math.abs(best.s - endS)) best = sample;
@@ -194,7 +193,7 @@ describe('mario kart drive feel', () => {
     assert.ok(pose.speed <= ROAD_MAX_SPEED + 0.01, `capped ${pose.speed}`);
   });
 
-  it('holds the lap timer at zero until the car first moves', () => {
+  it('holds the lap timer at zero until the car first crosses the start line', () => {
     let pose = roadSpawn(tune);
     let kart = createKart(projectRoad(pose.x, pose.z).s);
     for (let i = 0; i < 20; i += 1) {
@@ -204,7 +203,12 @@ describe('mario kart drive feel', () => {
     }
     assert.equal(kart.lapClock, false);
     assert.equal(kart.lapTime, 0);
-    const moved = stepKart(pose, kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    const early = stepKart(pose, kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    assert.equal(early.kart.lapClock, false);
+    let moved = early;
+    for (let i = 0; i < 60 && moved.kart.s < START_LINE_S; i += 1) {
+      moved = stepKart(moved.pose, moved.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
+    }
     assert.equal(moved.kart.lapClock, true);
     const later = stepKart(moved.pose, moved.kart, 0.05, { throttle: 1, steerDeg: 0, drift: false, maxSteer: 30 }, tune);
     assert.ok(later.kart.lapTime > 0, `lap time ${later.kart.lapTime}`);

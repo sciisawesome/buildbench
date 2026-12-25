@@ -19,7 +19,8 @@ import { StuntScene } from './stunt-scene';
 import { RoadScene } from './road-scene';
 import { DriveFx } from './drive-fx';
 import type { StuntPotato } from '../engine/stunt';
-import { easeInOut } from '../engine/handover';
+import { easeInOut, easeSoft } from '../engine/handover';
+import { Tater } from './tater';
 import { STUDIO, StudioLight, contactShadow, shadowFloor } from './studio';
 
 export type ViewPreset = 'three-quarter' | 'top' | 'front';
@@ -81,7 +82,11 @@ export class Viewport {
   private fovKick = 0;
   private freeSpace: (() => { top: number; bottom: number }) | null = null;
   private onOwnView: ((own: boolean) => void) | null = null;
+  private readonly tater = new Tater();
+  private lastTaterTick = 0;
+  private glideFrom = -1e6;
   private hillPitch = 0;
+  private leanPitch = 0;
   private rollLean = 0;
   private hopMm = 0;
   private hopExtend = 0;
@@ -136,8 +141,8 @@ export class Viewport {
   private handoverLookTo = new THREE.Vector3();
   private handoverCamT = 1;
   private handoverCamLocked = false;
-  private handoverEase: 'none' | 'out' | 'inout' | 'linear' | 'arc' = 'none';
-  private readonly handoverArcCar = new THREE.Vector3();
+  private handoverEase: 'none' | 'linear' | 'arc' = 'none';
+  private readonly handoverCarNow = new THREE.Vector3();
   private lastFrameAt = 0;
   private frameTimes: number[] = [];
   private captureFrames = false;
@@ -186,6 +191,7 @@ export class Viewport {
     this.driver.name = 'empty-cockpit';
     this.driver.visible = false;
     this.carRoot.add(this.driver);
+    this.scene.add(this.tater.root);
 
     this.carRoot.name = 'car-root';
     this.scene.add(this.carRoot);
@@ -276,6 +282,7 @@ export class Viewport {
     this.driver.visible = false;
     this.heroOrbit = -1;
     if (mode === 'drive') this.finishedFrame = false;
+    else this.tater.hide();
     this.applyModeCamera(mode, animate);
   }
 
@@ -511,7 +518,8 @@ export class Viewport {
       this.controls.target.copy(desiredLook);
       this.chaseReady = true;
     } else {
-      const blend = 1 - Math.exp(-22 * dt);
+      const settled = Math.min(1, (now - this.glideFrom) / 900);
+      const blend = 1 - Math.exp(-(5 + 17 * settled) * dt);
       this.camera.position.lerp(desiredCam, blend);
       this.controls.target.lerp(desiredLook, blend);
     }
@@ -779,7 +787,7 @@ export class Viewport {
     this.carRoot.position.set(x, y, z);
     this.light.follow(x, z);
     this.carRoot.rotation.order = 'YXZ';
-    this.carRoot.rotation.set(lean, rotationY, this.hillPitch);
+    this.carRoot.rotation.set(lean, rotationY, this.hillPitch + this.leanPitch);
     this.seats.position.set(x, 0, z);
     this.seats.rotation.set(0, rotationY, 0);
     if ((this.mode === 'drive' || this.roadRide) && this.hopMm < 1) this.snapWheelsToRoad();
@@ -1400,6 +1408,11 @@ export class Viewport {
     };
   }
 
+  /** Tips the body back under gas and forward under braking, in radians. */
+  setLean(pitch: number): void {
+    this.leanPitch = pitch;
+  }
+
   setBrake(amount: number): void {
     this.brake = Math.max(0, Math.min(1, amount));
   }
@@ -1636,15 +1649,10 @@ export class Viewport {
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
     }
     if (this.handoverEase !== 'none' && !this.follow && !this.crashCam) {
-      const eased = this.handoverEase === 'inout' || this.handoverEase === 'arc'
-        ? easeInOut(this.handoverCamT)
-        : this.handoverEase === 'linear'
-          ? this.handoverCamT
-          : cubicBezier(this.handoverCamT);
-      if (this.handoverEase === 'arc') this.applyHandoverArc(eased);
+      if (this.handoverEase === 'arc') this.applyHandoverArc(easeSoft(this.handoverCamT));
       else {
-        this.camera.position.lerpVectors(this.handoverCamFrom, this.handoverCamTo, eased);
-        this.controls.target.lerpVectors(this.handoverLookFrom, this.handoverLookTo, eased);
+        this.camera.position.lerpVectors(this.handoverCamFrom, this.handoverCamTo, this.handoverCamT);
+        this.controls.target.lerpVectors(this.handoverLookFrom, this.handoverLookTo, this.handoverCamT);
       }
       this.camera.lookAt(this.controls.target);
     } else if (this.animatingCam && !this.follow && !this.crashCam) {
@@ -1697,25 +1705,23 @@ export class Viewport {
     this.driveWarmed = true;
   }
 
-  beginHandover(): void {
+  beginHandover(x: number, z: number): void {
     this.handoverActive = true;
+    this.handoverCamFrom.set(this.camera.position.x - x, this.camera.position.y, this.camera.position.z - z);
+    this.handoverLookFrom.set(this.controls.target.x - x, this.controls.target.y, this.controls.target.z - z);
     this.finishedFrame = true;
     this.follow = false;
     this.controls.enabled = false;
     this.heroOrbit = -1;
     this.animatingCam = false;
     this.handoverEase = 'none';
-    this.roadRide = false;
+    this.roadRide = true;
     this.seats.visible = true;
     this.setCueFade(1);
     this.handoverCamLocked = false;
     this.captureFrames = true;
     this.frameTimes = [];
     this.lastFrameAt = 0;
-  }
-
-  unlockHandoverCam(): void {
-    this.handoverCamLocked = false;
   }
 
   hideBuildCues(): void {
@@ -1744,33 +1750,20 @@ export class Viewport {
     this.seats.visible = true;
   }
 
-  frameHandoverCheck(_t: number): void {
-    const portrait = (this.host.clientWidth || 800) < 760 || this.camera.aspect < 0.85;
-    this.applyFinishedCamera(portrait);
-    this.camera.position.copy(this.targetCam);
-    this.controls.target.copy(this.targetLook);
-    this.camera.lookAt(this.targetLook);
-    this.handoverCamFrom.copy(this.camera.position);
-    this.handoverLookFrom.set(0, 12, 0);
-    this.handoverCamLocked = true;
-    this.handoverEase = 'none';
-    this.road.setVisible(false);
-    this.floor.visible = true;
-  }
-
-  frameHandoverRoad(t: number, x: number, z: number, yaw: number): void {
+  /**
+   * One camera move from wherever the view was when the last part landed to behind the moving car.
+   * `t` runs over the whole drive-off, and `rolling` over the part where the car moves.
+   */
+  frameDriveOff(t: number, rolling: number, x: number, z: number, yaw: number): void {
     const chase = this.chasePose(x, z, yaw);
     this.handoverCamTo.copy(chase.cam);
     this.handoverLookTo.copy(chase.look);
-    if (!this.handoverCamLocked || t <= 0) {
-      this.handoverCamFrom.copy(this.camera.position);
-      this.handoverLookFrom.set(x, 12, z);
-      this.handoverCamLocked = true;
-    }
-    this.handoverArcCar.set(x, 0, z);
+    this.handoverCarNow.set(x, 0, z);
     this.handoverCamT = Math.min(1, Math.max(0, t));
     this.handoverEase = 'arc';
-    this.applyRoadReveal(this.handoverCamT, x, z);
+    if (rolling > 0) this.applyRoadReveal(Math.min(1, rolling), x, z);
+    else this.lastTaterTick = performance.now();
+    this.setCueFade(1 - t * 6);
   }
 
   frameHandoverReduced(t: number, x: number, z: number, yaw: number): void {
@@ -1788,6 +1781,18 @@ export class Viewport {
     this.floor.visible = t < 1;
     this.roadRide = t > 0.45;
     this.road.setReveal(1e6, x, z, false);
+  }
+
+  /** Gives the camera to the drive without a jump, even when the drive-off is skipped halfway. */
+  arriveOnRoad(glide: boolean): void {
+    const from = this.camera.position.clone();
+    const look = this.controls.target.clone();
+    this.setMode('drive', false);
+    if (!glide) return;
+    this.camera.position.copy(from);
+    this.controls.target.copy(look);
+    this.camera.lookAt(look);
+    this.glideFrom = performance.now();
   }
 
   finishHandoverScene(): void {
@@ -1830,39 +1835,49 @@ export class Viewport {
     };
   }
 
+  /** One brush stroke up the middle behind Tater's broom, which then opens out into the whole road. */
   private applyRoadReveal(t: number, x: number, z: number): void {
-    const eased = easeInOut(t);
-    const length = roadLength();
-    const half = roadHalfWidth(68);
-    const alongT = Math.min(1, eased / 0.48);
-    const widthT = Math.min(1, Math.max(0, (eased - 0.28) / 0.62));
-    const along = 42 + alongT * length * 0.5;
-    const halfWidth = 8 + widthT * (half + 52);
+    const painted = this.tater.paintRoad(t, projectRoad(x, z).s, this.taterTime());
+    const open = easeInOut((t - 0.3) / 0.6);
+    const along = Math.max(20, painted) + easeInOut((t - 0.22) / 0.4) * roadLength() * 0.5;
+    const halfWidth = 6 + open * (roadHalfWidth(68) + 54);
     this.road.setVisible(true);
     this.floor.visible = false;
-    this.roadRide = t > 0.35;
     this.road.setStripReveal(x, z, along, halfWidth, t < 0.999);
   }
 
+  private taterTime(): number {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastTaterTick) / 1000));
+    this.lastTaterTick = now;
+    return dt;
+  }
+
+  /** Brings Tater in on the first quiet moment, long before the car is finished. */
+  loadCrew(): Promise<void> {
+    return this.tater.load(`${import.meta.env.BASE_URL}tater.glb`);
+  }
+
+  flyAlong(speed: number, newLap: boolean): void {
+    if (newLap) this.tater.celebrate();
+    const { x, z } = this.carRoot.position;
+    this.tater.follow(this.taterTime(), projectRoad(x, z).s, speed);
+  }
+
+  /** Turns around the car as it moves, so the car stays the anchor of the shot. */
   private applyHandoverArc(eased: number): void {
-    const car = this.handoverArcCar;
+    const car = this.handoverCarNow;
     const from = this.handoverCamFrom;
-    const to = this.handoverCamTo;
-    const startAngle = Math.atan2(from.z - car.z, from.x - car.x);
-    const endAngle = Math.atan2(to.z - car.z, to.x - car.x);
-    let delta = endAngle - startAngle;
-    while (delta > Math.PI) delta -= Math.PI * 2;
-    while (delta < -Math.PI) delta += Math.PI * 2;
-    const startRadius = Math.hypot(from.x - car.x, from.z - car.z);
-    const endRadius = Math.hypot(to.x - car.x, to.z - car.z);
-    const blended = startRadius + (endRadius - startRadius) * eased;
-    const radius = eased < 0.84 ? Math.max(startRadius, blended) : blended + (endRadius - blended) * ((eased - 0.84) / 0.16);
-    const angle = startAngle + delta * eased;
-    const height = from.y + (to.y - from.y) * eased;
+    const to = this.handoverCamTo.clone().sub(car);
+    const startAngle = Math.atan2(from.z, from.x);
+    let turn = Math.atan2(to.z, to.x) - startAngle;
+    while (turn > Math.PI) turn -= Math.PI * 2;
+    while (turn < -Math.PI) turn += Math.PI * 2;
+    const angle = startAngle + turn * eased;
+    const radius = THREE.MathUtils.lerp(Math.hypot(from.x, from.z), Math.hypot(to.x, to.z), eased);
+    const height = THREE.MathUtils.lerp(from.y, to.y, eased);
     this.camera.position.set(car.x + Math.cos(angle) * radius, height, car.z + Math.sin(angle) * radius);
-    const lookBlend = eased < 0.72 ? 0 : (eased - 0.72) / 0.28;
-    const carLook = this.handoverLookFrom;
-    this.controls.target.lerpVectors(carLook, this.handoverLookTo, lookBlend);
+    this.controls.target.lerpVectors(this.handoverLookFrom, this.handoverLookTo.clone().sub(car), eased).add(car);
   }
 
 }

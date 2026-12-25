@@ -39,13 +39,13 @@ import { partLabel } from './engine/build-flow';
 import { createKart, stepKart, type KartState } from './engine/kart';
 import { projectRoad, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
 import {
-  HANDOVER_CHECK_MS,
-  HANDOVER_FADE_MS,
+  driveOffThrottle,
+  HANDOVER_GO_MS,
   HANDOVER_LIVE_MS,
   HANDOVER_REDUCED_MS,
-  HANDOVER_ROAD_MS,
-  handoverCheckMotion,
   handoverPhase,
+  landingBounce,
+  launchLean,
   prefersReducedMotion,
   type HandoverPhase,
 } from './engine/handover';
@@ -105,6 +105,7 @@ let handoverReduced = false;
 let handoverLiveAt = 0;
 let handoverSkipAt = 0;
 let handoverTimer = 0;
+let takeoverTimer = 0;
 let handoverHold = false;
 let handoverHeldElapsed = 0;
 let driveWarmed = false;
@@ -150,7 +151,6 @@ mountChrome(chromeHost, {
     else enterDrive();
   },
   onBuild: () => enterBuild(),
-  onInstant: () => instantBuild(),
   onPickGroup: (groupId) => pickOrPlaceGroup(groupId),
   onDockPointerDown: (groupId, event) => beginDockDrag(groupId, event),
   onRemove: () => removeInspected(),
@@ -339,6 +339,7 @@ function seatPart(part: string, targetId: string | null): void {
   afterSeat([part], result.installed);
 }
 
+/** Seats every part at once. Only the test scripts use it, through `__KIT__`. */
 function instantBuild(): void {
   const alreadyDone = handoverDone && allInstalled(state.a);
   stopHandover(false);
@@ -443,9 +444,12 @@ function startHandover(): void {
     viewport.warmupDrive();
     driveWarmed = true;
   }
-  viewport.beginHandover();
-  viewport.setWheelPlants({ fl: 0, fr: 0, rl: 0, rr: 0 });
-  document.body.dataset.handover = handoverReduced ? 'reduced' : 'fade';
+  pose = spawnPose();
+  kart = freshKart();
+  steerAngle = 0;
+  lastTick = 0;
+  viewport.beginHandover(pose.x, pose.z);
+  document.body.dataset.handover = handoverReduced ? 'reduced' : 'settle';
   if (!handoverHandle) handoverHandle = requestAnimationFrame(handoverLoop);
   if (handoverTimer) window.clearTimeout(handoverTimer);
   handoverTimer = window.setTimeout(() => {
@@ -486,8 +490,6 @@ function arriveDrive(fromGas: boolean): void {
   dragging = null;
   crashed = false;
   completed = false;
-  pose = spawnPose();
-  kart = freshKart();
   pedalBrake = false;
   throttle = fromGas ? 1 : 0;
   viewport.restoreCarParts();
@@ -496,13 +498,42 @@ function arriveDrive(fromGas: boolean): void {
   viewport.setSpringPulse(0);
   pushKartFeel();
   viewport.clearHeroOrbit();
-  viewport.setMode('drive', false);
+  viewport.arriveOnRoad(handoverSkipped);
+  showTakeover();
   driveHintHideAt = 0;
   lastTick = performance.now();
-  controlsEntering = !handoverSkipped;
+  controlsEntering = true;
+  lean = 0;
+  leanSpeed = pose.speed;
   if (!driveHandle) driveHandle = requestAnimationFrame(driveLoop);
   paint();
   if (handoverSkipped) handoverSkipAt = skipStarted;
+}
+
+/** Moves the car with the same physics the driver gets, so nothing changes when they take over. */
+function rollDriveOff(): void {
+  const now = performance.now();
+  let remaining = lastTick ? Math.min(0.25, (now - lastTick) / 1000) : 0;
+  lastTick = now;
+  while (remaining > 0) {
+    const dt = Math.min(0.02, remaining);
+    remaining -= dt;
+    const input = { throttle: driveOffThrottle(pose.speed), steerDeg: 0, maxSteer: state.p.maxSteer };
+    const stepped = stepKart(pose, kart, dt, input, tuneGeom());
+    pose = stepped.pose;
+    kart = stepped.kart;
+  }
+}
+
+/** Says out loud that the car is now theirs. Pressing gas or steering clears it. */
+function showTakeover(): void {
+  const el = document.querySelector<HTMLElement>('#takeover');
+  if (!el) return;
+  el.hidden = false;
+  window.clearTimeout(takeoverTimer);
+  takeoverTimer = window.setTimeout(() => {
+    el.hidden = true;
+  }, 1900);
 }
 
 function handoverLoop(): void {
@@ -518,20 +549,19 @@ function handoverLoop(): void {
     handoverHandle = requestAnimationFrame(handoverLoop);
     return;
   }
+  viewport.setLean(handoverReduced ? 0 : launchLean(elapsed));
   if (handoverReduced) {
-    const t = Math.min(1, elapsed / HANDOVER_REDUCED_MS);
-    viewport.frameHandoverReduced(t, pose.x, pose.z, pose.yaw);
-  } else if (phase === 'check') {
-    viewport.frameHandoverCheck(0);
-  } else if (phase === 'road') {
-    const roadT = Math.min(1, (elapsed - HANDOVER_FADE_MS - HANDOVER_CHECK_MS) / HANDOVER_ROAD_MS);
-    if (roadT <= 0.02) viewport.unlockHandoverCam();
-    viewport.frameHandoverRoad(roadT, pose.x, pose.z, pose.yaw);
-  } else if (phase === 'fade') {
-    viewport.frameHandoverCheck(0);
-    viewport.setCueFade(1 - elapsed / HANDOVER_FADE_MS);
+    viewport.frameHandoverReduced(Math.min(1, elapsed / HANDOVER_REDUCED_MS), pose.x, pose.z, pose.yaw);
+  } else {
+    if (phase === 'go') rollDriveOff();
+    viewport.frameDriveOff(
+      elapsed / HANDOVER_LIVE_MS,
+      (elapsed - HANDOVER_LIVE_MS + HANDOVER_GO_MS) / HANDOVER_GO_MS,
+      pose.x,
+      pose.z,
+      pose.yaw,
+    );
   }
-  if (phase === 'check' || phase === 'road') viewport.hideBuildCues();
   paint();
   if (phase === 'ready' || elapsed >= (handoverReduced ? HANDOVER_REDUCED_MS : HANDOVER_LIVE_MS)) {
     arriveDrive(false);
@@ -576,6 +606,9 @@ function enterDrive(): void {
 
 function enterBuild(): void {
   if (handoverRunning()) stopHandover(true);
+  viewport.setLean(0);
+  const takeover = document.querySelector<HTMLElement>('#takeover');
+  if (takeover) takeover.hidden = true;
   mode = 'build';
   driving = false;
   inspected = null;
@@ -631,6 +664,18 @@ function tuneGeom() {
   };
 }
 
+let lean = 0;
+let leanSpeed = 0;
+
+/** The nose lifts under gas and dips under braking. */
+function leanWithSpeed(dt: number): void {
+  const push = (pose.speed - leanSpeed) / dt;
+  leanSpeed = pose.speed;
+  const target = Math.max(-0.045, Math.min(0.035, push / 7000));
+  lean += (target - lean) * (1 - Math.exp(-9 * dt));
+  viewport.setLean(lean);
+}
+
 function driveLoop(now: number): void {
   if (!driving) return;
   try {
@@ -647,6 +692,7 @@ function driveLoop(now: number): void {
     const keyBrake = keys.has('s') || keys.has('arrowdown');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
     const brakeDown = pedalBrake || keyBrake;
+    let newLap = false;
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
@@ -663,6 +709,7 @@ function driveLoop(now: number): void {
       const drivePush = brakeDown ? Math.min(-0.35, throttle < 0 ? throttle : -1) : Math.max(0, throttle) || (keyGas ? 1 : 0);
       const stepped = stepKart(pose, kart, dt, { throttle: drivePush, steerDeg: steerAngle, maxSteer: state.p.maxSteer }, tuneGeom());
       pose = stepped.pose;
+      newLap ||= stepped.kart.lap > kart.lap;
       kart = stepped.kart;
       viewport.setWheelPlants(pose.plants);
       viewport.setBrake(brakeDown ? Math.min(1, Math.abs(drivePush)) : 0);
@@ -671,6 +718,8 @@ function driveLoop(now: number): void {
       driveHintHideAt = performance.now() + 3200;
     }
     pushKartFeel();
+    viewport.flyAlong(pose.speed, newLap);
+    leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
     paint();
   } finally {
     if (driving) driveHandle = requestAnimationFrame(driveLoop);
@@ -696,15 +745,9 @@ function animProgress(): number {
 
 function animMotion(): { steerInput: number; rollDistance: number } {
   if (handoverRunning()) {
-    viewport.setSpringPulse(0);
-    const elapsed = handoverElapsed();
-    if (!handoverReduced && elapsed >= HANDOVER_FADE_MS && elapsed < HANDOVER_FADE_MS + HANDOVER_CHECK_MS) {
-      const check = handoverCheckMotion(elapsed - HANDOVER_FADE_MS, state.p.wheelRadius);
-      viewport.setBrake(check.brake);
-      return { steerInput: check.steerInput, rollDistance: check.rollDistance };
-    }
+    viewport.setSpringPulse(handoverReduced ? 0 : landingBounce(handoverElapsed()));
     viewport.setBrake(0);
-    return { steerInput: 0, rollDistance: 0 };
+    return { steerInput: 0, rollDistance: pose.travel };
   }
   if (!buildAnim || mode !== 'build') {
     viewport.setSpringPulse(0);
@@ -829,7 +872,7 @@ function paint(): void {
   const motion = solveMotion(car01, params, motionInput, assembly, state.a);
   const checks = runChecks(motion, params, assembly);
   const phase = currentHandoverPhase();
-  const onRoad = mode === 'drive' || phase === 'road' || phase === 'reduced';
+  const onRoad = mode === 'drive' || handoverRunning();
   viewport.apply(car01, params, motion, state.step, {
     installed: mode === 'build' && !handoverRunning() ? state.a : ALL_INSTANCE_IDS,
     selected: handoverRunning() ? null : selected,
@@ -864,7 +907,7 @@ function paint(): void {
     selected,
     keyHint: mode === 'drive' && (driveHintHideAt === 0 || performance.now() < driveHintHideAt),
     handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
-    hideTray: allInstalled(state.a),
+    hideTray: allInstalled(state.a) && !handoverRunning(),
     lap: { lap: kart.lap, time: kart.lapTime, best: kart.best },
     boost: kart.boost > 0,
     crashed,
@@ -876,7 +919,7 @@ function paint(): void {
   document.body.dataset.installed = String(state.a.length);
   const hud = document.querySelector<HTMLElement>('#drive-hud');
   if (hud) hud.classList.toggle('is-entering', mode === 'drive' && controlsEntering);
-  if (controlsEntering && handoverLiveAt && performance.now() - handoverLiveAt > 220) controlsEntering = false;
+  if (controlsEntering && handoverLiveAt && performance.now() - handoverLiveAt > 520) controlsEntering = false;
   const cue = document.querySelector<HTMLElement>('#tray-cue');
   if (cue && !cue.hidden && seatCue) cue.textContent = seatCue;
   justPlaced = null;
@@ -1188,7 +1231,7 @@ window.addEventListener(
   (event) => {
     if (!handoverRunning()) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('#reset-bench, #instant-build, #mode-build, #reframe-cam, .brand-link')) return;
+    if (target instanceof Element && target.closest('#reset-bench, #mode-build, #reframe-cam, .brand-link')) return;
     skipHandover(false);
   },
   { capture: true },
@@ -1196,6 +1239,7 @@ window.addEventListener(
 
 paint();
 viewport.drawPartPictures(partPictures(chromeHost));
+window.setTimeout(() => void viewport.loadCrew(), 1200);
 
 declare global {
   interface Window {

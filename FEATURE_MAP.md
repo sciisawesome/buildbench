@@ -3,7 +3,8 @@
 ## Header
 - Build and Drive are the only tabs.
 - The potato mark returns to nightlab.dev.
-- Instant build seats every part. Reset clears the bench. Instant build, Reset, and Reframe are plain text actions.
+- Reset clears the bench. Reset and Reframe are plain text actions.
+- Every visit starts at the first part. Nothing is saved between visits. Test scripts can seat every part with `__KIT__.instantBuild()`.
 
 ## Look
 - Matches the Multi Potato Heads entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
@@ -19,12 +20,15 @@
 - The bench does not keep a step counter or a prescribed next-part prompt.
 - Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
 - Click a fitted tray group again to toggle its placed-group note.
-- After the last part seats, the tray fades and the finished car stays on the bench. The car checks its drivetrain, steering, and brakes, then the bench becomes the road and Drive controls fade in. There is no ready card and no Drive it button. Instant build uses the same sequence.
+- The camera keeps the car between the headline and the tray at any window size. The headline steps aside when someone turns or zooms the view.
+- After the last part seats, the car drives off in one unbroken shot of about three seconds (`src/engine/handover.ts`). The springs bounce, the tray drops away, the car squats and pulls out with the normal driving physics, and Tater's paint broom draws a line that opens out into the road. The driver takes over at the start line with the car already rolling. Any tap or key takes over early. With reduced motion it is a quick change of view.
 
 ## Drive
 - Desktop gas: W or ↑. Brake: S or ↓. Steer: A D or ← →.
 - Desktop Drive shows "W/↑ gas · S/↓ brake · A D or ← → steer" until the car starts moving, then hides it after the first few seconds of driving. Touch screens skip the key hint. On-screen Drive controls sit at the sides so they leave the car visible.
 - Touch: Steer wheel, Brake, and Gas.
 - Steer, gas, and brake take effect on the next Drive frame. Keyboard steer snaps to lock; lifting the key damps the wheel home.
+- The body tilts with hills, lifts its nose under gas, and dips under braking. The road is level around the start, so the bench floor runs straight into it.
+- Tater flies along on the left, looks back when the car stops, and does a loop when a lap is finished (`src/view/tater.ts`). The model is `public/tater.glb`, a copy of the crew's file. The drive works without it.
 - Space and Shift do not start a drift. The car stays planted, with no drift slide, mini-turbo, sparks, or side bars.
-- The checkered inlay on the straight is Start/Finish. The corner text reads Lap and the running time. The timer starts when the car first moves. After lap 1 it adds Best beside it. Driving is never interrupted by a modal.
+- The checkered inlay on the straight is Start/Finish. The corner text reads Lap and the running time. The timer starts when the car first crosses it. After lap 1 it adds Best beside it. Driving is never interrupted by a modal.

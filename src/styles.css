@@ -163,7 +163,7 @@ canvas,
   font-size: clamp(28px, 2.65vw, 36px);
   line-height: 1.15;
   text-align: center;
-  transition: opacity 250ms ease;
+  transition: opacity 250ms ease, transform 420ms cubic-bezier(0.5, 0, 0.75, 0.4);
 }
 
 .brand-title span {
@@ -175,8 +175,9 @@ canvas,
 
 body[data-mode="drive"] .brand-title,
 body[data-view="own"] .brand-title,
-body:is([data-handover="fade"], [data-handover="check"], [data-handover="road"], [data-handover="reduced"]) .brand-title {
+body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"]) .brand-title {
   opacity: 0;
+  transform: translateY(-48px);
 }
 
 .mode-tabs {
@@ -264,6 +265,7 @@ body:is([data-handover="fade"], [data-handover="check"], [data-handover="road"],
   color: var(--muted);
   font-size: 16px;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .part-picture {
@@ -272,7 +274,10 @@ body:is([data-handover="fade"], [data-handover="check"], [data-handover="road"],
   transition: transform 180ms ease, opacity 180ms ease;
 }
 
+/* Hangs outside the label, so a tick never wraps the word. */
 .fit-mark {
+  position: absolute;
+  margin-top: 0.22em;
   width: 0.8em;
   height: 0.8em;
   margin-left: 3px;
@@ -522,26 +527,43 @@ body[data-mode="drive"] .mount-hint {
   transform: translateY(4px) scale(0.94);
 }
 
-/* From finished build to road */
-body[data-handover="fade"] :is(.parts-edge, #mount-hint, #tray-cue, .build-whisper) {
-  opacity: 0;
-  transform: translateY(16px);
-  transition: opacity 250ms ease, transform 250ms ease;
+/* The drive-off: the bench clears away downward and upward as the car pulls out between them. */
+body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"])
+  :is(.parts-edge, .mount-hint, .build-whisper) {
+  transform: translateY(calc(100% + 40px));
+  transition: transform 560ms cubic-bezier(0.5, -0.25, 0.75, 0.6);
   pointer-events: none;
 }
 
-body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced"])
-  :is(.parts-edge, #mount-hint, #tray-cue, .build-whisper) {
-  opacity: 0;
+body[data-handover="reduced"] :is(.parts-edge, .mount-hint, .build-whisper) {
+  visibility: hidden;
+}
+
+.drive-hud.is-entering .drive-console {
+  animation: console-in 520ms cubic-bezier(0.2, 1.25, 0.4, 1);
+}
+
+@keyframes console-in {
+  from { transform: translateY(120%); }
+}
+
+/* Stands where the headline stood, so the eye is already there. */
+.takeover {
+  position: fixed;
+  inset: calc(152px + var(--safe-top)) 16px auto;
+  font-family: var(--title-font);
+  font-size: clamp(28px, 2.65vw, 36px);
+  line-height: 1.15;
+  text-align: center;
   pointer-events: none;
+  animation: takeover 1900ms ease both;
 }
 
-.drive-hud.is-entering {
-  animation: drive-hud-in 200ms ease forwards;
-}
-
-@keyframes drive-hud-in {
-  from { opacity: 0; }
+@keyframes takeover {
+  0% { opacity: 0; transform: scale(0.7); }
+  14% { opacity: 1; transform: scale(1.08); }
+  22%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
 }
 
 @media (pointer: coarse) {
@@ -551,6 +573,10 @@ body:is([data-handover="check"], [data-handover="road"], [data-handover="reduced
 }
 
 @media (max-width: 1080px) {
+  .part-slot {
+    font-size: 15px;
+  }
+
   .drive-keys {
     top: calc(118px + var(--safe-top));
   }

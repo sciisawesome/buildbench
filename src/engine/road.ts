@@ -6,6 +6,9 @@ import type { ParamValues } from '../framework/types';
 import type { TuneGeom } from './stunt';
 
 export const TREAD_LIFT = 0.2;
+/** The car is built at 0 and rolls up to the start line, which is where the driver takes over. */
+export const START_LINE_S = 150;
+const LEVEL_MM = 320;
 /** Drive-loop speed is stored in model units; the HUD shows units / 32 as m/s. */
 export const ROAD_SPEED_MPS = 32;
 export const ROAD_ACCEL = 248;
@@ -97,8 +100,12 @@ function pushArc(
   }
 }
 
-export function roadHeight(distance: number): number {
-  return 5.4 * Math.sin((2 * Math.PI * distance) / 460) + 3.1 * Math.sin((2 * Math.PI * distance) / 1480);
+/** The road is level where the car is built, so the bench floor runs straight into it. Hills come later. */
+export function roadHeight(distance: number, total: number): number {
+  const fromBench = Math.min(distance, total - distance);
+  const t = Math.min(1, Math.max(0, (fromBench - LEVEL_MM) / LEVEL_MM));
+  const hills = t * t * (3 - 2 * t);
+  return hills * (5.4 * Math.sin((2 * Math.PI * distance) / 460) + 3.1 * Math.sin((2 * Math.PI * distance) / 1480));
 }
 
 export function roadHalfWidth(trackWidth: number): number {
@@ -166,8 +173,8 @@ export function roadSamples(): readonly RoadSample[] {
     s += len;
   }
   const total = s;
-  for (const sample of samples) sample.height = roadHeight(sample.s);
-  samples.push({ ...samples[0]!, s: total, height: roadHeight(0) });
+  for (const sample of samples) sample.height = roadHeight(sample.s, total);
+  samples.push({ ...samples[0]!, s: total, height: roadHeight(0, total) });
   cached = samples;
   return samples;
 }
@@ -478,4 +485,35 @@ export function roadShapeReport(): { length: number; straight: number; minRadius
   }
   straight = Math.max(straight, run);
   return { length: roadLength(), straight, minRadius, signChanges };
+}
+
+/** The road at a distance along the loop. Any distance works, before the start or past the end. */
+export function roadPoint(distance: number): RoadSample {
+  const samples = roadSamples();
+  const total = roadLength();
+  const s = ((distance % total) + total) % total;
+  let low = 0;
+  let high = samples.length - 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (samples[middle]!.s <= s) low = middle;
+    else high = middle;
+  }
+  const a = samples[low]!;
+  const b = samples[high]!;
+  const t = (s - a.s) / Math.max(1e-6, b.s - a.s);
+  const mix = (from: number, to: number) => from + (to - from) * t;
+  const tx = mix(a.tx, b.tx);
+  const tz = mix(a.tz, b.tz);
+  const len = Math.hypot(tx, tz) || 1;
+  return {
+    s,
+    x: mix(a.x, b.x),
+    z: mix(a.z, b.z),
+    height: mix(a.height, b.height),
+    tx: tx / len,
+    tz: tz / len,
+    nx: -tz / len,
+    nz: tx / len,
+  };
 }

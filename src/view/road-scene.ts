@@ -5,7 +5,44 @@ import { CLAY_ROUGHNESS } from '../framework/sink-three';
 import { PALETTE } from './palette';
 import { contactShadow, shadowFloor } from './studio';
 import { createRevealUniforms, ensureRoadRevealAttributes, patchRevealTree, setReveal, setStripReveal, type RevealUniforms } from './reveal';
-import { projectRoad, roadLength } from '../engine/road';
+import { projectRoad, roadHeight, roadLength, START_LINE_S } from '../engine/road';
+
+/** Extra stations between the ones the physics uses, along the true curve, so the edges draw smooth. */
+function smoothSamples(samples: readonly RoadSample[]): RoadSample[] {
+  const total = samples[samples.length - 1]?.s ?? 0;
+  const out: RoadSample[] = [];
+  for (let i = 0; i < samples.length - 1; i += 1) {
+    const a = samples[i]!;
+    const b = samples[i + 1]!;
+    const span = b.s - a.s;
+    const steps = Math.max(1, Math.round(span / 5));
+    for (let k = 0; k < steps; k += 1) {
+      const t = k / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const h00 = 2 * t3 - 3 * t2 + 1;
+      const h10 = (t3 - 2 * t2 + t) * span;
+      const h01 = 3 * t2 - 2 * t3;
+      const h11 = (t3 - t2) * span;
+      const tx = a.tx + (b.tx - a.tx) * t;
+      const tz = a.tz + (b.tz - a.tz) * t;
+      const len = Math.hypot(tx, tz) || 1;
+      const s = a.s + span * t;
+      out.push({
+        s,
+        x: h00 * a.x + h10 * a.tx + h01 * b.x + h11 * b.tx,
+        z: h00 * a.z + h10 * a.tz + h01 * b.z + h11 * b.tz,
+        height: roadHeight(s, total),
+        tx: tx / len,
+        tz: tz / len,
+        nx: -tz / len,
+        nz: tx / len,
+      });
+    }
+  }
+  out.push({ ...out[0]!, s: total });
+  return out;
+}
 
 function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: number, drop: number): THREE.BufferGeometry {
   const positions: number[] = [];
@@ -41,7 +78,7 @@ function laneMarks(samples: readonly RoadSample[]): THREE.Group {
   const mat = new THREE.MeshStandardMaterial({ color: PALETTE.roadMark, roughness: CLAY_ROUGHNESS, metalness: 0 });
   for (let i = 0; i < samples.length - 1; i += 6) {
     const sample = samples[i];
-    if (!sample) continue;
+    if (!sample || Math.abs(sample.s - START_LINE_S) < 34) continue;
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(5, 1.2, 30, 3, 0.55), mat);
     mesh.position.set(sample.x, sample.height + 0.1, sample.z);
     mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
@@ -109,6 +146,7 @@ function tree(x: number, z: number, y: number, index: number): THREE.Group {
   const contact = contactShadow(46, 34);
   contact.position.y = 0.4;
   group.add(trunk, crown, contact);
+  group.userData.size = size;
   group.scale.setScalar(size);
   group.position.set(x, y, z);
   return group;
@@ -124,9 +162,10 @@ export class RoadScene {
   constructor() {
     this.root.name = 'grounded-road';
     const samples = roadSamples();
+    const drawn = smoothSamples(samples);
     const half = roadHalfWidth(68);
     const asphalt = new THREE.Mesh(
-      ribbonGeometry(samples, half + 2, 0, 1),
+      ribbonGeometry(drawn, half + 2, 0, 1),
       new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
     );
     asphalt.receiveShadow = true;
@@ -134,14 +173,14 @@ export class RoadScene {
     asphalt.name = 'asphalt';
 
     const curb = new THREE.Mesh(
-      roadEdge(samples, half, half + 11, 4.5),
+      roadEdge(drawn, half, half + 11, 4.5),
       new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0, side: THREE.DoubleSide }),
     );
     curb.receiveShadow = true;
     curb.name = 'stone-curb';
 
     // The roadside is the white page. It only catches shadows.
-    const roadside = new THREE.Mesh(ribbonGeometry(samples, half + 110, -1.2, 0), shadowFloor());
+    const roadside = new THREE.Mesh(ribbonGeometry(drawn, half + 110, -1.2, 0), shadowFloor());
     roadside.receiveShadow = true;
     roadside.name = 'roadside';
 
@@ -149,7 +188,7 @@ export class RoadScene {
     marks.name = 'lane-marks';
 
     this.root.add(roadside, asphalt, curb, marks);
-    this.addFinish(samples[0]!, half);
+    this.addFinish(drawn.find((sample) => sample.s >= START_LINE_S) ?? drawn[0]!, half);
     this.addLandmarks(samples, half);
     patchRevealTree(asphalt, this.reveal);
     patchRevealTree(curb, this.reveal);
@@ -179,9 +218,9 @@ export class RoadScene {
   private addFinish(sample: RoadSample, half: number): void {
     const group = new THREE.Group();
     group.name = 'start-finish';
-    const cols = 10;
+    const cols = 14;
     const rows = 2;
-    const span = half * 1.7;
+    const span = half * 2;
     for (let row = 0; row < rows; row += 1) {
       for (let col = 0; col < cols; col += 1) {
         const mesh = new THREE.Mesh(
@@ -219,7 +258,9 @@ export class RoadScene {
       if (!sample) continue;
       const side = planted % 2 === 0 ? 1 : -1;
       const offset = half + 44 + (planted % 3) * 12;
-      trees.add(tree(sample.x + sample.nx * offset * side, sample.z + sample.nz * offset * side, sample.height - 1.2, planted));
+      const item = tree(sample.x + sample.nx * offset * side, sample.z + sample.nz * offset * side, sample.height - 1.2, planted);
+      item.userData.s = sample.s;
+      trees.add(item);
       planted += 1;
     }
     this.root.add(trees);
@@ -228,16 +269,27 @@ export class RoadScene {
 
   setReveal(radius: number, originX: number, originZ: number, enabled: boolean): void {
     setReveal(this.reveal, radius, originX, originZ, enabled);
-    this.setLandmarksVisible(true);
+    this.growTrees(0, 0, 0, false);
   }
 
   setStripReveal(x: number, z: number, along: number, halfWidth: number, enabled: boolean): void {
     const carS = projectRoad(x, z).s;
     setStripReveal(this.reveal, carS, along, halfWidth, roadLength(), enabled);
-    this.setLandmarksVisible(!enabled);
+    this.growTrees(carS, along, halfWidth, enabled);
   }
 
-  setLandmarksVisible(on: boolean): void {
-    for (const item of this.landmarks) item.visible = on;
+  /** The trees pop up one after another as the road reaches them. */
+  private growTrees(carS: number, along: number, halfWidth: number, enabled: boolean): void {
+    const total = roadLength();
+    for (const group of this.landmarks) {
+      group.visible = true;
+      for (const item of group.children) {
+        const { s, size } = item.userData as { s: number; size: number };
+        const away = Math.min(Math.abs(s - carS), total - Math.abs(s - carS));
+        const grown = enabled ? Math.min(1, Math.max(0, (along - away) / 260)) * Math.min(1, halfWidth / 110) : 1;
+        item.visible = grown > 0.12;
+        item.scale.setScalar(size * Math.max(0.02, grown * (1.25 - 0.25 * grown)));
+      }
+    }
   }
 }
