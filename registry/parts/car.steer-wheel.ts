@@ -30,6 +30,8 @@ export const cockpitWheel: PartPrimitive = {
     const hub = sink.cylinder(2.2, 2.2, 'y');
     const root = sink.union([rim, spokeA, spokeB, hub]);
     (root as { name?: string }).name = 'cockpit-wheel';
+    // Its thin shadow falls on the hood and deck as a smudge.
+    for (const part of [rim, spokeA, spokeB, hub]) (part as { castShadow: boolean }).castShadow = false;
     return { root };
   },
 };

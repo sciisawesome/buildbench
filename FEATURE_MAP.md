@@ -2,23 +2,36 @@
 
 ## Header
 - Build and Drive are the only tabs.
-- ← Multi Potato Heads returns to nightlab.dev.
-- Instant Build seats every part. Reset clears the bench. Instant Build, Reset, and Reframe are plain text actions.
+- The potato mark returns to nightlab.dev.
+- Reset clears the bench. Reset and Reframe are plain text actions.
+- Every visit starts at the first part. Nothing is saved between visits. Test scripts can seat every part with `__KIT__.instantBuild()`.
+
+## Look
+- Matches the Multi Potato Heads entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
+- Light, floor shadow and room reflections are set in `src/view/studio.ts`. Colors are the `page`, `clay*` and `road*` tokens in `src/view/palette.ts`. Type and page colors are at the top of `src/styles.css`.
+- `src/framework/sink-three.ts` rounds every part's edges inside its original dimensions.
+- Tray pictures are drawn from the real parts when the page loads, so they cannot drift from the model.
 
 ## Build
 - 21 steps in six subsystems: Frame, Suspension, Drivetrain, Steering, Brakes, Cockpit.
+- Once the wheels are on, or three or fewer tray groups are left, a line above the tray names them ("Still to go: Tie-rods"). Small motions show a finished subsystem; nothing spins or circles before the last part is on.
 - Tray groups that can attach now stay highlighted. The rest stay dimmed but tappable.
 - Tap a part to select it. The bench shows where that part belongs. Tap the shown place, or tap the same tray part again, to put it in place.
 - If a waiting group is tapped, the hint names the tray button to tap next, highlights that button, and on a phone scrolls it into view.
 - The bench does not keep a step counter or a prescribed next-part prompt.
 - Click a placed part on the 3D canvas to inspect it. Remove unseats that part. Undo puts the last removal back.
 - Click a fitted tray group again to toggle its placed-group note.
-- After the last part seats, the tray fades and the finished car stays on the bench. The car checks its drivetrain, steering, and brakes, then the bench becomes the road and Drive controls fade in. There is no ready card and no Drive it button. Instant Build uses the same sequence.
+- The camera keeps the car between the headline and the tray at any window size. The headline steps aside when someone turns or zooms the view.
+- After the last part seats, the car drives off in one unbroken shot of about three seconds (`src/engine/handover.ts`). The springs bounce, the tray drops away, the car squats and pulls out with the normal driving physics, and Tater's paint broom draws a line that opens out into the road. The driver takes over at the start line with the car already rolling. Any tap or key takes over early. With reduced motion it is a quick change of view.
 
 ## Drive
 - Desktop gas: W or ↑. Brake: S or ↓. Steer: A D or ← →.
 - Desktop Drive shows "W/↑ gas · S/↓ brake · A D or ← → steer" until the car starts moving, then hides it after the first few seconds of driving. Touch screens skip the key hint. On-screen Drive controls sit at the sides so they leave the car visible.
-- Touch: birch STEER wheel, BRAKE, and GAS.
+- Touch: Steer wheel, Brake, and Gas.
 - Steer, gas, and brake take effect on the next Drive frame. Keyboard steer snaps to lock; lifting the key damps the wheel home.
+- The body tilts with hills, lifts its nose under gas, and dips under braking. The road is level around the start, so the bench floor runs straight into it.
+- Tater is only in the drive-off (`src/view/tater.ts`): the broom paints the road, then Tater climbs away before the driver takes over. An early takeover sends Tater off within a second. The model is `public/tater.glb`, a copy of the crew's file. The drive works without it.
+- Top speed is 10 m/s, reached in about 1.7 seconds, and a full stop from there takes about 0.6. A lap takes about 18 seconds. Above 4 m/s the steering gets calmer and the view widens slightly (not with reduced motion).
+- The road floats in the white with nothing beside it. Driving off the edge ends the run (`src/engine/fall.ts`): the car tips over the rim under its own weight, lets go and tumbles down like off a cliff. Parts shake loose on the way, last built first, and fade into the white. Then it builds itself again at the start line. The lap count and clock start over; Best stays. It takes about 3.2 seconds. With reduced motion the car goes straight back to the start line.
 - Space and Shift do not start a drift. The car stays planted, with no drift slide, mini-turbo, sparks, or side bars.
-- The checkered inlay on the straight is Start/Finish. The corner chip reads LAP and the running time. The timer starts when the car first moves. After lap 1 it adds BEST beside it. Driving is never interrupted by a modal.
+- The checkered inlay on the straight is Start/Finish. The corner text reads Lap and the running time. The timer starts when the car first crosses it. After lap 1 it adds Best beside it. Driving is never interrupted by a modal.

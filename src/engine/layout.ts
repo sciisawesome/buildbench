@@ -36,7 +36,7 @@ export const DRIVE_PINION_TEETH = 11;
 export const STEER_MODULE = 0.7;
 export const STEER_PINION_TEETH = 12;
 export const AXLE_GEAR_Z = 7.2;
-export const RACK_TOOTH_DEPTH = 0.7;
+export const RACK_TOOTH_DEPTH = 1.45;
 
 export function chassisLength(b: ParamValues): number {
   return num(b, 'wheelbase') + 24;
@@ -111,11 +111,11 @@ export function rackRestX(b: ParamValues): number {
 }
 
 export function rackPitchLocalX(): number {
-  return TIE_ROD_THICKNESS / 2 + RACK_TOOTH_DEPTH * 0.45;
+  return TIE_ROD_THICKNESS / 2 + RACK_TOOTH_DEPTH * 0.5;
 }
 
 export function rackBodyY(b: ParamValues): number {
-  return chassisCenterY(b) + CHASSIS_THICKNESS / 2 + 2.1;
+  return chassisCenterY(b) + CHASSIS_THICKNESS / 2 + 2.9;
 }
 
 export function steerJointY(b: ParamValues): number {

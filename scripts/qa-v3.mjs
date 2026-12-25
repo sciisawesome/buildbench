@@ -148,7 +148,6 @@ async function assertDriveHud(page, label) {
       gas: box('#drive-gas'),
       brake: box('#drive-brake'),
       drift: box('#drive-drift'),
-      status: box('#drive-status'),
       lap: box('#lap-chip'),
       header: box('.top-bar'),
       lapText: document.querySelector('#lap-readout')?.textContent ?? '',
@@ -156,12 +155,12 @@ async function assertDriveHud(page, label) {
       world: window.__KIT__.roadSummary(),
     };
   });
-  if (!/LAP \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
+  if (!/Lap \d+ · \d{2}:\d{2}\.\d/.test(hud.lapText)) fail(`${label} lap ${hud.lapText}`);
   if (hud.lapBg !== 'rgb(255, 255, 255)') fail(`${label} lap bg ${hud.lapBg}`);
   if (!hud.world.finish || hud.world.boosts !== 0) fail(`${label} markers ${JSON.stringify(hud.world)}`);
   if (hud.drift) fail(`${label} drift button still present`);
   if (!hud.brake) fail(`${label} missing brake ${JSON.stringify(hud)}`);
-  const names = ['wheel', 'gas', 'brake', 'status', 'lap'];
+  const names = ['wheel', 'gas', 'brake', 'lap'];
   for (let i = 0; i < names.length; i += 1) {
     for (let j = i + 1; j < names.length; j += 1) {
       const left = names[i];
@@ -206,7 +205,7 @@ async function desktop(browser) {
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
     await assertStepClear(page, `desktop step ${i + 1}`);
     const group = BUILD_TAPS[i];
-    if (i === 4 || i === 9 || i === 15 || i === 17) {
+    if (i === 4 || i === 15 || i === 17) {
       const before = await page.evaluate(() => window.__KIT__.mechanismSample());
       await page.click(`[data-group="${group}"]`);
       await page.waitForTimeout(80);
@@ -258,7 +257,6 @@ async function desktop(browser) {
   await page.screenshot({ path: `${SHOT}/qa-v41-p2-drive-desktop.png` });
   const world = await page.evaluate(() => window.__KIT__.roadSummary());
   if (!world.visible || !world.asphalt || !world.curb) fail(`desktop road ${JSON.stringify(world)}`);
-  if (world.trees < 8 || world.trees > 12) fail(`desktop trees ${world.trees}`);
   await assertDriveHud(page, 'desktop');
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 0));
   await page.waitForTimeout(900);
@@ -270,6 +268,16 @@ async function desktop(browser) {
   const speed = await page.evaluate(() => Math.abs(window.__KIT__.getPose().speed));
   if (speed < 4) fail(`desktop speed ${speed}`);
   await page.screenshot({ path: `${SHOT}/qa-v41-drive-road-desktop.png` });
+  await page.evaluate(() => window.__KIT__.setDriveInput(1, 1));
+  await page.waitForFunction(() => window.__KIT__.getFall()?.phase === 'falling', null, { timeout: 20000 });
+  await page.evaluate(() => window.__KIT__.setDriveInput(0, 0));
+  await page.waitForFunction(() => window.__KIT__.getFall()?.phase === 'rebuilding', null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__KIT__.getFall() === null, null, { timeout: 20000 });
+  await page.waitForTimeout(300);
+  const back = await page.evaluate(() => ({ pose: window.__KIT__.getPose(), contact: window.__KIT__.roadContact(), lap: document.querySelector('#lap-readout')?.textContent }));
+  if (Math.hypot(back.pose.x, back.pose.z) > 5) fail(`desktop restart at ${back.pose.x}, ${back.pose.z}`);
+  if (back.contact.length !== 4 || back.contact.some((wheel) => Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.1)) fail(`desktop rebuilt car ${JSON.stringify(back.contact)}`);
+  if (!/^Lap 1 · 00:00/.test(back.lap ?? '')) fail(`desktop restart lap ${back.lap}`);
   await assertClean(page, errors, 'desktop');
   await page.close();
 }

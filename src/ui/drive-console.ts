@@ -44,19 +44,14 @@ export function driveConsoleMarkup(): string {
     <div class="drive-console" id="drive-console">
       <button type="button" class="steer-wheel" id="steer-wheel" aria-label="Steering wheel">
         <svg class="steer-wheel-svg" viewBox="0 0 104 104" aria-hidden="true">
-          <line class="steer-tick" x1="52" y1="-5" x2="52" y2="-0.5" />
           <g class="steer-rotor" id="steer-rotor">
-            <circle class="steer-rim" cx="52" cy="52" r="51" />
-            <circle class="steer-rim-inner" cx="52" cy="52" r="42.5" />
-            <path class="steer-band" d="M36.8 7.2 A51 51 0 0 1 67.2 7.2" />
-            <path class="steer-spoke" d="M64.1 45 L88.4 31" />
-            <path class="steer-spoke" d="M39.9 45 L15.6 31" />
-            <path class="steer-spoke" d="M52 66 V94" />
-            <circle class="steer-hub" cx="52" cy="52" r="12.2" />
-            <circle class="steer-pin" cx="52" cy="52" r="3.4" />
+            <circle class="steer-rim" cx="52" cy="52" r="44" />
+            <path class="steer-spoke" d="M52 52 L88 34 M52 52 L16 34 M52 52 V94" />
+            <path class="steer-band" d="M39 10 A44 44 0 0 1 65 10" />
+            <circle class="steer-hub" cx="52" cy="52" r="13" />
           </g>
         </svg>
-        <span class="drive-micro">STEER</span>
+        <span class="drive-micro">Steer</span>
       </button>
       <div class="drive-pedals">
         <div class="brake-stack">
@@ -68,7 +63,7 @@ export function driveConsoleMarkup(): string {
             <path class="pedal-rib" d="M14 32 H44" />
             <path class="pedal-rib" d="M14 40 H44" />
           </svg>
-          <span class="drive-micro">BRAKE</span>
+          <span class="drive-micro">Brake</span>
         </button>
         </div>
         <button type="button" class="drive-pedal drive-gas" id="drive-gas" aria-label="Gas pedal">
@@ -79,7 +74,7 @@ export function driveConsoleMarkup(): string {
             <path class="pedal-rib" d="M27 20 V64" />
             <path class="pedal-rib" d="M35 20 V64" />
           </svg>
-          <span class="drive-micro">GAS</span>
+          <span class="drive-micro">Gas</span>
         </button>
       </div>
     </div>

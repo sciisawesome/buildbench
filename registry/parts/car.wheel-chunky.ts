@@ -1,4 +1,5 @@
 import type { PartPrimitive } from '../../src/framework/types';
+import type { ThreeSink } from '../../src/framework/sink-three';
 import { AXLE_RADIUS, WHEEL_WIDTH } from '../../src/engine/layout';
 
 export const wheelChunky: PartPrimitive = {
@@ -32,16 +33,15 @@ export const wheelChunky: PartPrimitive = {
     const width = (p.width ?? WHEEL_WIDTH) + 2.4;
     const wheelSink = sink as { setRole?: (role: string) => void };
     wheelSink.setRole?.('wheel');
-    const tyre = sink.tube(r, Math.max(4.2, r - 4.6), width, 'z');
-    const tread = sink.tube(r + 0.2, r - 1.05, width * 0.72, 'z');
-    wheelSink.setRole?.('structure');
+    const tyre = (sink as ThreeSink).tube(r + 0.2, Math.max(4.2, r - 5.4), width, 'z', undefined, 2.4);
+    wheelSink.setRole?.('disc');
     const disk = sink.cylinder(Math.max(5.2, r - 4.2), width * 0.55, 'z');
     wheelSink.setRole?.('hub');
-    const cap = sink.cylinder(3.6, 1.5, 'z', [0, 0, width / 2 - 0.2]);
-    const capIn = sink.cylinder(3.6, 1.5, 'z', [0, 0, -width / 2 + 0.2]);
+    const cap = sink.cylinder(3.6, 1.5, 'z', [0, 0, width * 0.275]);
+    const capIn = sink.cylinder(3.6, 1.5, 'z', [0, 0, -width * 0.275]);
     wheelSink.setRole?.('bore');
-    const bore = sink.tube(AXLE_RADIUS + ctx.clearance + 0.2, AXLE_RADIUS + ctx.clearance, width + 0.3, 'z');
+    const bore = sink.tube(AXLE_RADIUS + ctx.clearance + 0.2, AXLE_RADIUS + ctx.clearance, width * 0.6, 'z');
     wheelSink.setRole?.('wheel');
-    return { root: sink.union([tyre, tread, disk, cap, capIn, bore]) };
+    return { root: sink.union([tyre, disk, cap, capIn, bore]) };
   },
 };

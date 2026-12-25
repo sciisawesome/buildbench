@@ -169,10 +169,9 @@ describe('interactive build flow', () => {
 
   it('names the subsystem animation when a subsystem step is complete', () => {
     assert.equal(subsystemCompletedBy('susp-pins', ['susp-pins']), 'suspension');
-    assert.equal(subsystemCompletedBy('bearings', ['bearings']), 'drivetrain');
+    assert.equal(subsystemCompletedBy('bearings', ['bearings']), null);
     assert.equal(subsystemCompletedBy('steer-wheel', ['steer-wheel']), 'steering');
     assert.equal(subsystemCompletedBy('caliper-rr', ['caliper-fl', 'caliper-fr', 'caliper-rl', 'caliper-rr']), 'brakes');
-    assert.equal(subsystemCompletedBy('hub-rr', ['hub-fl', 'hub-fr', 'hub-rl']), null);
-    assert.equal(subsystemCompletedBy('hub-rr', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr']), 'hero');
+    assert.equal(subsystemCompletedBy('hub-rr', ['hub-fl', 'hub-fr', 'hub-rl', 'hub-rr']), null, 'hubcaps can go on before the car is finished');
   });
 });

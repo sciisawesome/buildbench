@@ -11,6 +11,7 @@ import {
   chassisWidth,
   frontX,
   halfKingpin,
+  rackBodyY,
   rackRestX,
   rearX,
   steerPinionRest,
@@ -89,7 +90,8 @@ export const chassis: PartPrimitive = {
     const bore = AXLE_RADIUS + Math.max(0.45, ctx.clearance + 0.25);
     const pinBore = KINGPIN_RADIUS + 0.28;
     const pinion = steerPinionRest(b);
-    const rearHalf = Math.max(width / 2, halfKingpin(b) + bore + 2.4);
+    // Wide enough for the axle mounts, and narrow enough for the front tires at full lock.
+    const rearHalf = Math.max(width / 2, halfKingpin(b) + bore + 0.6);
     const plate = sink.extrudePlate(
       [
         [-hx, -rearHalf],
@@ -101,10 +103,8 @@ export const chassis: PartPrimitive = {
       CHASSIS_THICKNESS,
     );
     (plate as { name: string }).name = 'chassis-deck';
-    const railL = sink.box([length - 4, 1.6, 2.2], [0, 2.7, -rearHalf + 1.3]);
-    const railR = sink.box([length - 4, 1.6, 2.2], [0, 2.7, rearHalf - 1.3]);
-    const sideL = sink.box([length - 6, 6.4, 2.6], [0, 5.1, -rearHalf + 0.4]);
-    const sideR = sink.box([length - 6, 6.4, 2.6], [0, 5.1, rearHalf - 0.4]);
+    const sideL = sink.box([length - 4, 6.4, 2], [0, 5.1, 1 - rearHalf]);
+    const sideR = sink.box([length - 4, 6.4, 2], [0, 5.1, rearHalf - 1]);
     const mount = motorMount(sink, b);
     const axleLocalY = chassisAxleLocalY(b);
     const cradleL = uCradle(sink, rearX(b), -halfKingpin(b), bore, axleLocalY);
@@ -115,13 +115,10 @@ export const chassis: PartPrimitive = {
     const postRR = cornerPost(sink, rearX(b), halfKingpin(b), axleLocalY);
     const postFL = cornerPost(sink, frontX(b), -halfKingpin(b), axleLocalY);
     const postFR = cornerPost(sink, frontX(b), halfKingpin(b), axleLocalY);
-    const pinionBoss = pinionCollar(sink, pinion[0], 0);
-    const rack = rackChannel(sink as ThreeSink, rackRestX(b));
+    const steering = steeringTray(sink as ThreeSink, rackRestX(b), pinion[0], rackBodyY(b) - chassisCenterY(b));
     return {
       root: sink.union([
         plate,
-        railL,
-        railR,
         sideL,
         sideR,
         ...mount,
@@ -133,8 +130,7 @@ export const chassis: PartPrimitive = {
         ...cradleR,
         ...bossL,
         ...bossR,
-        ...pinionBoss,
-        ...rack,
+        ...steering,
       ]),
     };
   },
@@ -182,23 +178,17 @@ function boredBoss(sink: { tube: Function; setRole?: Function }, x: number, z: n
   return [boss, liner];
 }
 
-function pinionCollar(sink: { tube: Function; setRole?: Function }, x: number, z: number) {
-  sink.setRole?.('axle');
-  const collar = sink.tube(5.7, 5.15, 2.8, 'y', [x, 1.7, z]);
-  sink.setRole?.('bore');
-  const liner = sink.tube(5.22, 5.08, 2.95, 'y', [x, 1.7, z]);
-  sink.setRole?.('structure');
-  return [collar, liner];
-}
-
-function rackChannel(sink: ThreeSink, rackX: number) {
-  sink.setRole('recess');
-  const floor = sink.box([7.2, 0.7, 32], [rackX, 2.15, 0]);
+/** One pale plate under the steering gear, with a guide at each side that the rack slides through. */
+function steeringTray(sink: ThreeSink, rackX: number, pinionX: number, rackY: number) {
+  const deckTop = CHASSIS_THICKNESS / 2;
+  const plateTop = deckTop + 0.7;
+  sink.setRole('disc');
+  const plate = sink.box([7.4, 1.4, 36], [rackX, plateTop - 0.7, 0]);
+  const pinionPad = sink.cylinder(6.2, 1.4, 'y', [pinionX, plateTop - 0.7, 0]);
+  const guideHeight = rackY + 2 - deckTop;
+  const guides = [-8.2, 8.2].map((z) => sink.box([6, guideHeight, 2.4], [rackX, deckTop + guideHeight / 2, z]));
+  sink.setRole('axle');
+  const seat = sink.cylinder(2.6, rackY - plateTop, 'y', [pinionX, (rackY + plateTop) / 2, 0]);
   sink.setRole('structure');
-  const left = sink.box([7.4, 2.6, 1.3], [rackX, 3.5, -15.6]);
-  const right = sink.box([7.4, 2.6, 1.3], [rackX, 3.5, 15.6]);
-  const chamferL = sink.box([6.2, 0.6, 0.7], [rackX, 4.7, -14.7]);
-  const chamferR = sink.box([6.2, 0.6, 0.7], [rackX, 4.7, 14.7]);
-  const lip = sink.box([6.4, 0.45, 26], [rackX, 6.45, 0]);
-  return [floor, left, right, chamferL, chamferR, lip];
+  return [plate, pinionPad, ...guides, seat];
 }

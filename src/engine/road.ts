@@ -6,12 +6,18 @@ import type { ParamValues } from '../framework/types';
 import type { TuneGeom } from './stunt';
 
 export const TREAD_LIFT = 0.2;
+/** The car is built at 0 and rolls up to the start line, which is where the driver takes over. */
+export const START_LINE_S = 150;
+const LEVEL_MM = 320;
 /** Drive-loop speed is stored in model units; the HUD shows units / 32 as m/s. */
 export const ROAD_SPEED_MPS = 32;
 export const ROAD_ACCEL = 248;
-export const ROAD_BRAKE = 360;
+export const ROAD_BRAKE = 560;
 export const ROAD_COAST = 0.72;
-export const ROAD_MAX_SPEED = 172;
+/** 10 m/s in the readout. */
+export const ROAD_MAX_SPEED = 10 * ROAD_SPEED_MPS;
+/** Share of the pull that is gone at top speed, so the last stretch builds instead of stopping dead at the limit. */
+const ROAD_ACCEL_FADE = 0.6;
 export const ROAD_MAX_REVERSE = 24;
 export const ROAD_MAX_SPEED_LEGACY = 86;
 
@@ -97,8 +103,12 @@ function pushArc(
   }
 }
 
-export function roadHeight(distance: number): number {
-  return 5.4 * Math.sin((2 * Math.PI * distance) / 460) + 3.1 * Math.sin((2 * Math.PI * distance) / 1480);
+/** The road is level where the car is built, so the bench floor runs straight into it. Hills come later. */
+export function roadHeight(distance: number, total: number): number {
+  const fromBench = Math.min(distance, total - distance);
+  const t = Math.min(1, Math.max(0, (fromBench - LEVEL_MM) / LEVEL_MM));
+  const hills = t * t * (3 - 2 * t);
+  return hills * (5.4 * Math.sin((2 * Math.PI * distance) / 460) + 3.1 * Math.sin((2 * Math.PI * distance) / 1480));
 }
 
 export function roadHalfWidth(trackWidth: number): number {
@@ -166,8 +176,8 @@ export function roadSamples(): readonly RoadSample[] {
     s += len;
   }
   const total = s;
-  for (const sample of samples) sample.height = roadHeight(sample.s);
-  samples.push({ ...samples[0]!, s: total, height: roadHeight(0) });
+  for (const sample of samples) sample.height = roadHeight(sample.s, total);
+  samples.push({ ...samples[0]!, s: total, height: roadHeight(0, total) });
   cached = samples;
   return samples;
 }
@@ -320,10 +330,17 @@ export function roadSpawn(tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxS
   };
 }
 
+/** How close to top speed the car is, from 0 to 1. */
+export function speedShare(speed: number): number {
+  return clamp(Math.abs(speed) / ROAD_MAX_SPEED, 0, 1);
+}
+
 export interface RoadHandling {
   yawScale?: number;
   speedScale?: number;
   curbBlend?: number;
+  /** Lets the car leave the road. Without it, the edges hold the car in. */
+  open?: boolean;
 }
 
 export function stepRoadPose(
@@ -339,7 +356,7 @@ export function stepRoadPose(
   const speedScale = Number.isFinite(handling.speedScale) ? handling.speedScale ?? 1 : 1;
   const curbBlend = Number.isFinite(handling.curbBlend) ? handling.curbBlend ?? 0.22 : 0.22;
   let speed = Number.isFinite(pose.speed) ? pose.speed : 0;
-  if (throttle > 0) speed += throttle * ROAD_ACCEL * safeDt;
+  if (throttle > 0) speed += throttle * ROAD_ACCEL * (1 - ROAD_ACCEL_FADE * speedShare(speed) ** 2) * safeDt;
   else if (throttle < 0) speed += throttle * ROAD_BRAKE * safeDt;
   else speed *= Math.exp(-ROAD_COAST * safeDt);
   speed = clamp(speed, -ROAD_MAX_REVERSE, ROAD_MAX_SPEED);
@@ -351,7 +368,7 @@ export function stepRoadPose(
   let z = pose.z + heading.z * driveSpeed * safeDt;
   let near = projectRoad(x, z);
   const limit = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 10;
-  if (Math.abs(near.lateral) > limit) {
+  if (!handling.open && Math.abs(near.lateral) > limit) {
     const clamped = Math.sign(near.lateral || 1) * limit;
     x = near.x + near.nx * clamped;
     z = near.z + near.nz * clamped;
@@ -478,4 +495,35 @@ export function roadShapeReport(): { length: number; straight: number; minRadius
   }
   straight = Math.max(straight, run);
   return { length: roadLength(), straight, minRadius, signChanges };
+}
+
+/** The road at a distance along the loop. Any distance works, before the start or past the end. */
+export function roadPoint(distance: number): RoadSample {
+  const samples = roadSamples();
+  const total = roadLength();
+  const s = ((distance % total) + total) % total;
+  let low = 0;
+  let high = samples.length - 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (samples[middle]!.s <= s) low = middle;
+    else high = middle;
+  }
+  const a = samples[low]!;
+  const b = samples[high]!;
+  const t = (s - a.s) / Math.max(1e-6, b.s - a.s);
+  const mix = (from: number, to: number) => from + (to - from) * t;
+  const tx = mix(a.tx, b.tx);
+  const tz = mix(a.tz, b.tz);
+  const len = Math.hypot(tx, tz) || 1;
+  return {
+    s,
+    x: mix(a.x, b.x),
+    z: mix(a.z, b.z),
+    height: mix(a.height, b.height),
+    tx: tx / len,
+    tz: tz / len,
+    nx: -tz / len,
+    nz: tx / len,
+  };
 }

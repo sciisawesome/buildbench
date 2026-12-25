@@ -1,14 +1,21 @@
+import { isOverEdge } from './fall';
 import { clamp } from './math';
 import {
   projectRoad,
   roadHalfWidth,
-  roadLength,
+  speedShare,
+  START_LINE_S,
   stepRoadPose,
   type RoadPose,
 } from './road';
 import type { TuneGeom } from './stunt';
 
 const LOOK_TURN = (5 * Math.PI) / 180;
+/** The same steering turns the car less at speed, so a key tap on the straight is a nudge and not a swerve. */
+const YAW_SLOW = 1.58;
+const YAW_FAST = 1.15;
+/** Degrees the view widens by at top speed. */
+const SPEED_FOV = 6;
 const ROLL_TURN = (4.5 * Math.PI) / 180;
 
 export interface KartInput {
@@ -36,6 +43,7 @@ export interface KartState {
   lapArmed: boolean;
   lapClock: boolean;
   curbPulse: number;
+  overEdge: boolean;
   landPulse: number;
   lookAhead: number;
   roll: number;
@@ -64,6 +72,7 @@ export function createKart(s = 0): KartState {
     lapArmed: false,
     lapClock: false,
     curbPulse: 0,
+    overEdge: false,
     landPulse: 0,
     lookAhead: 0,
     roll: 0,
@@ -112,25 +121,28 @@ export function stepKart(
   next.dust = false;
   next.spark = 0;
 
-  const length = roadLength();
+  // Below about 4 m/s the handling is unchanged.
+  const fast = clamp((speedShare(pose.speed) - 0.4) / 0.6, 0, 1);
   const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
-    yawScale: 1.58,
+    yawScale: YAW_SLOW + (YAW_FAST - YAW_SLOW) * fast,
     speedScale: 1,
-    curbBlend: 0.07,
+    open: true,
   });
   const planted = projectRoad(moved.x, moved.z);
-  const edge = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 8;
-  if (Math.abs(planted.lateral) > edge * 0.9) next.curbPulse = 1;
+  const rim = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 4;
+  if (Math.abs(planted.lateral) > rim) next.curbPulse = 1;
+  next.overEdge = isOverEdge(planted.lateral, tune.trackWidth);
 
-  const crossed = next.lapArmed && kart.s > length - 140 && planted.s < 140 && moved.speed > 6;
+  const atLine = kart.s < START_LINE_S && planted.s >= START_LINE_S && planted.s - kart.s < 140;
+  const crossed = next.lapArmed && atLine && moved.speed > 6;
   if (crossed) {
     next.best = next.best == null ? next.lapTime : Math.min(next.best, next.lapTime);
     next.lap += 1;
     next.lapTime = 0;
     next.lapArmed = false;
   } else if (next.lapClock) next.lapTime += safeDt;
-  if (!next.lapClock && Math.abs(moved.speed) > 0.8) next.lapClock = true;
-  if (planted.s > 280) next.lapArmed = true;
+  if (atLine) next.lapClock = true;
+  if (planted.s > START_LINE_S + 280) next.lapArmed = true;
   next.s = planted.s;
 
   next.curbPulse = Math.max(0, next.curbPulse - safeDt * 3.4);
@@ -144,6 +156,6 @@ export function stepKart(
     ? -rollSign * ROLL_TURN * clamp(Math.abs(steer) / maxSteer, 0.45, 1)
     : 0;
   next.roll = damp(kart.roll, rollTarget, safeDt, 7);
-  next.fovKick = damp(kart.fovKick, 0, safeDt, 6);
+  next.fovKick = damp(kart.fovKick, SPEED_FOV * fast, safeDt, 3);
   return { pose: { ...moved, roll: next.roll, pitch: 0 }, kart: next };
 }

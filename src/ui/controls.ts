@@ -1,3 +1,4 @@
+import type { HandoverPhase } from '../engine/handover';
 import type { LabState } from '../state/url';
 import {
   ALL_INSTANCE_IDS,
@@ -18,7 +19,6 @@ export interface ControlHandlers {
   onResetBench: () => void;
   onDrive: () => void;
   onBuild: () => void;
-  onInstant: () => void;
   onPickGroup: (groupId: string) => void;
   onDockPointerDown: (groupId: string, event: PointerEvent) => void;
   onRemove: () => void;
@@ -33,29 +33,11 @@ export interface ControlHandlers {
   onRunAgain: () => void;
 }
 
-const ICONS: Record<string, string> = {
-  chassis: `<svg viewBox="0 0 52 42" aria-hidden="true"><path d="M8 16 L26 8 L44 16 L26 24 Z" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/><path d="M8 16 V22 L26 30 L44 22 V16" fill="#E5CBA7" stroke="#6E4924" stroke-width="0.8"/></svg>`,
-  axle: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="19" width="36" height="4" rx="2" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/></svg>`,
-  wheels: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="13" fill="#2C2E33"/><circle cx="26" cy="21" r="7" fill="#E5CBA7"/><circle cx="26" cy="21" r="3" fill="#D8A64A"/></svg>`,
-  knuckles: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="18" cy="21" r="7" fill="#E5CBA7" stroke="#6E4924"/><path d="M25 21 H42" stroke="#D8A64A" stroke-width="3"/></svg>`,
-  kingpins: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="23" y="8" width="6" height="26" rx="2" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/></svg>`,
-  rack: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="8" y="18" width="36" height="7" fill="#D8A64A" stroke="#6E4924" stroke-width="0.7"/><path d="M12 18 V14 H16 V18 M22 18 V14 H26 V18 M32 18 V14 H36 V18" fill="none" stroke="#6E4924"/></svg>`,
-  links: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="12" cy="21" r="4" fill="none" stroke="#6E4924"/><circle cx="40" cy="21" r="4" fill="none" stroke="#6E4924"/><path d="M16 21 H36" stroke="#D8A64A" stroke-width="2.4"/></svg>`,
-  steer: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="8" fill="#D8A64A" stroke="#6E4924"/></svg>`,
-  caps: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="18" cy="21" r="7" fill="#D8A64A"/><circle cx="34" cy="21" r="7" fill="#D8A64A"/></svg>`,
-  pins: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="16" y="8" width="4" height="26" rx="2" fill="#D8A64A"/><rect x="32" y="8" width="4" height="26" rx="2" fill="#D8A64A"/></svg>`,
-  column: `<svg viewBox="0 0 52 42" aria-hidden="true"><rect x="24" y="6" width="4" height="30" fill="#D8A64A"/></svg>`,
-  body: `<svg viewBox="0 0 52 42" aria-hidden="true"><path d="M6 24 C10 12 20 10 28 12 C40 14 46 18 48 24 L44 28 H10 Z" fill="#E5CBA7" stroke="#6E4924"/></svg>`,
-  wheel: `<svg viewBox="0 0 52 42" aria-hidden="true"><circle cx="26" cy="21" r="12" fill="none" stroke="#D8A64A" stroke-width="2.4"/><circle cx="26" cy="21" r="3" fill="#D8A64A"/></svg>`,
-};
-
 export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void {
   root.innerHTML = `
-    <div class="edge-wash" aria-hidden="true"></div>
     <header class="top-bar">
       <div class="brand-lockup">
-        <a class="brand-link" href="https://nightlab.dev">← Multi Potato Heads</a>
-        <p class="brand-title"><em>No. 1</em>How to Build a Car</p>
+        <a class="brand-link" href="https://nightlab.dev"><span>← Multi Potato Heads</span></a>
       </div>
       <div class="mode-tabs" role="tablist" aria-label="Bench modes">
         <button type="button" id="mode-build" aria-pressed="true">Build</button>
@@ -63,10 +45,10 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       </div>
       <div class="top-actions">
         <button type="button" class="quiet-btn reframe-link" id="reframe-cam" hidden>Reframe</button>
-        <button type="button" class="quiet-btn" id="instant-build">Instant Build</button>
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
       </div>
     </header>
+    <h1 class="brand-title"><span>No. 1</span> How to Build a Car</h1>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
     <div class="build-whisper" id="build-whisper" hidden>
@@ -85,15 +67,15 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <div class="parts-row" id="parts-dock"></div>
     </div>
     <div class="lap-chip" id="lap-chip" hidden>
-      <span id="lap-readout">LAP 1 · 00:00.0</span>
-      <span id="lap-best" hidden>BEST 00:00.0</span>
+      <span id="lap-readout">Lap 1 · 00:00.0</span>
+      <span id="lap-best" hidden>Best 00:00.0</span>
     </div>
     <div class="drive-hud" id="drive-hud" hidden>
       <p class="drive-keys" id="drive-keys" hidden>W/↑ gas · S/↓ brake · A D or ← → steer</p>
-      <p id="drive-status">Steering 0° · Speed 0.0 m/s</p>
       ${driveConsoleMarkup()}
     </div>
     <p class="mount-hint" id="mount-hint" hidden></p>
+    <p class="takeover" id="takeover" role="status" hidden>Your turn!</p>
   `;
 
   const dock = root.querySelector('#parts-dock');
@@ -101,8 +83,8 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     dock.innerHTML = TRAY_GROUPS.map(
       (group) => `
         <button type="button" class="part-slot" data-group="${group.id}" aria-pressed="false">
-          ${ICONS[group.id] ?? ''}
-          <span>${group.label}<i class="fit-mark" hidden> ✓</i></span>
+          <canvas class="part-picture" aria-hidden="true"></canvas>
+          <span>${group.label}</span>
         </button>`,
     ).join('');
   }
@@ -110,7 +92,6 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#mode-build')?.addEventListener('click', () => handlers.onBuild());
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
-  root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstant());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
   root.querySelector('#place-part')?.addEventListener('click', () => handlers.onPlace());
   root.querySelector('#spec-remove')?.addEventListener('click', () => handlers.onRemove());
@@ -119,6 +100,45 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   bindDockGestures(root, handlers);
   bindDriveConsole(root, handlers);
   guardTouchTree(root);
+}
+
+const FIT_MARK = '<svg class="fit-mark" viewBox="0 0 12 12" role="img" aria-label="on the car"><path d="M2 6.5 4.8 9.3 10 3.2"/></svg>';
+
+/** The parts shown in each tray group's picture. */
+const PICTURED_PART: Record<string, readonly string[]> = {
+  chassis: ['chassis'],
+  axle: ['susp-fl'],
+  steer: ['motor'],
+  rack: ['rack'],
+  column: ['column'],
+  links: ['link-l'],
+  kingpins: ['kingpin-l'],
+  knuckles: ['knuckle-l'],
+  wheel: ['steer-wheel'],
+  caps: ['rotor-fl', 'caliper-fl'],
+  body: ['body'],
+  wheels: ['wheel-rr', 'hub-rr'],
+};
+
+export function partPictures(root: HTMLElement): Array<{ parts: readonly string[]; canvas: HTMLCanvasElement }> {
+  return [...root.querySelectorAll<HTMLElement>('[data-group]')].flatMap((slot) => {
+    const parts = PICTURED_PART[slot.dataset.group ?? ''];
+    const canvas = slot.querySelector<HTMLCanvasElement>('.part-picture');
+    return parts && canvas ? [{ parts, canvas }] : [];
+  });
+}
+
+/** Hand-lettered digits have different widths, so each gets an equal cell to keep the clock still. */
+function setReadout(el: Element, text: string): void {
+  if (el.textContent === text) return;
+  el.replaceChildren(
+    ...text.split(/(\d)/).filter(Boolean).map((piece) => {
+      if (!/\d/.test(piece)) return piece;
+      const digit = document.createElement('i');
+      digit.textContent = piece;
+      return digit;
+    }),
+  );
 }
 
 function bindDockGestures(root: HTMLElement, handlers: ControlHandlers): void {
@@ -220,6 +240,13 @@ function guardTouchTree(root: HTMLElement): void {
   }
 }
 
+/** Once its wheels are on, or near the end, the car already looks finished, so say what it still needs. */
+function groupsLeft(installed: readonly string[]): string {
+  const left = TRAY_GROUPS.filter((group) => remainingInGroup(group, installed).length > 0);
+  const wheelsOn = !left.some((group) => group.id === 'wheels');
+  return wheelsOn || left.length <= 3 ? `Still to go: ${left.map((group) => group.label).join(', ')}` : '';
+}
+
 export function syncChrome(
   root: HTMLElement,
   state: LabState,
@@ -242,7 +269,7 @@ export function syncChrome(
     lap?: { lap: number; time: number; best: number | null };
     boost?: boolean;
     keyHint?: boolean;
-    handover?: 'idle' | 'fade' | 'check' | 'road' | 'reduced' | 'ready';
+    handover?: HandoverPhase;
     hideTray?: boolean;
   } = {},
 ): void {
@@ -256,9 +283,9 @@ export function syncChrome(
   const hud = root.querySelector<HTMLElement>('#drive-hud');
   const finished = allInstalled(state.a);
   const handover = extras.handover ?? 'idle';
-  const hideTray = Boolean(extras.hideTray) || (finished && handover !== 'fade') || (handover !== 'idle' && handover !== 'fade');
+  const leaving = handover === 'settle' || handover === 'squat';
+  const hideTray = Boolean(extras.hideTray) || (finished && !leaving) || (handover !== 'idle' && !leaving);
   if (parts) parts.hidden = mode !== 'build' || hideTray;
-  if (parts) parts.classList.toggle('is-leaving', handover === 'fade');
   if (hud) hud.hidden = mode !== 'drive';
 
   if (mode === 'build') {
@@ -276,7 +303,7 @@ export function syncChrome(
         extras.selected && (group.instances as readonly string[]).includes(extras.selected) ? 'true' : 'false',
       );
       const label = slot.querySelector('span');
-      if (label) label.innerHTML = `${group.label}${fitted ? '<i class="fit-mark"> ✓</i>' : ''}`;
+      if (label) label.innerHTML = `${group.label}${fitted ? FIT_MARK : ''}`;
     }
   }
 
@@ -306,25 +333,24 @@ export function syncChrome(
   if (whisper) whisper.hidden = mode !== 'build' || !inspected || handover !== 'idle';
   const cue = root.querySelector<HTMLElement>('#tray-cue');
   if (cue) {
-    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected) && handover === 'idle';
+    const left = groupsLeft(state.a);
+    const showCue = mode === 'build' && !finished && !inspected && Boolean(extras.selected || left) && handover === 'idle';
     cue.hidden = !showCue;
-    cue.textContent = trayCue(state.a, extras.selected ?? null);
+    cue.textContent = extras.selected ? trayCue(state.a, extras.selected) : left;
   }
 
   const keysHint = root.querySelector<HTMLElement>('#drive-keys');
   const touchUi = window.innerWidth <= 760 || window.matchMedia('(pointer: coarse)').matches;
   if (keysHint) keysHint.hidden = mode !== 'drive' || touchUi || !extras.keyHint;
 
-  const status = root.querySelector('#drive-status');
-  if (status) status.textContent = `Steering ${drive.steer.toFixed(0)}° · Speed ${(Math.abs(drive.speed) / 32).toFixed(1)} m/s`;
   const lapChip = root.querySelector<HTMLElement>('#lap-chip');
   const lapReadout = root.querySelector('#lap-readout');
   const lapBest = root.querySelector<HTMLElement>('#lap-best');
   if (lapChip) lapChip.hidden = mode !== 'drive';
-  if (lapReadout && extras.lap) lapReadout.textContent = `LAP ${extras.lap.lap} · ${formatLapTime(extras.lap.time)}`;
+  if (lapReadout && extras.lap) setReadout(lapReadout, `Lap ${extras.lap.lap} · ${formatLapTime(extras.lap.time)}`);
   if (lapBest) {
     lapBest.hidden = extras.lap?.best == null;
-    if (extras.lap?.best != null) lapBest.textContent = `BEST ${formatLapTime(extras.lap.best)}`;
+    if (extras.lap?.best != null) setReadout(lapBest, `Best ${formatLapTime(extras.lap.best)}`);
   }
   document.body.dataset.boost = mode === 'drive' && extras.boost ? '1' : '0';
   if (mode !== 'drive' || !ready) resetDriveConsole(root);

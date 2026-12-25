@@ -1,8 +1,10 @@
 # BuildBench
 
-BuildBench is a workbench for unboxing, assembling, and driving a wooden car.
+BuildBench is a workbench for assembling a car and driving it.
 
-The first kit is **Build #01 · How to Build a Car** (`car-01`). Unbox a parametric wooden car, seat each part on the bench, then take the finished chassis onto the test floor and drive it with `W` `A` `S` `D`.
+The first kit is **No. 1 · How to Build a Car** (`car-01`). Put each part in its place, and the finished car drives off onto its own road. Steer with `W` `A` `S` `D`, the arrow keys, or the controls on screen. Stay on the road: past the edge it's a long way down.
+
+[FEATURE_MAP.md](FEATURE_MAP.md) lists what the site does and where the code for it is.
 
 ## Local development
 
@@ -15,10 +17,19 @@ Other commands:
 
 ```bash
 npm run build
-npm test
+npm run typecheck
 npm run verify:kits
 npm run check:palette
-npm run typecheck
+```
+
+These open the built site in a browser, so start it first. Set `CHROME_PATH` to use an installed Chrome instead of Playwright's.
+
+```bash
+npm run build && npx vite preview --port 4173 &
+npm test
+npm run qa:v3
+npm run measure:drive
+npm run share-card   # redraws public/og-buildbench-car.png from the car
 ```
 
 `npm run build` writes a static site to `dist/`, served at `/`.

@@ -193,7 +193,7 @@ async function desktopMeasure(browser) {
       speed: window.__KIT__.getPose().speed,
     };
   });
-  if (idle.lapTime !== 0 || !/LAP 1 · 00:00\.0/.test(idle.text) || Math.abs(idle.speed) > 0.05) {
+  if (idle.lapTime !== 0 || !/Lap 1 · 00:00\.0/.test(idle.text) || Math.abs(idle.speed) > 0.05) {
     fail(`lap timer ran while stopped: ${JSON.stringify(idle)}`);
   }
 

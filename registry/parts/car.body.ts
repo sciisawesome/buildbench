@@ -1,6 +1,25 @@
+import type * as THREE from 'three';
 import type { PartPrimitive } from '../../src/framework/types';
-import { chassisWidth, frontX, rackRestX, rearX } from '../../src/engine/layout';
+import { COLUMN_TILT, chassisCenterY, chassisWidth, columnBase, frontX, halfTrack, rackRestX, rearX, wheelRadius } from '../../src/engine/layout';
 import type { ThreeSink } from '../../src/framework/sink-three';
+
+/** The body's origin sits this far above the chassis center. */
+const BODY_LIFT = 2;
+const GUARD_HALF_ANGLE = 0.95;
+
+/** An arc over the wheel, from the front lip to the back and round again. */
+function mudguardOutline(inner: number, thickness: number): [number, number][] {
+  const steps = 18;
+  const arc = (radius: number, from: number, to: number): [number, number][] =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const angle = from + ((to - from) * i) / steps;
+      return [Math.sin(angle) * radius, Math.cos(angle) * radius];
+    });
+  return [
+    ...arc(inner + thickness, -GUARD_HALF_ANGLE, GUARD_HALF_ANGLE),
+    ...arc(inner, GUARD_HALF_ANGLE, -GUARD_HALF_ANGLE),
+  ];
+}
 
 export const roadsterBody: PartPrimitive = {
   id: 'car.body',
@@ -26,14 +45,33 @@ export const roadsterBody: PartPrimitive = {
   },
   draw(_p, ctx, sink) {
     const b = ctx.build;
-    const width = chassisWidth(b) + 10;
+    const width = chassisWidth(b) + 5;
     const hz = width / 2;
     const fx = frontX(b);
     const tailX = rearX(b) - 10;
     const bay = rackRestX(b) - 2;
     const hoodSink = sink as ThreeSink;
-    const sideL = sink.box([bay - tailX - 8, 7.2, 3.2], [(bay + tailX) / 2 - 6, 6.6, -hz + 1.8]);
-    const sideR = sink.box([bay - tailX - 8, 7.2, 3.2], [(bay + tailX) / 2 - 6, 6.6, hz - 1.8]);
+    // One panel each side: tall beside the cockpit, then a sweep down to the nose. It caps the frame rail.
+    const front = fx + 10;
+    const side: [number, number][] = [
+      [tailX + 3, 3.2],
+      [tailX + 3, 9.6],
+      [tailX + 7, 9.6],
+      [bay - 12, 9.6],
+      [bay - 2, 9.6],
+      [bay + 5, 6.8],
+      [bay + 14, 6.8],
+      [front - 3, 6.8],
+      [front, 6.8],
+      [front, 3.2],
+      [front - 3, 3.2],
+      [tailX + 7, 3.2],
+    ];
+    const sides = [-1, 1].map((direction) => {
+      const panel = hoodSink.extrudeBeveled(side, 0.2);
+      (panel as { position: { z: number } }).position.z = direction * (hz - 1.9);
+      return panel;
+    });
     const tail = hoodSink.extrudeBeveled(
       [
         [tailX, 3.4],
@@ -43,58 +81,45 @@ export const roadsterBody: PartPrimitive = {
         [tailX + 20, 4.2],
         [tailX + 8, 3.2],
       ],
-      width - 12,
+      width - 9.6,
     );
     const hood = hoodSink.extrudeBeveled(
       [
         [bay - 16, 6.6],
         [bay - 14, 12.2],
-        [bay - 6, 11.4],
-        [bay, 8.6],
-        [bay + 1, 6.4],
-        [bay - 8, 5.8],
+        [bay - 7, 13],
+        [bay, 12],
+        [bay + 1, 8],
+        [bay - 6, 5.8],
         [bay - 14, 5.8],
       ],
-      width - 16,
+      width - 9.6,
     );
-    const railL = hoodSink.extrudeBeveled(
-      [
-        [bay - 2, 5.2],
-        [fx + 2, 5.6],
-        [fx + 8, 4.8],
-        [fx + 6, 3.8],
-        [bay, 4.2],
-      ],
-      4.2,
+    // The column passes through a ring that the hood holds, so the wheel is carried by the car.
+    const base = columnBase(b);
+    const along = 9.5;
+    const ring = hoodSink.tube(2.7, 1.6, 2.6, 'y');
+    const arm = hoodSink.box([7, 2.2, 3]);
+    const mount = hoodSink.union([ring, arm]) as THREE.Object3D;
+    (arm as THREE.Object3D).position.x = -5.2;
+    mount.rotation.z = COLUMN_TILT;
+    mount.position.set(
+      base[0] - Math.sin(COLUMN_TILT) * along,
+      base[1] - chassisCenterY(b) - BODY_LIFT + Math.cos(COLUMN_TILT) * along,
+      0,
     );
-    const railR = hoodSink.extrudeBeveled(
-      [
-        [bay - 2, 5.2],
-        [fx + 2, 5.6],
-        [fx + 8, 4.8],
-        [fx + 6, 3.8],
-        [bay, 4.2],
-      ],
-      4.2,
+    // Mudguards sit over the wheels, clear of the tires at full steer and full spring travel.
+    const guards = [fx, rearX(b)].flatMap((x) =>
+      [-1, 1].map((side) => {
+        const guard = hoodSink.extrudeBeveled(mudguardOutline(wheelRadius(b) + 4.6, 2.2), 10.6);
+        (guard as { position: { set: (x: number, y: number, z: number) => void } }).position.set(
+          x,
+          wheelRadius(b) - chassisCenterY(b) - BODY_LIFT,
+          side * (halfTrack(b) - 1.6),
+        );
+        return guard;
+      }),
     );
-    const railLObj = railL as { position?: { z: number } };
-    const railRObj = railR as { position?: { z: number } };
-    if (railLObj.position) railLObj.position.z = -hz + 3.2;
-    if (railRObj.position) railRObj.position.z = hz - 3.2;
-    const cowl = hoodSink.extrudeBeveled(
-      [
-        [bay - 8, 7.4],
-        [bay - 6, 12.6],
-        [bay, 12.4],
-        [bay + 1, 8.2],
-        [bay - 4, 6.8],
-      ],
-      width - 14,
-    );
-    const archFL = sink.tube(12.2, 8.6, 5.2, 'z', [fx - 1, 3.2, -hz + 0.6]);
-    const archFR = sink.tube(12.2, 8.6, 5.2, 'z', [fx - 1, 3.2, hz - 0.6]);
-    const archRL = sink.tube(12.2, 8.6, 5.2, 'z', [rearX(b) + 1, 3.2, -hz + 0.6]);
-    const archRR = sink.tube(12.2, 8.6, 5.2, 'z', [rearX(b) + 1, 3.2, hz - 0.6]);
-    return { root: sink.union([sideL, sideR, tail, hood, railL, railR, cowl, archFL, archFR, archRL, archRR]) };
+    return { root: sink.union([...sides, tail, hood, mount, ...guards]) };
   },
 };

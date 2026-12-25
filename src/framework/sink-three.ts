@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GeometrySink, Handle, Mm, PartVisual, Vec3 } from './types';
 import { PALETTE } from '../view/palette';
 
 export type MaterialRole =
   | 'structure'
+  | 'body'
   | 'wheel'
+  | 'disc'
   | 'hub'
   | 'metal'
   | 'steering'
@@ -13,6 +17,24 @@ export type MaterialRole =
   | 'ghost'
   | 'bore'
   | 'recess';
+
+/** Same matte finish as the potatoes' skin. */
+export const CLAY_ROUGHNESS = 0.62;
+
+const ROLE_COLORS: Record<MaterialRole, string> = {
+  structure: PALETTE.clayFrame,
+  body: PALETTE.clayBody,
+  wheel: PALETTE.clayTire,
+  disc: PALETTE.clayDisc,
+  hub: PALETTE.clayBody,
+  metal: PALETTE.clayBody,
+  steering: PALETTE.clayWood,
+  clip: PALETTE.clayWood,
+  axle: PALETTE.clayWood,
+  ghost: PALETTE.clayFrame,
+  bore: PALETTE.clayWood,
+  recess: PALETTE.clayWood,
+};
 
 function asObject(handle: Handle): THREE.Object3D {
   return handle as THREE.Object3D;
@@ -34,61 +56,25 @@ export class ThreeSink implements GeometrySink {
   private role: MaterialRole = 'structure';
 
   constructor() {
+    const clay = (role: MaterialRole) =>
+      new THREE.MeshStandardMaterial({ color: ROLE_COLORS[role], roughness: CLAY_ROUGHNESS, metalness: 0 });
     this.materials = {
-      structure: new THREE.MeshStandardMaterial({
-        color: PALETTE.birch,
-        roughness: 0.72,
-        metalness: 0,
-      }),
-      wheel: new THREE.MeshStandardMaterial({
-        color: PALETTE.tire,
-        roughness: 0.88,
-        metalness: 0,
-      }),
-      hub: new THREE.MeshStandardMaterial({
-        color: PALETTE.brassSatin,
-        roughness: 0.35,
-        metalness: 0.65,
-      }),
-      metal: new THREE.MeshStandardMaterial({
-        color: PALETTE.brassSatin,
-        roughness: 0.35,
-        metalness: 0.65,
-      }),
-      steering: new THREE.MeshStandardMaterial({
-        color: PALETTE.brassSatin,
-        roughness: 0.35,
-        metalness: 0.65,
-      }),
-      clip: new THREE.MeshStandardMaterial({
-        color: PALETTE.brassSatin,
-        roughness: 0.35,
-        metalness: 0.65,
-      }),
-      axle: new THREE.MeshStandardMaterial({
-        color: PALETTE.brassSatin,
-        roughness: 0.35,
-        metalness: 0.65,
-      }),
-      ghost: new THREE.MeshStandardMaterial({
-        color: PALETTE.brass,
-        roughness: 0.7,
-        metalness: 0.04,
-        transparent: true,
-        opacity: 0.32,
-      }),
-      bore: new THREE.MeshStandardMaterial({
-        color: PALETTE.shadow,
-        roughness: 0.82,
-        metalness: 0.08,
-        side: THREE.DoubleSide,
-      }),
-      recess: new THREE.MeshStandardMaterial({
-        color: PALETTE.brassDeep,
-        roughness: 0.42,
-        metalness: 0.48,
-      }),
+      structure: clay('structure'),
+      body: clay('body'),
+      wheel: clay('wheel'),
+      disc: clay('disc'),
+      hub: clay('hub'),
+      metal: clay('metal'),
+      steering: clay('steering'),
+      clip: clay('clip'),
+      axle: clay('axle'),
+      ghost: clay('ghost'),
+      bore: clay('bore'),
+      recess: clay('recess'),
     };
+    this.materials.bore.side = THREE.DoubleSide;
+    this.materials.ghost.transparent = true;
+    this.materials.ghost.opacity = 0.32;
   }
 
   setRole(role: MaterialRole): void {
@@ -96,33 +82,46 @@ export class ThreeSink implements GeometrySink {
   }
 
   box(size: Vec3, at?: Vec3): Handle {
-    const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
-    return this.mesh(geometry, at);
+    const radius = softRadius(Math.min(size[0], size[1], size[2]));
+    return this.mesh(new RoundedBoxGeometry(size[0], size[1], size[2], radius > 0.8 ? 2 : 1, radius), at);
   }
 
-  cylinder(radius: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3, segments = 28): Handle {
-    const geometry = new THREE.CylinderGeometry(radius, radius, height, segments);
-    const mesh = this.mesh(geometry, at);
+  cylinder(radius: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3, segments = roundSegments(radius)): Handle {
+    const soft = softRadius(Math.min(radius * 2, height));
+    // The extra point just inside each rim keeps the flat ends shaded flat.
+    const flat = (radius - soft) * 0.96;
+    const profile = [
+      new THREE.Vector2(0, -height / 2),
+      new THREE.Vector2(flat, -height / 2),
+      ...corner(radius - soft, -height / 2 + soft, soft, -Math.PI / 2),
+      ...corner(radius - soft, height / 2 - soft, soft, 0),
+      new THREE.Vector2(flat, height / 2),
+      new THREE.Vector2(0, height / 2),
+    ];
+    const mesh = this.mesh(new THREE.LatheGeometry(profile, segments), at);
     orientAxis(asObject(mesh), axis);
     return mesh;
   }
 
-  tube(outerR: Mm, innerR: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3): Handle {
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
-    const hole = new THREE.Path();
-    hole.absarc(0, 0, Math.max(0.2, innerR), 0, Math.PI * 2, true);
-    shape.holes.push(hole);
-    const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: height,
-      bevelEnabled: false,
-      curveSegments: 28,
-    });
-    geometry.translate(0, 0, -height / 2);
-    const mesh = this.mesh(geometry, at);
-    const object = asObject(mesh);
-    if (axis === 'x') object.rotation.y = Math.PI / 2;
-    if (axis === 'y') object.rotation.x = Math.PI / 2;
+  ball(radius: Mm, at?: Vec3): Handle {
+    return this.mesh(new THREE.SphereGeometry(radius, 24, 16), at);
+  }
+
+  tube(outerR: Mm, innerR: Mm, height: Mm, axis: 'x' | 'y' | 'z', at?: Vec3, round?: Mm): Handle {
+    const inner = Math.max(0.2, innerR);
+    const wall = Math.min(outerR - inner, height);
+    const soft = round === undefined ? softRadius(wall) : Math.min(round, wall * 0.49);
+    const half = height / 2;
+    const profile = [
+      ...corner(outerR - soft, -half + soft, soft, -Math.PI / 2),
+      ...corner(outerR - soft, half - soft, soft, 0),
+      ...corner(inner + soft, half - soft, soft, Math.PI / 2),
+      ...corner(inner + soft, -half + soft, soft, Math.PI),
+    ];
+    const first = profile[0];
+    if (first) profile.push(first.clone());
+    const mesh = this.mesh(new THREE.LatheGeometry(profile, roundSegments(outerR)), at);
+    orientAxis(asObject(mesh), axis);
     return mesh;
   }
 
@@ -145,13 +144,14 @@ export class ThreeSink implements GeometrySink {
     const geometry = new THREE.ExtrudeGeometry(shape, {
       depth,
       bevelEnabled: true,
-      bevelThickness: 0.7,
+      bevelThickness: 1.6,
       bevelSize: 0.65,
-      bevelSegments: 3,
-      curveSegments: 18,
+      bevelSegments: 4,
+      // An outline with many points is already close to its curve.
+      curveSegments: points.length > 12 ? 2 : 12,
     });
     geometry.translate(0, 0, -depth / 2);
-    return this.mesh(geometry);
+    return this.mesh(smooth(geometry));
   }
 
   extrudePolygon(points: readonly (readonly [number, number])[], depth: Mm, axis: 'x' | 'y' | 'z'): Handle {
@@ -166,11 +166,7 @@ export class ThreeSink implements GeometrySink {
       if (pt) shape.lineTo(pt[0], pt[1]);
     }
     shape.closePath();
-    const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth,
-      bevelEnabled: false,
-    });
-    geometry.translate(0, 0, -depth / 2);
+    const geometry = softExtrude(shape, depth, Math.min(0.3, depth * 0.2));
     const mesh = this.mesh(geometry);
     const object = asObject(mesh);
     if (axis === 'x') object.rotation.y = Math.PI / 2;
@@ -197,12 +193,10 @@ export class ThreeSink implements GeometrySink {
       path.absarc(hole.x, hole.y, hole.r, 0, Math.PI * 2, true);
       shape.holes.push(path);
     }
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 24 });
-    geometry.translate(0, 0, -depth / 2);
-    const mesh = this.mesh(geometry, undefined, false);
+    const geometry = softExtrude(shape, depth, softRadius(depth));
+    const mesh = this.mesh(geometry);
     const object = asObject(mesh);
     object.rotation.x = -Math.PI / 2;
-    object.add(plateOutlineEdges(outline, holes, depth));
     return mesh;
   }
 
@@ -235,51 +229,58 @@ export class ThreeSink implements GeometrySink {
     return { root: this.group };
   }
 
-  private mesh(geometry: THREE.BufferGeometry, at?: Vec3, edges = true): Handle {
+  private mesh(geometry: THREE.BufferGeometry, at?: Vec3): Handle {
     const material = this.materials[this.role];
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    void edges;
     place(mesh, at);
     this.group.add(mesh);
     return mesh;
   }
 }
 
-function plateOutlineEdges(
-  outline: readonly (readonly [number, number])[],
-  holes: readonly { x: number; y: number; r: number }[],
-  depth: number,
-): THREE.LineSegments {
-  const positions: number[] = [];
-  const hz = depth / 2;
-  const push = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
-    positions.push(ax, ay, az, bx, by, bz);
-  };
-  for (const z of [-hz, hz]) {
-    for (let i = 0; i < outline.length; i += 1) {
-      const a = outline[i];
-      const b = outline[(i + 1) % outline.length];
-      if (!a || !b) continue;
-      push(a[0], a[1], z, b[0], b[1], z);
-    }
-  }
-  for (const point of outline) {
-    push(point[0], point[1], -hz, point[0], point[1], hz);
-  }
-  for (const hole of holes) {
-    for (const z of [-hz, hz]) {
-      for (let i = 0; i < 36; i += 1) {
-        const a0 = (i / 36) * Math.PI * 2;
-        const a1 = ((i + 1) / 36) * Math.PI * 2;
-        push(hole.x + Math.cos(a0) * hole.r, hole.y + Math.sin(a0) * hole.r, z, hole.x + Math.cos(a1) * hole.r, hole.y + Math.sin(a1) * hole.r, z);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: PALETTE.brass, transparent: true, opacity: 0.55 }));
+/** Edge rounding that suits a part of this thickness. */
+function softRadius(thickness: number): number {
+  return Math.min(1.1, thickness * 0.34);
+}
+
+/** Sides for a round part: small pins need far fewer than a wheel to look round. */
+function roundSegments(radius: number): number {
+  if (radius < 2.5) return 16;
+  if (radius < 6) return 24;
+  return radius < 12 ? 36 : 48;
+}
+
+/** A quarter-circle of profile points, starting at angle `from`. Small corners take fewer points. */
+function corner(cx: number, cy: number, r: number, from: number): THREE.Vector2[] {
+  const steps = r > 0.8 ? 3 : 2;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const a = from + (i / steps) * (Math.PI / 2);
+    return new THREE.Vector2(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+  });
+}
+
+/** Extrudes a shape with rounded edges that stay inside its outline and depth. */
+function softExtrude(shape: THREE.Shape, depth: number, soft: number): THREE.BufferGeometry {
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: depth - soft * 2,
+    bevelEnabled: true,
+    bevelThickness: soft,
+    bevelSize: soft,
+    bevelOffset: -soft,
+    bevelSegments: 3,
+    curveSegments: 24,
+  });
+  geometry.translate(0, 0, -depth / 2 + soft);
+  return geometry;
+}
+
+/** Shares normals across gentle edges, so a curved panel reads as one surface. */
+function smooth(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.deleteAttribute('uv');
+  geometry.deleteAttribute('normal');
+  return toCreasedNormals(mergeVertices(geometry, 0.01), 0.9);
 }
 
 export function collectVertices(root: THREE.Object3D): number[] {

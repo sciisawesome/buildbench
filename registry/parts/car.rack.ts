@@ -54,8 +54,10 @@ export const steeringRack: PartPrimitive = {
       2.4,
       'y',
     );
-    const pinL = sink.cylinder(STEER_PIN_RADIUS, STEER_PIN_HEIGHT, 'y', [0, pinY, -RACK_HALF]);
-    const pinR = sink.cylinder(STEER_PIN_RADIUS, STEER_PIN_HEIGHT, 'y', [0, pinY, RACK_HALF]);
+    // Each pin runs from the bar down through the deck to the tie rod.
+    const pinBottom = pinY - STEER_PIN_HEIGHT / 2;
+    const pinL = sink.cylinder(STEER_PIN_RADIUS, -pinBottom, 'y', [0, pinBottom / 2, -RACK_HALF]);
+    const pinR = sink.cylinder(STEER_PIN_RADIUS, -pinBottom, 'y', [0, pinBottom / 2, RACK_HALF]);
     const bossL = sink.cylinder(2.1, CLEVIS_HEIGHT, 'y', [0, pinY - 0.4, -RACK_HALF]);
     const bossR = sink.cylinder(2.1, CLEVIS_HEIGHT, 'y', [0, pinY - 0.4, RACK_HALF]);
     return { root: sink.union([bar, pinL, pinR, bossL, bossR]) };
