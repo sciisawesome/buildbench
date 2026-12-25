@@ -217,6 +217,12 @@ export class Viewport {
     this.resize();
     this.applyModeCamera(this.mode, false);
     window.addEventListener('resize', () => this.resize());
+    // WebKit can run this script before the stylesheet that follows it is applied.
+    // The bench is then only as tall as the empty canvas (150px) and no window resize follows.
+    // Watch the host so the canvas fills it once that stylesheet gives the host its full size.
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => this.resize()).observe(host);
+    }
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
