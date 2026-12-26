@@ -50,6 +50,8 @@ interface InstanceView {
   root: THREE.Object3D;
 }
 
+/** How solid the gray shape of a missing part looks. */
+const MISSING_OPACITY = 0.45;
 const MISSING_PALE = new THREE.Color(PALETTE.tableShade);
 const MISSING_DARK = new THREE.Color(PALETTE.aluminum);
 /** Parts that go on together land one after another. */
@@ -813,8 +815,8 @@ export class Viewport {
             if (missing) mat.color.copy(MISSING_PALE);
             mat.polygonOffset = missing && view.through;
             mat.polygonOffsetUnits = -60000;
-            mat.transparent = ghosted;
-            mat.opacity = ghosted ? 0.55 : 1;
+            mat.transparent = ghosted || missing;
+            mat.opacity = ghosted ? 0.55 : missing ? MISSING_OPACITY : 1;
             mat.emissive.set(ghosted ? PALETTE.clayTeal : '#000000');
             mat.emissiveIntensity = ghosted ? 0.18 : 0;
             mat.depthWrite = !ghosted;
