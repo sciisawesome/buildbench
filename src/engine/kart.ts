@@ -2,7 +2,7 @@ import { isOverEdge } from './fall';
 import { clamp } from './math';
 import {
   projectRoad,
-  roadHalfWidth,
+  ROAD_MAX_SPEED,
   speedShare,
   START_LINE_S,
   stepRoadPose,
@@ -16,6 +16,7 @@ const YAW_SLOW = 1.58;
 const YAW_FAST = 1.15;
 /** Degrees the view widens by at top speed. */
 const SPEED_FOV = 6;
+const RUSH_FOV = 9;
 const ROLL_TURN = (4.5 * Math.PI) / 180;
 
 export interface KartInput {
@@ -23,6 +24,9 @@ export interface KartInput {
   steerDeg: number;
   drift?: boolean;
   maxSteer: number;
+  /** Turns the car this much harder for the same steering. */
+  grip?: number;
+  topSpeed?: number;
 }
 
 export interface KartState {
@@ -96,6 +100,15 @@ function damp(current: number, target: number, dt: number, rate: number): number
   return current + (target - current) * (1 - Math.exp(-rate * dt));
 }
 
+/** Below about 4 m/s the handling is unchanged. */
+function fastShare(speed: number): number {
+  return clamp((speedShare(speed) - 0.4) / 0.6, 0, 1);
+}
+
+export function yawScaleAt(speed: number): number {
+  return YAW_SLOW + (YAW_FAST - YAW_SLOW) * fastShare(speed);
+}
+
 export function stepKart(
   pose: RoadPose,
   kart: KartState,
@@ -121,17 +134,15 @@ export function stepKart(
   next.dust = false;
   next.spark = 0;
 
-  // Below about 4 m/s the handling is unchanged.
-  const fast = clamp((speedShare(pose.speed) - 0.4) / 0.6, 0, 1);
+  const fast = fastShare(pose.speed);
   const moved = stepRoadPose(pose, safeDt, input.throttle, steer, tune, {
-    yawScale: YAW_SLOW + (YAW_FAST - YAW_SLOW) * fast,
+    yawScale: yawScaleAt(pose.speed) * (input.grip ?? 1),
     speedScale: 1,
+    topSpeed: input.topSpeed,
     open: true,
   });
   const planted = projectRoad(moved.x, moved.z);
-  const rim = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 4;
-  if (Math.abs(planted.lateral) > rim) next.curbPulse = 1;
-  next.overEdge = isOverEdge(planted.lateral, tune.trackWidth);
+  next.overEdge = isOverEdge(planted.lateral, tune.trackWidth, planted.s);
 
   const atLine = kart.s < START_LINE_S && planted.s >= START_LINE_S && planted.s - kart.s < 140;
   const crossed = next.lapArmed && atLine && moved.speed > 6;
@@ -156,6 +167,8 @@ export function stepKart(
     ? -rollSign * ROLL_TURN * clamp(Math.abs(steer) / maxSteer, 0.45, 1)
     : 0;
   next.roll = damp(kart.roll, rollTarget, safeDt, 7);
-  next.fovKick = damp(kart.fovKick, SPEED_FOV * fast, safeDt, 3);
+  // Past the usual top speed the view keeps widening.
+  const rush = clamp(pose.speed / ROAD_MAX_SPEED - 1, 0, 1);
+  next.fovKick = damp(kart.fovKick, SPEED_FOV * fast + RUSH_FOV * rush, safeDt, 3);
   return { pose: { ...moved, roll: next.roll, pitch: 0 }, kart: next };
 }

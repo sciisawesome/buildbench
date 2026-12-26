@@ -44,6 +44,7 @@ const ALLOWED = new Set([
   'F3D37A',
   'EDCB94',
   'EAB04A',
+  'F7B93E',
   '33343A',
   'F6EEDF',
   '9A6238',

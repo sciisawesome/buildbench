@@ -3,6 +3,8 @@ import { ROAD_RIM } from '../engine/fall';
 import { closedRibbonIndices, roadHalfWidth, roadSamples, type RoadSample } from '../engine/road';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CLAY_ROUGHNESS } from '../framework/sink-three';
+import { roadEdges } from '../engine/breaks';
+import { LooseRoad } from './loose-road';
 import { PALETTE } from './palette';
 import { shadowFloor, STUDIO } from './studio';
 import { createRevealUniforms, ensureRoadRevealAttributes, patchRevealTree, setReveal, setStripReveal, type RevealUniforms } from './reveal';
@@ -45,7 +47,16 @@ function smoothSamples(samples: readonly RoadSample[]): RoadSample[] {
   return out;
 }
 
-function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: number, drop: number): THREE.BufferGeometry {
+/** How far the road reaches on one side at a distance along it. */
+type Reach = (s: number, side: number) => number;
+
+/** The road as it is once the loose pieces are gone. */
+const reach: Reach = (s, side) => {
+  const edges = roadEdges(s);
+  return side > 0 ? edges.right : -edges.left;
+};
+
+function ribbonGeometry(samples: readonly RoadSample[], edge: Reach, lift: number, drop: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const total = samples[samples.length - 1]?.s || 1;
@@ -54,6 +65,7 @@ function ribbonGeometry(samples: readonly RoadSample[], half: number, lift: numb
   samples.forEach((sample) => {
     const u = sample.s / total;
     for (const side of [-1, 1]) {
+      const half = edge(sample.s, side);
       positions.push(sample.x + sample.nx * half * side, sample.height + lift, sample.z + sample.nz * half * side);
       uvs.push(u * 12, side === -1 ? 0 : 1);
       roadS.push(sample.s);
@@ -79,7 +91,7 @@ function laneMarks(samples: readonly RoadSample[]): THREE.Group {
   const mat = new THREE.MeshStandardMaterial({ color: PALETTE.roadMark, roughness: CLAY_ROUGHNESS, metalness: 0 });
   for (let i = 0; i < samples.length - 1; i += 6) {
     const sample = samples[i];
-    if (!sample || Math.abs(sample.s - START_LINE_S) < 34) continue;
+    if (!sample || reach(sample.s, 1) < 12 || reach(sample.s, -1) < 12 || Math.abs(sample.s - START_LINE_S) < 34) continue;
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(5, 1.2, 30, 3, 0.55), mat);
     mesh.position.set(sample.x, sample.height + 0.1, sample.z);
     mesh.rotation.y = Math.atan2(sample.tx, sample.tz);
@@ -98,24 +110,23 @@ const ROAD_SIDE = [
   [6, 16],
 ] as const;
 
-/** A rounded rim along both sides of the road, and the side of the road below it. */
-function roadEdge(samples: readonly RoadSample[], inner: number, outer: number, height: number): THREE.BufferGeometry {
+/** The last of the road on both sides, flat right to the edge, and its side below. */
+function roadEdge(samples: readonly RoadSample[], width: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const roadS: number[] = [];
   const roadLat: number[] = [];
   const indices: number[] = [];
-  const middle = (inner + outer) / 2;
-  const reach = (outer - inner) / 2;
   const last = EDGE_STEPS + ROAD_SIDE.length;
   const row = last + 1;
   [-1, 1].forEach((side, strip) => {
     const base = strip * samples.length * row;
     samples.forEach((sample, station) => {
+      const inner = reach(sample.s, side);
       for (let k = 0; k <= last; k += 1) {
-        const angle = (Math.min(k, EDGE_STEPS) / EDGE_STEPS) * Math.PI;
+        const across = (Math.min(k, EDGE_STEPS) / EDGE_STEPS) * width;
         const [inward, down] = ROAD_SIDE[k - EDGE_STEPS - 1] ?? [0, 0];
-        const lat = (middle - Math.cos(angle) * reach - inward) * side;
-        positions.push(sample.x + sample.nx * lat, sample.height - 1 + Math.sin(angle) * (height + 1) - down, sample.z + sample.nz * lat);
+        const lat = (inner + across - inward) * side;
+        positions.push(sample.x + sample.nx * lat, sample.height - down, sample.z + sample.nz * lat);
         roadS.push(sample.s);
         roadLat.push(lat);
         if (station === samples.length - 1 || k === last) continue;
@@ -139,6 +150,7 @@ export class RoadScene {
   readonly root = new THREE.Group();
   visible = false;
   private readonly sweepMats: THREE.MeshStandardMaterial[][] = [];
+  readonly loose: LooseRoad;
   private readonly roadside: THREE.Mesh<THREE.BufferGeometry, THREE.ShadowMaterial>;
   private readonly reveal: RevealUniforms = createRevealUniforms(0);
 
@@ -148,7 +160,7 @@ export class RoadScene {
     const drawn = smoothSamples(samples);
     const half = roadHalfWidth(68);
     const asphalt = new THREE.Mesh(
-      ribbonGeometry(drawn, half + 2, 0, 1),
+      ribbonGeometry(drawn, (s, side) => reach(s, side) + 2, 0, 1),
       new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
     );
     asphalt.receiveShadow = true;
@@ -156,20 +168,21 @@ export class RoadScene {
     asphalt.name = 'asphalt';
 
     const curb = new THREE.Mesh(
-      roadEdge(drawn, half, half + ROAD_RIM, 4.5),
-      new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0, side: THREE.DoubleSide }),
+      roadEdge(drawn, ROAD_RIM),
+      new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
     );
     curb.receiveShadow = true;
     curb.name = 'stone-curb';
 
-    this.roadside = new THREE.Mesh(ribbonGeometry(drawn, half + 110, -1.2, 0), shadowFloor());
+    this.roadside = new THREE.Mesh(ribbonGeometry(drawn, () => half + 110, -1.2, 0), shadowFloor());
     this.roadside.receiveShadow = true;
     this.roadside.name = 'roadside';
 
     const marks = laneMarks(samples);
     marks.name = 'lane-marks';
 
-    this.root.add(this.roadside, asphalt, curb, marks);
+    this.loose = new LooseRoad(this.reveal);
+    this.root.add(this.roadside, asphalt, curb, marks, this.loose.root);
     this.addFinish(drawn.find((sample) => sample.s >= START_LINE_S) ?? drawn[0]!, half);
     patchRevealTree(asphalt, this.reveal);
     patchRevealTree(curb, this.reveal);

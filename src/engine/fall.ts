@@ -1,9 +1,10 @@
-import { projectRoad, roadHalfWidth, type RoadPose } from './road';
+import { roadEdges } from './breaks';
+import { projectRoad, type RoadPose } from './road';
 
-/** Width of the rounded rim outside the driving surface. */
+/** The road is this much wider than the part meant for driving. It is flat right to the edge. */
 export const ROAD_RIM = 11;
-/** The car goes over once the outer tires are this far past the rim. */
-const OVERHANG = 14;
+/** The car goes over once the outer tires are this far past the edge. */
+const OVERHANG = 10;
 const GRAVITY = 1500;
 /** Height of the car's middle above its tires. */
 export const CAR_MIDDLE = 26;
@@ -14,13 +15,13 @@ const LEAST_PUSH = 110;
 /** The car leaves the edge once it has tipped this far, or its middle is this far out. */
 const LET_GO_ANGLE = 1.05;
 const LET_GO_OUT = 46;
-export const FALL_SECONDS = 1.75;
+export const FALL_SECONDS = 1.4;
 
-export const REBUILD_SECONDS = 1.45;
+export const REBUILD_SECONDS = 1.15;
 /** Each part takes this long to drop into place. */
-const PART_SECONDS = 0.42;
+const PART_SECONDS = 0.36;
 /** The camera gets most of the way to the start line before the first part arrives. */
-const FIRST_PART_AT = 0.52;
+const FIRST_PART_AT = 0.4;
 
 /**
  * A trip off the edge, like a car going over a cliff: it tips over the rim, lets go, and tumbles down into the white,
@@ -57,19 +58,26 @@ export interface Fall {
   carry: number;
 }
 
-export function isOverEdge(lateral: number, trackWidth: number): boolean {
-  return Math.abs(lateral) + trackWidth / 2 > roadHalfWidth(trackWidth) + ROAD_RIM + OVERHANG;
+/** The side of the road the car is nearer to going over, and how far its middle is past the edge there. */
+export function pastEdge(s: number, lateral: number): { side: 1 | -1; past: number } {
+  const { left, right } = roadEdges(s);
+  return lateral - right > left - lateral ? { side: 1, past: lateral - right } : { side: -1, past: left - lateral };
 }
 
-export function startFall(pose: RoadPose, trackWidth: number): Fall {
+export function isOverEdge(lateral: number, trackWidth: number, s = 0): boolean {
+  return pastEdge(s, lateral).past + trackWidth / 2 > ROAD_RIM + OVERHANG;
+}
+
+export function startFall(pose: RoadPose): Fall {
   const near = projectRoad(pose.x, pose.z);
-  const side = Math.sign(near.lateral) || 1;
+  const edge = pastEdge(near.s, near.lateral);
+  const side = edge.side;
   const tx = Math.cos(near.tangent);
   const tz = Math.sin(near.tangent);
   const speedAlong = pose.vx * tx + pose.vz * tz;
   const way = Math.cos(pose.yaw - near.tangent) >= 0 ? 1 : -1;
   const out = { x: near.nx * side, z: near.nz * side };
-  const past = Math.abs(near.lateral) - roadHalfWidth(trackWidth) - ROAD_RIM;
+  const past = edge.past - ROAD_RIM;
   return {
     phase: 'tipping',
     time: 0,

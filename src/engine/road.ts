@@ -21,10 +21,10 @@ const ROAD_ACCEL_FADE = 0.6;
 export const ROAD_MAX_REVERSE = 24;
 export const ROAD_MAX_SPEED_LEGACY = 86;
 
-const CORNER_R = 480;
-const LONG_STRAIGHT = 920;
-const SHORT_STRAIGHT = 280;
-const S_AMPLITUDE = 42;
+const CORNER_R = 720;
+const LONG_STRAIGHT = 1500;
+const SHORT_STRAIGHT = 480;
+const S_AMPLITUDE = 80;
 
 export interface RoadSample {
   s: number;
@@ -339,6 +339,8 @@ export interface RoadHandling {
   yawScale?: number;
   speedScale?: number;
   curbBlend?: number;
+  /** How fast the car can go, when that is not the usual top speed. */
+  topSpeed?: number;
   /** Lets the car leave the road. Without it, the edges hold the car in. */
   open?: boolean;
 }
@@ -355,11 +357,12 @@ export function stepRoadPose(
   const yawScale = Number.isFinite(handling.yawScale) ? handling.yawScale ?? 1 : 1;
   const speedScale = Number.isFinite(handling.speedScale) ? handling.speedScale ?? 1 : 1;
   const curbBlend = Number.isFinite(handling.curbBlend) ? handling.curbBlend ?? 0.22 : 0.22;
+  const top = handling.topSpeed ?? ROAD_MAX_SPEED;
   let speed = Number.isFinite(pose.speed) ? pose.speed : 0;
-  if (throttle > 0) speed += throttle * ROAD_ACCEL * (1 - ROAD_ACCEL_FADE * speedShare(speed) ** 2) * safeDt;
+  if (throttle > 0) speed += throttle * ROAD_ACCEL * (1 - ROAD_ACCEL_FADE * clamp(Math.abs(speed) / top, 0, 1) ** 2) * safeDt;
   else if (throttle < 0) speed += throttle * ROAD_BRAKE * safeDt;
   else speed *= Math.exp(-ROAD_COAST * safeDt);
-  speed = clamp(speed, -ROAD_MAX_REVERSE, ROAD_MAX_SPEED);
+  speed = clamp(speed, -ROAD_MAX_REVERSE, top);
   const driveSpeed = speed * speedScale;
   const yawRate = bicycleYawRate(driveSpeed, steerDeg, tune.wheelbase) * yawScale;
   let yaw = pose.yaw + yawRate * safeDt;

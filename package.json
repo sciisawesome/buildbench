@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/engine/motion.test.ts src/engine/checks.test.ts src/engine/build-flow.test.ts src/engine/build-steps.test.ts src/engine/handover.test.ts src/engine/experiment.test.ts src/engine/drive.test.ts src/engine/steer.test.ts src/engine/inspect.test.ts src/engine/stunt.test.ts src/engine/bicycle.test.ts src/engine/road.test.ts src/engine/kart.test.ts src/engine/fall.test.ts src/state/url.test.ts src/ui/steer-wheel.test.ts src/ui/drive-console.test.ts && tsx scripts/check-wheel-spin.mjs && tsx scripts/check-drift-hop.mjs",
+    "test": "tsx --test src/engine/motion.test.ts src/engine/checks.test.ts src/engine/build-flow.test.ts src/engine/build-steps.test.ts src/engine/handover.test.ts src/engine/experiment.test.ts src/engine/drive.test.ts src/engine/steer.test.ts src/engine/inspect.test.ts src/engine/stunt.test.ts src/engine/bicycle.test.ts src/engine/road.test.ts src/engine/kart.test.ts src/engine/fall.test.ts src/engine/run.test.ts src/state/url.test.ts src/ui/thumb-steer.test.ts && tsx scripts/check-wheel-spin.mjs && tsx scripts/check-drift-hop.mjs",
     "qa:v3": "node scripts/qa-v3.mjs",
     "measure:drive": "node scripts/measure-drive.mjs",
     "check:wheels": "tsx scripts/check-wheel-spin.mjs",
