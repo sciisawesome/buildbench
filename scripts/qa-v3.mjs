@@ -169,7 +169,7 @@ async function assertFingers(page) {
   await touchCard(page, 'frame', [[9, 2], [18, 4]]);
   let count = await installedCount(page);
   if (count === 0) fail('mobile loose tap did nothing');
-  if ((await line()) !== '9 parts to go') fail(`mobile second line ${await line()}`);
+  if ((await line()) !== 'Tap the missing part') fail(`mobile second line ${await line()}`);
   await touchCard(page, 'battery', [[-40, 0], [-120, 4]]);
   if ((await installedCount(page)) !== count) fail('mobile sideways swipe placed a part');
   const hopping = await page.evaluate(() => document.querySelector('.is-hopping')?.dataset.card ?? '');
