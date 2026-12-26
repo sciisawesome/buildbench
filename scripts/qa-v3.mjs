@@ -282,8 +282,7 @@ async function headerRow(page) {
     const actions = document.querySelector('.top-actions')?.getBoundingClientRect();
     const title = document.querySelector('.brand-title');
     const titleBox = title ? title.getBoundingClientRect() : null;
-    const titleShown = Boolean(title && getComputedStyle(title).display !== 'none' && titleBox && titleBox.height > 2);
-    return { link, tabs, actions, titleShown };
+    return { link, tabs, actions, title: title?.textContent, titleTop: titleBox?.top, titleHeight: titleBox?.height };
   });
 }
 
@@ -368,13 +367,15 @@ async function desktop(browser) {
   const speed = await page.evaluate(() => Math.abs(window.__KIT__.getPose().speed));
   if (speed < 4) fail(`desktop speed ${speed}`);
   await page.screenshot({ path: `${SHOT}/qa-v41-drive-road-desktop.png` });
+  await page.evaluate(() => window.__KIT__.giveEggs(20));
   await page.evaluate(() => window.__KIT__.setDriveInput(1, 1));
   await page.waitForFunction(() => window.__KIT__.getFall()?.phase === 'falling', null, { timeout: 20000 });
   await page.evaluate(() => window.__KIT__.setDriveInput(0, 0));
   await page.waitForFunction(() => window.__KIT__.getFall()?.phase === 'rebuilding', null, { timeout: 20000 });
   await page.waitForFunction(() => window.__KIT__.getFall() === null, null, { timeout: 20000 });
   await page.waitForTimeout(300);
-  const back = await page.evaluate(() => ({ pose: window.__KIT__.getPose(), contact: window.__KIT__.roadContact(), eggs: window.__KIT__.getRun().eggs }));
+  const back = await page.evaluate(() => ({ pose: window.__KIT__.getPose(), contact: window.__KIT__.roadContact(), eggs: window.__KIT__.getRun().eggs, clock: window.__KIT__.getRun().clock }));
+  if (back.eggs !== 0 || !(back.clock > 2.5)) fail(`desktop after a fall: ${back.eggs} eggs, clock ${back.clock}`);
   if (Math.hypot(back.pose.x, back.pose.z) > 5) fail(`desktop restart at ${back.pose.x}, ${back.pose.z}`);
   if (back.contact.length !== 4 || back.contact.some((wheel) => Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.1)) fail(`desktop rebuilt car ${JSON.stringify(back.contact)}`);
   await assertRunEnds(page, 'desktop');
@@ -415,7 +416,7 @@ async function mobile(browser) {
     else await page.tap(`[data-card="${right}"]`);
   }
   const row = await headerRow(page);
-  if (row.titleShown) fail('mobile title still on a second row');
+  if (row.title !== 'How to Build a Car' || row.titleTop < row.tabs.bottom - 2 || row.titleHeight > 34) fail(`mobile title ${JSON.stringify(row)}`);
   const tops = [row.link?.top, row.tabs?.top, row.actions?.top].filter((n) => Number.isFinite(n));
   if (Math.max(...tops) - Math.min(...tops) > 14) fail(`mobile header not one row ${JSON.stringify(row)}`);
   const boxes = [row.link, row.tabs, row.actions].filter(Boolean);

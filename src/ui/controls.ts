@@ -2,7 +2,7 @@ import { prefersReducedMotion, type HandoverPhase } from '../engine/handover';
 import type { LabState } from '../state/url';
 import { allInstalled, partLabel } from '../engine/build-flow';
 import { BUILD_STEPS, CARDS, cardsFor, currentStep } from '../engine/build-steps';
-import { MADE_BY, STUDIO_NAME } from '../brand';
+import { STUDIO_NAME } from '../brand';
 import { EGG_GOAL } from '../engine/run';
 import { driveConsoleMarkup, turnWheel } from './thumb-steer';
 
@@ -41,8 +41,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
         <button type="button" class="quiet-btn" id="reset-bench">Reset</button>
       </div>
     </header>
-    <h1 class="brand-title"><span>No. 1</span> How to Build a Car</h1>
-    <p class="maker-mark">${MADE_BY}</p>
+    <h1 class="brand-title">How to Build a Car</h1>
     <p class="banner" id="remix-banner" hidden>Remixing a shared build</p>
     <p class="banner notice" id="notice" hidden></p>
     <div class="build-whisper" id="build-whisper" hidden>

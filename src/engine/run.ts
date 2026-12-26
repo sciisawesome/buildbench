@@ -107,7 +107,7 @@ export function bumpPose(from: RoadPose, seconds: number): RoadPose {
 
 /** Top speed with no eggs and with every egg, as shares of the usual one. */
 const START_PACE = 1.12;
-const RUSH = 2.15;
+const RUSH = 2.2;
 
 /** Every egg makes the car a little faster. */
 export function runTopSpeed(eggs: number): number {

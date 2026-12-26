@@ -93,7 +93,7 @@ describe('a run down the road', () => {
   });
 
   it('lets a quick driver get every egg in one go, and meet the giant one', () => {
-    const run = drive(driver(0.2));
+    const run = drive(driver(0.2, 1.5));
     assert.equal(run.end, 'giant');
     assert.equal(run.eggs, EGG_GOAL);
     assert.ok(run.seconds > 15 && run.seconds < 35, `${run.seconds} s`);
@@ -144,7 +144,7 @@ describe('a run down the road', () => {
   });
 
   it('bounces the car back from the giant egg and leaves it facing the egg', () => {
-    const { pose, giantS } = drive(driver(0.2));
+    const { pose, giantS } = drive(driver(0.2, 1.5));
     const rest = bumpPose(pose, 3);
     const gap = giantS - projectRoad(rest.x, rest.z).s;
     assert.ok(gap > 230 && gap < 330, `gap ${gap}`);

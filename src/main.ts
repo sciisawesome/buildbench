@@ -162,9 +162,15 @@ function resetEggs(): void {
   viewport.resetEggs();
 }
 
-/** After a fall the race goes on from the start line. The eggs count, and so does the lost time. */
+/** After a fall the car needs all fifty again, but the clock runs on. Past the last egg the time is already set. */
 function carryOn(): void {
-  if (giantS !== null) dropGiant();
+  if (giantS !== null) {
+    dropGiant();
+    return;
+  }
+  eggs = new Set();
+  collected = 0;
+  viewport.resetEggs();
 }
 
 function dropGiant(): void {
@@ -295,7 +301,7 @@ bindThumbSteer(
 viewport.setFreeSpace(() => {
   const headline = chromeHost.querySelector('.brand-title')?.getBoundingClientRect();
   const header = chromeHost.querySelector('.top-bar')?.getBoundingClientRect();
-  // The headline collapses to a dot on phones, where the header is the lower edge.
+  // The headline collapses to a dot in a low window, where the header is the lower edge.
   const top = headline && headline.height > 2 ? headline.bottom : header?.bottom ?? 0;
   const tray = chromeHost.querySelector('#parts-dock')?.getBoundingClientRect();
   const trayRoom = tray && tray.height > 0 ? window.innerHeight - tray.top + (window.innerHeight < 480 ? 12 : 44) : 40;

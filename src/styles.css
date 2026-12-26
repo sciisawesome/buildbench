@@ -159,30 +159,6 @@ canvas,
   transition: opacity 250ms ease, transform 420ms cubic-bezier(0.5, 0, 0.75, 0.4);
 }
 
-.brand-title span {
-  display: block;
-  margin-bottom: 2px;
-  color: var(--muted);
-  font: 500 16px/1.35 var(--font);
-}
-
-.maker-mark {
-  position: fixed;
-  inset: calc(156px + var(--safe-top)) 16px auto;
-  color: var(--muted);
-  font-size: 15px;
-  text-align: center;
-  pointer-events: none;
-  transition: opacity 250ms ease;
-}
-
-/* The drive needs this space for the lap time and "Your turn!". */
-body[data-mode="drive"] .maker-mark,
-body[data-view="own"] .maker-mark,
-body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"]) .maker-mark {
-  opacity: 0;
-}
-
 body[data-mode="drive"] .brand-title,
 body[data-view="own"] .brand-title,
 body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"], [data-handover="reduced"]) .brand-title {
@@ -577,17 +553,20 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
   }
 }
 
-/* A phone has no room for a headline above the car. It stays for screen readers. */
-@media (max-width: 760px), (max-height: 520px) {
+@media (max-width: 760px) {
+  .brand-title {
+    top: calc(76px + var(--safe-top));
+    font-size: 24px;
+  }
+}
+
+/* A low window has no room for a headline above the car. It stays for screen readers. */
+@media (max-height: 520px) {
   .brand-title {
     clip-path: inset(50%);
     width: 1px;
     height: 1px;
     overflow: hidden;
-  }
-
-  .maker-mark {
-    top: calc(66px + var(--safe-top));
   }
 }
 
@@ -609,10 +588,6 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
 @media (max-height: 480px) and (orientation: landscape) {
   .top-bar {
     padding-block: calc(8px + var(--safe-top)) 8px;
-  }
-
-  .maker-mark {
-    display: none;
   }
 
   .part-picture {
@@ -655,7 +630,7 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
 }
 
 @media (max-width: 350px) {
-  /* No room for the name next to Build and Drive. "Made by Notanegg." is just below. */
+  /* No room for the name next to Build and Drive. The logo stays. */
   .brand-link span {
     position: absolute;
     clip-path: inset(50%);

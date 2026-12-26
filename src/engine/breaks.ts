@@ -13,15 +13,15 @@ const HALF = roadHalfWidth(68);
 /** The cut runs across the road over this length, so the edge is a slant and not a step. */
 const CUT = 46;
 
-const goneRight = (from: number, length: number, keep = 14): RoadBreak => ({ from, to: from + length, left: -HALF, right: keep });
-const goneLeft = (from: number, length: number, keep = 14): RoadBreak => ({ from, to: from + length, left: -keep, right: HALF });
-const goneBoth = (from: number, length: number, keep = 68): RoadBreak => ({ from, to: from + length, left: -keep, right: keep });
+const goneRight = (from: number, length: number, keep = 10): RoadBreak => ({ from, to: from + length, left: -HALF, right: keep });
+const goneLeft = (from: number, length: number, keep = 10): RoadBreak => ({ from, to: from + length, left: -keep, right: HALF });
+const goneBoth = (from: number, length: number, keep = 62): RoadBreak => ({ from, to: from + length, left: -keep, right: keep });
 
 /** One lap of them. The start stays whole, so there is time to find the wheel. */
 export const ROAD_BREAKS: readonly RoadBreak[] = [
-  goneRight(1150, 220, 28),
-  goneLeft(1840, 220, 24),
-  goneRight(2560, 220, 26),
+  goneRight(1150, 220, 20),
+  goneLeft(1840, 220, 20),
+  goneRight(2560, 220, 20),
   goneLeft(3260, 230),
   goneBoth(3940, 260),
   goneRight(4700, 230),
