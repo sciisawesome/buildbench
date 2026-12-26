@@ -307,8 +307,23 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
 }
 
 .build-line {
+  display: flex;
+  align-items: center;
+  gap: 20px;
   color: var(--muted);
   font-size: 16px;
+}
+
+/* A tall target for the thumb that takes no more room than the line beside it. */
+#instant-build {
+  min-height: 48px;
+  margin-block: -14px;
+  color: var(--ink);
+  font-size: 16px;
+  text-decoration: underline;
+  text-decoration-color: var(--yolk);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
 }
 
 /* Read out by screen readers only. */

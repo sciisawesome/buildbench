@@ -17,6 +17,7 @@ export interface ControlHandlers {
   onSwipeCards: () => void;
   onReframe: () => void;
   onRunAgain: () => void;
+  onInstantBuild: () => void;
 }
 
 const CARD_SLOT = `
@@ -52,7 +53,10 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock">${CARD_SLOT.repeat(3)}</div>
-      <p class="build-line" id="build-line">Tap the missing part</p>
+      <div class="build-line">
+        <p id="build-line">Tap the missing part</p>
+        <button type="button" id="instant-build" hidden>Instant build</button>
+      </div>
       <p class="quiet-label" id="build-says" role="status"></p>
     </div>
     <p class="egg-count" id="egg-count" hidden></p>
@@ -73,6 +77,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
   root.querySelector('#mode-drive')?.addEventListener('click', () => handlers.onDrive());
   root.querySelector('#reset-bench')?.addEventListener('click', () => handlers.onResetBench());
   root.querySelector('#reframe-cam')?.addEventListener('click', () => handlers.onReframe());
+  root.querySelector('#instant-build')?.addEventListener('click', () => handlers.onInstantBuild());
   root.querySelector('#run-again')?.addEventListener('click', () => handlers.onRunAgain());
 
   bindCards(root, handlers);
@@ -210,6 +215,8 @@ export function syncChrome(
   extras: {
     cameraMoved?: boolean;
     unlocked?: boolean;
+    /** Someone who has built the car before may skip the building. */
+    builtBefore?: boolean;
     hopping?: boolean;
     /** Eggs knocked off the road on this run. */
     eggs?: number;
@@ -240,6 +247,8 @@ export function syncChrome(
   const leaving = handover === 'settle' || handover === 'squat';
   const hideTray = Boolean(extras.hideTray) || (finished && !leaving) || (handover !== 'idle' && !leaving);
   if (parts) parts.hidden = mode !== 'build' || hideTray;
+  const instant = root.querySelector<HTMLElement>('#instant-build');
+  if (instant && !finished) instant.hidden = !extras.builtBefore;
   if (hud) hud.hidden = mode !== 'drive' || Boolean(extras.bumped);
 
   if (mode === 'build') syncCards(root, state.a, Boolean(extras.hopping));

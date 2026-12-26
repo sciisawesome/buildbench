@@ -61,7 +61,7 @@ function driver(lag: number, sees = 1.3) {
     const along = Math.atan2(near.tz, near.tx);
     const bend = wrap(Math.atan2(next.tz, next.tx) - along) / 40;
     const goal = Math.max(-0.24, Math.min(0.24, (lane - car.lateral - speed * Math.sin(loose) * (lag * 0.8 + 0.1)) * 0.008));
-    const thumb = (bend * speed) / 2.6 + (2 * goal - loose) / 0.3;
+    const thumb = (bend * speed) / 3 + (2 * goal - loose) / 0.3;
     return Math.abs(thumb) < 0.07 ? 0 : Math.max(-1, Math.min(1, thumb));
   };
 }
@@ -100,9 +100,9 @@ describe('a run down the road', () => {
   });
 
   it('gets faster with every egg', () => {
-    assert.equal(runTopSpeed(0), ROAD_MAX_SPEED);
+    assert.ok(runTopSpeed(0) > ROAD_MAX_SPEED);
     assert.ok(runTopSpeed(20) > runTopSpeed(19));
-    assert.ok(runTopSpeed(EGG_GOAL) > ROAD_MAX_SPEED * 1.8);
+    assert.ok(runTopSpeed(EGG_GOAL) > runTopSpeed(0) * 1.8);
   });
 
   it('finds the giant egg a whole piece of road ahead, wherever the last small one was', () => {

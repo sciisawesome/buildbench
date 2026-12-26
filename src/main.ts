@@ -32,7 +32,7 @@ import { bumpPose, comesBack, easySteer, EGG_GOAL, eggsHit, giantSpot, hitsGiant
 import { restSound, sound, wakeSound, wakeSoundIfUsed } from './ui/sound';
 import { bindThumbSteer } from './ui/thumb-steer';
 import { BUILD_STEPS } from './engine/build-steps';
-import { loadBest, saveBest } from './state/best';
+import { hasBuilt, loadBest, saveBest, saveBuilt } from './state/best';
 import { projectRoad, roadPoint, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
 import {
   driveOffThrottle,
@@ -88,6 +88,8 @@ let collected = 0;
 let clock = 0;
 let best = loadBest();
 let newBest = false;
+/** Whether the car was built on this device before, so building it again is a choice. */
+let builtBefore = hasBuilt();
 /** Where the giant egg stands, once there are enough small ones. */
 let giantS: number | null = null;
 /** Seconds since the car ran into the giant egg, and where it was. */
@@ -279,6 +281,9 @@ mountChrome(chromeHost, {
     paint();
   },
   onRunAgain: () => driveAgain(),
+  onInstantBuild: () => {
+    if (!handoverRunning()) instantBuild();
+  },
 });
 bindThumbSteer(
   () => mode === 'drive' && !bump,
@@ -365,7 +370,7 @@ function say(text: string): void {
   if (el) el.textContent = text;
 }
 
-/** Seats every part at once. Only the test scripts use it, through `__KIT__`. */
+/** Seats every part at once, for someone who has built the car before and wants to drive. */
 function instantBuild(): void {
   const alreadyDone = handoverDone && allInstalled(state.a);
   stopHandover(false);
@@ -449,6 +454,8 @@ function currentHandoverPhase(): HandoverPhase {
 
 function startHandover(): void {
   if (handoverDone) return;
+  builtBefore = true;
+  saveBuilt();
   stopStepMove();
   handoverReduced = prefersReducedMotion();
   sound.driveOff();
@@ -870,6 +877,7 @@ function paint(): void {
   syncChrome(chromeHost, state, mode, inspectedCopy, {
     cameraMoved: !reframePending && viewport.cameraMovedFromDefault(),
     unlocked: unlocked || allInstalled(state.a),
+    builtBefore,
     hopping: pointed || misses >= 2 || state.a.length === 0,
     handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
     hideTray: allInstalled(state.a) && !handoverRunning(),

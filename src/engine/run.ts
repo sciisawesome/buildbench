@@ -18,22 +18,21 @@ export interface RoadEgg {
   lateral: number;
 }
 
-/** Three across every break, on what is left of the road, and a few to lead the way over. */
+/** Two along every break, on what is left of the road, and one between to lead the way over. */
 export const ROAD_EGGS: readonly RoadEgg[] = [
   ...ROAD_BREAKS.flatMap((gap) => {
     const lateral = (gap.left + gap.right) / 2;
     const middle = (gap.from + gap.to) / 2;
-    return [-105, 0, 105].map((step) => ({ s: middle + step, lateral }));
+    return [-90, 90].map((step) => ({ s: middle + step, lateral }));
   }),
   ...ROAD_BREAKS.slice(0, -1).map((gap, index) => {
     const next = ROAD_BREAKS[index + 1]!;
     return { s: (gap.to + next.from) / 2, lateral: (gap.left + gap.right + next.left + next.right) / 4 };
   }),
   { s: 420, lateral: 0 },
-  { s: 540, lateral: 0 },
-  { s: 660, lateral: 0 },
-  { s: 860, lateral: -30 },
-  { s: 980, lateral: -52 },
+  { s: 600, lateral: 0 },
+  { s: 780, lateral: -20 },
+  { s: 960, lateral: -46 },
 ].sort((a, b) => a.s - b.s);
 
 /** How far `to` is ahead of `from` on the loop. */
@@ -106,12 +105,13 @@ export function bumpPose(from: RoadPose, seconds: number): RoadPose {
   };
 }
 
-/** Top speed with every egg, as a share of the usual one. */
-const RUSH = 2.1;
+/** Top speed with no eggs and with every egg, as shares of the usual one. */
+const START_PACE = 1.12;
+const RUSH = 2.15;
 
 /** Every egg makes the car a little faster. */
 export function runTopSpeed(eggs: number): number {
-  return ROAD_MAX_SPEED * (1 + (RUSH - 1) * clamp(eggs / EGG_GOAL, 0, 1));
+  return ROAD_MAX_SPEED * (START_PACE + (RUSH - START_PACE) * clamp(eggs / EGG_GOAL, 0, 1));
 }
 
 /** How far off the road's own direction a full slide points the car, in radians. */
@@ -121,7 +121,7 @@ const TURN_IN = 8;
 /** The bends alone take most of the normal steering, so a run needs more. */
 export const RUN_GRIP = 2.4;
 /** The most a full slide turns the car, in radians a second. A bend takes about a quarter of it. */
-const HARDEST_TURN = 2.6;
+const HARDEST_TURN = 3;
 /** A full slide always turns the car at least this much, so the thumb is never ignored. */
 const LEAST_TURN = 0.35;
 /** A thumb that only rests on the screen does not steer. */

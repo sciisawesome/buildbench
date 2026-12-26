@@ -4,7 +4,7 @@
 - Build and Drive are the only tabs.
 - The logo returns to nightlab.dev.
 - Reset clears the bench. Reset and Reframe are plain text actions.
-- Every visit starts at the first part. Nothing is saved between visits. Test scripts can seat every part with `__KIT__.instantBuild()`.
+- Every visit starts at the first part. Only two things are kept on the device (`src/state/best.ts`): the best time, and that the car has been built.
 
 ## Look
 - Matches the Notanegg entrance: white page, Mochiy Pop One for the title and Zen Maru Gothic for the rest, plain text with no boxes.
@@ -18,16 +18,16 @@
 - The missing part shows as a see-through gray shape in its place on the car. For parts under the frame the view drops down low.
 - The tray offers three large cards that always fit the screen, so nothing scrolls. One matches the gray shape. Tap it, or drag it up onto the car: the part follows the finger. A touch that slides a little still counts as a tap. A sideways swipe makes the row give and spring back, and the right card hops. The right card never sits in the same place twice in a row.
 - A wrong card is tried on the car (`src/view/tryout.ts`): it lands where the missing part goes, wobbles, and the car shakes it off. After two wrong tries the right card starts to hop. With reduced motion the wrong part only appears for a moment.
-- The line under the tray says "Tap the missing part" at every step.
+- The line under the tray says "Tap the missing part" at every step. After the first finished build on a device, "Instant build" stands beside it, puts every part on and drives off.
 - Click a placed part on the 3D canvas to read its note. Reset starts over.
 - The camera keeps the car between the headline and the tray at any window size. The headline steps aside when someone turns or zooms the view.
 - After the last part seats, the car drives off in one unbroken shot of about three seconds (`src/engine/handover.ts`). The springs bounce, the tray drops away, the car squats and pulls out with the normal driving physics, and Tater's paint broom draws a line that opens out into the road. The driver takes over at the start line with the car already rolling. Any tap or key takes over early. With reduced motion it is a quick change of view.
 
 ## Drive
-- A race: hit 50 eggs in the shortest time (`src/engine/run.ts`). The car goes by itself, and every egg makes it a little faster, up to about twice its first speed. The driver steers: a thumb slid left or right from wherever it lands, or A D or ← →. S or ↓ brakes.
+- A race: hit 50 eggs in the shortest time (`src/engine/run.ts`). The car goes by itself, and every egg makes it a little faster, up to almost twice its first speed. The driver steers: a thumb slid left or right from wherever it lands, or A D or ← →. S or ↓ brakes.
 - The car only turns the way the thumb goes, and goes straight on without one (`easySteer`). The help is in how much it turns: part of a slide goes into the bend, the rest moves the car across. The road is flat right to the edge, and nothing holds the car on it.
 - Ten stretches of road break away ahead of the car on every lap (`src/engine/breaks.ts`): one side, the other, or both. The pieces shake, then drop, about 1.7 seconds before the car gets there, and are back by the next lap (`src/view/loose-road.ts`). With reduced motion they are simply gone.
-- Forty-four eggs stand on a lap, and the ones that were hit come back for the next. The corners show the count and the clock, which stops at the 50th egg. Then a giant egg drops onto the road ahead. The car runs into it, it cracks and bursts, and somebody who is "Not an egg." is standing there with the time, the best time and a Drive again button. The eggs are in `src/view/egg-scene.ts`. The best time is kept on the device (`src/state/best.ts`).
+- Thirty-three eggs stand on a lap, and the ones that were hit come back for the next. The corners show the count and the clock, which stops at the 50th egg. Then a giant egg drops onto the road ahead. The car runs into it, it cracks and bursts, and somebody who is "Not an egg." is standing there with the time, the best time and a Drive again button. The eggs are in `src/view/egg-scene.ts`. The best time is kept on the device (`src/state/best.ts`).
 - "Hit 50 eggs, fast!" and one line on how to steer show until someone steers. The wheel at the bottom turns with the thumb.
 - Sounds are made in code (`src/ui/sound.ts`): parts landing, the wrong part, driving off, the motor, eggs, the crash, the fall. They start with the first tap, stop when the tab is hidden, and an iPhone's silent switch mutes them.
 - Steer and brake take effect on the next Drive frame.

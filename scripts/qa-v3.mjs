@@ -382,6 +382,18 @@ async function desktop(browser) {
   await page.close();
 }
 
+/** Someone who has built the car before comes back and goes straight to the drive. */
+async function assertInstantBuild(page) {
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__KIT__);
+  await page.waitForSelector('#instant-build', { state: 'visible', timeout: 5000 });
+  if ((await page.evaluate(() => window.__KIT__.getState().a.length)) !== 0) fail('a new visit does not start at the first part');
+  await page.screenshot({ path: `${SHOT}/qa-v41-instant-build-mobile.png` });
+  await page.tap('#instant-build');
+  await page.waitForFunction(() => window.__KIT__.getMode() === 'drive', null, { timeout: 20000 });
+  if ((await page.evaluate(() => window.__KIT__.getState().a.length)) !== 40) fail('instant build left parts out');
+}
+
 async function mobile(browser) {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -392,6 +404,7 @@ async function mobile(browser) {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__KIT__);
   await page.evaluate(() => window.__KIT__.resetBench());
+  if (await page.isVisible('#instant-build')) fail('instant build shows before the first build');
   await assertFingers(page);
   for (let i = 0; i < BUILD_TAPS.length; i += 1) {
     const [right, wrong] = BUILD_TAPS[i];
@@ -433,6 +446,7 @@ async function mobile(browser) {
   await page.screenshot({ path: `${SHOT}/qa-v41-drive-road-mobile.png` });
   await assertThumbSteers(page);
   await assertRunEnds(page, 'mobile');
+  await assertInstantBuild(page);
   await assertClean(page, errors, 'mobile');
   await page.close();
 }
