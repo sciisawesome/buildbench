@@ -34,7 +34,6 @@ describe('falling off the road', () => {
           const at = { ...start, x: sample.x + sample.nx * lateral, y: sample.height, z: sample.z + sample.nz * lateral };
           let fall = startFall(
             { ...at, yaw: Math.atan2(sample.tz, sample.tx), vx: sample.tx * along + sample.nx * outward * side, vz: sample.tz * along + sample.nz * outward * side },
-            68,
           );
           while (fall.phase === 'tipping' || (fall.phase === 'falling' && fall.middle.y > sample.height - 60)) {
             fall = stepFall(fall, 1 / 60, start);
@@ -50,7 +49,7 @@ describe('falling off the road', () => {
   for (const steer of [-20, 20]) {
     it(`tips over, picks up speed, falls apart and rebuilds at the start line, steering ${steer}`, () => {
       const start = roadSpawn(tune);
-      let fall = startFall(driveOff(steer), 68);
+      let fall = startFall(driveOff(steer));
       let seconds = 0;
       let before = fall;
       let deepest = 0;
@@ -76,7 +75,7 @@ describe('falling off the road', () => {
   }
 
   it('puts the first part back first, and every part back before the driver gets the car', () => {
-    const at = (time: number): Fall => ({ ...startFall(roadSpawn(tune), 68), phase: 'rebuilding', time });
+    const at = (time: number): Fall => ({ ...startFall(roadSpawn(tune)), phase: 'rebuilding', time });
     assert.equal(partSeated(at(0), 0), 0);
     assert.ok(partSeated(at(0.7), 0) > partSeated(at(0.7), 1));
     assert.ok(partSeated(at(REBUILD_SECONDS), 1) > 0.999);

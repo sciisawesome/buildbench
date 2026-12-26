@@ -235,7 +235,7 @@ async function assertDriveHud(page, label) {
 async function assertRunEnds(page, label) {
   await page.evaluate(() => window.__KIT__.enterDrive());
   await page.waitForFunction(() => window.__KIT__.getRun().eggs > 0, null, { timeout: 30000 });
-  await page.evaluate(() => window.__KIT__.jump(4340));
+  await page.evaluate(() => window.__KIT__.jump(6900));
   await page.waitForFunction(() => window.__KIT__.getRun().bump !== null, null, { timeout: 30000 });
   await page.waitForSelector('#run-again', { state: 'visible', timeout: 30000 });
   const end = await page.evaluate(() => ({

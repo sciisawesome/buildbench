@@ -28,11 +28,11 @@ import { mountChrome, setCardPictures, syncChrome } from './ui/controls';
 import { partLabel } from './engine/build-flow';
 import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
-import { bumpPose, easySteer, eggsHit, hitsGiant, leanOnRim, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP } from './engine/run';
+import { bumpPose, easySteer, eggsHit, GIANT_S, hitsGiant, leanOnRim, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './engine/run';
 import { restSound, sound, wakeSound, wakeSoundIfUsed } from './ui/sound';
 import { bindThumbSteer } from './ui/thumb-steer';
 import { BUILD_STEPS } from './engine/build-steps';
-import { projectRoad, roadPoint, roadSamples, roadSpawn, speedShare, TREAD_LIFT, type RoadPose } from './engine/road';
+import { projectRoad, roadPoint, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
 import {
   driveOffThrottle,
   HANDOVER_GO_MS,
@@ -174,7 +174,7 @@ function driveAgain(): void {
     return;
   }
   const start = spawnPose();
-  fall = { ...startFall(pose, state.p.trackWidth), phase: 'rebuilding', time: 0, x: start.x, y: start.y, z: start.z, yaw: start.yaw, roll: 0 };
+  fall = { ...startFall(pose), phase: 'rebuilding', time: 0, x: start.x, y: start.y, z: start.z, yaw: start.yaw, roll: 0 };
   bump = null;
   viewport.endBump();
   viewport.setFall(fall);
@@ -190,7 +190,7 @@ function goOverEdge(): void {
     return;
   }
   sound.fall();
-  fall = startFall(pose, state.p.trackWidth);
+  fall = startFall(pose);
   viewport.setFall(fall);
 }
 
@@ -673,6 +673,7 @@ function driveLoop(now: number): void {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
       viewport.stepEggs(dt);
+      if (viewport.stepLooseRoad(dt, fall?.phase === 'rebuilding' ? 0 : kart.s, fall ? 0 : pose.speed)) sound.crumble();
       if (bump) {
         stepBump(dt);
         continue;
@@ -687,7 +688,7 @@ function driveLoop(now: number): void {
       }
       // The car drives itself. Steering is all there is to learn, and the brake is there for keyboards.
       const push = keyBrake ? -1 : handDriven ? throttle : 1;
-      const stepped = stepKart(pose, kart, dt, { throttle: push, steerDeg: steerAngle, maxSteer: state.p.maxSteer, grip: handDriven ? 1 : RUN_GRIP }, tuneGeom());
+      const stepped = stepKart(pose, kart, dt, { throttle: push, steerDeg: steerAngle, maxSteer: state.p.maxSteer, grip: handDriven ? 1 : RUN_GRIP, topSpeed: handDriven ? undefined : runTopSpeed(kart.s) }, tuneGeom());
       pose = keyBrake && stepped.pose.speed < 0 ? { ...stepped.pose, speed: 0 } : stepped.pose;
       kart = stepped.kart;
       if (!handDriven) {
@@ -713,7 +714,7 @@ function driveLoop(now: number): void {
         viewport.beginBump();
       } else if (kart.overEdge) goOverEdge();
     }
-    sound.drive(fall || bump ? 0 : speedShare(pose.speed));
+    sound.drive(fall || bump ? 0 : pose.speed / runTopSpeed(GIANT_S));
     pushKartFeel();
     viewport.sendTaterOff();
     if (!fall && !bump) leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));

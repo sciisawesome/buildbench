@@ -187,7 +187,8 @@ async function desktopMeasure(browser) {
   await page.keyboard.down('ArrowLeft');
   const steer = await waitResult(page);
   assertMotion('desktop steer', steer, (result) => {
-    if (Math.abs(result.sample.steer) < 29.5) fail(`desktop steer not full lock: ${result.sample.steer}`);
+    // The help picks the angle, so a key does not mean full lock.
+    if (Math.abs(result.sample.steer) < 5) fail(`desktop steer too weak: ${result.sample.steer}`);
   });
   await resetDrive(page);
 
