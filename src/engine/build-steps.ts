@@ -55,8 +55,6 @@ export interface BuildStep {
   move?: StepMove;
   /** The parts go under the frame, so the view drops down to show them. */
   low?: boolean;
-  /** The place is mostly covered, so the gray shape shows through. */
-  through?: boolean;
 }
 
 /** The whole build, from the ground up: ten taps, each one the shape that is missing on the car. */
@@ -79,7 +77,7 @@ export const BUILD_STEPS: readonly BuildStep[] = [
     slot: 0,
     low: true,
   },
-  { card: 'motor', parts: ['motor', 'driveshaft'], spots: ['motor'], others: ['wheels', 'potato'], slot: 1, low: true, through: true },
+  { card: 'motor', parts: ['motor', 'driveshaft'], spots: ['motor'], others: ['wheels', 'potato'], slot: 1, low: true },
   { card: 'battery', parts: ['battery'], spots: ['battery'], others: ['potato', 'steering'], slot: 2 },
   {
     card: 'rod',
