@@ -16,6 +16,7 @@ export function moveSlide(slide: Slide, x: number): Slide {
 
 export function driveConsoleMarkup(): string {
   return `
+    <div class="wheel-place" id="wheel-place">
     <svg class="steer-wheel" id="steer-wheel" viewBox="0 0 104 104" aria-hidden="true">
       <g id="steer-rotor">
         <circle class="steer-rim" cx="52" cy="52" r="44" />
@@ -23,7 +24,8 @@ export function driveConsoleMarkup(): string {
         <path class="steer-band" d="M39 10 A44 44 0 0 1 65 10" />
         <circle class="steer-hub" cx="52" cy="52" r="13" />
       </g>
-    </svg>`;
+    </svg>
+    </div>`;
 }
 
 export interface Thumb {
@@ -75,7 +77,10 @@ export function bindThumbSteer(active: () => boolean, middleFor: (x: number, y: 
   const lift = (event: PointerEvent) => slides.delete(key(event));
   window.addEventListener('pointerup', lift, true);
   window.addEventListener('pointercancel', lift, true);
-  window.addEventListener('blur', () => slides.clear());
+  // A button let go outside the window is never reported. Fingers are, so they stay.
+  window.addEventListener('blur', () => {
+    for (const id of [...slides.keys()]) if (typeof id === 'string') slides.delete(id);
+  });
 
   return { held: () => slides.size > 0, axis: () => [...slides.values()].at(-1)?.axis ?? 0 };
 }

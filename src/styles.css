@@ -364,6 +364,7 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
 }
 
 .steer-wheel {
+  display: block;
   width: 104px;
   height: 104px;
   overflow: visible;

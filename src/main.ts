@@ -300,7 +300,8 @@ const thumb = bindThumbSteer(
   () => mode === 'drive' && !bump,
   (x, y) => {
     // On the drawn wheel its own middle counts, and anywhere else the middle of the screen.
-    const wheel = document.querySelector('#steer-wheel')?.getBoundingClientRect();
+    // The wheel sways at the start to show what it does, so this is the place it sways around.
+    const wheel = document.querySelector('#wheel-place')?.getBoundingClientRect();
     if (wheel && wheel.width > 0) {
       const middle = wheel.left + wheel.width / 2;
       if (Math.hypot(x - middle, y - wheel.top - wheel.height / 2) < wheel.width * 0.75) return middle;

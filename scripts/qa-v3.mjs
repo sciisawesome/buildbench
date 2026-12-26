@@ -271,9 +271,25 @@ async function assertThumbSteers(page) {
   };
   const restart = () => page.evaluate(() => window.__KIT__.enterDrive());
   const wheel = await page.evaluate(() => {
-    const box = document.querySelector('#steer-wheel').getBoundingClientRect();
+    const box = document.querySelector('#wheel-place').getBoundingClientRect();
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   });
+  const sway = (shift) => page.evaluate((px) => {
+    const { style } = document.querySelector('#steer-wheel');
+    style.animation = px === null ? '' : 'none';
+    style.transform = px === null ? '' : `translateX(${px}px)`;
+  }, shift);
+  // The wheel sways while the words are up. Wherever it is, the side of its place that is pressed is the side it steers to.
+  for (const shift of [-26, 26]) {
+    for (const side of [-1, 1]) {
+      await restart();
+      await sway(shift);
+      await touch('touchStart', [1, wheel.x + side * 18, wheel.y]);
+      await turns(side, `side ${side} with the wheel swayed ${shift}px`);
+      await touch('touchEnd');
+    }
+  }
+  await sway(null);
   for (const side of [-1, 1]) {
     await restart();
     await touch('touchStart', [1, wheel.x + side * 36, wheel.y]);
