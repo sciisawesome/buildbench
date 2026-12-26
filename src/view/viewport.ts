@@ -10,7 +10,6 @@ import { ALL_INSTANCE_IDS, isInstanceId } from '../engine/build-flow';
 import { chassisCenterY, chassisLength, chassisWidth, halfTrack, rearX, frontX, wheelRadius } from '../engine/layout';
 import { chaseCameraOffset, headingFromYaw, threeRotationYFromYaw } from '../engine/drive-heading';
 import { figureEightPoint } from '../engine/course';
-import { HINT_LAYER, HintOverlay } from './hint-overlay';
 import { PALETTE } from './palette';
 import { projectRoad, roadHalfWidth, roadLength, roadPoint, type WheelPlants } from '../engine/road';
 import { CourseScene } from './course-scene';
@@ -38,6 +37,8 @@ export interface ViewportBuildView {
   missing: readonly string[];
   /** Looks at the car from down low, for the parts that go under the frame. */
   low: boolean;
+  /** Shows the gray shape through whatever is in front of it. */
+  through: boolean;
   justPlaced: string | readonly string[] | null;
   hovered: string | null;
   inspected: string | null;
@@ -49,9 +50,8 @@ interface InstanceView {
   root: THREE.Object3D;
 }
 
-/** How solid the inside of the hint is as it breathes. */
-const HINT_FAINT = 0.15;
-const HINT_FULL = 0.5;
+const MISSING_PALE = new THREE.Color(PALETTE.tableShade);
+const MISSING_DARK = new THREE.Color(PALETTE.aluminum);
 /** Parts that go on together land one after another. */
 const SETTLE_MS = 420;
 /** Share of that time a part is in the air. */
@@ -87,7 +87,6 @@ export class Viewport {
   private readonly seats = new THREE.Group();
   private readonly tracks = new THREE.Group();
   private readonly ripples = new THREE.Group();
-  private readonly hint: HintOverlay;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly floor: THREE.Mesh;
@@ -202,11 +201,6 @@ export class Viewport {
     this.controls.addEventListener('start', () => this.cancelCameraEase());
 
     this.light = new StudioLight(this.renderer, this.scene);
-    this.hint = new HintOverlay(this.renderer);
-    this.scene.traverse((each) => {
-      if (each instanceof THREE.Light) each.layers.enable(HINT_LAYER);
-    });
-    this.raycaster.layers.enable(HINT_LAYER);
     // The far road fades into the page.
     this.scene.fog = new THREE.Fog(PALETTE.page, 900, 2100);
 
@@ -806,7 +800,6 @@ export class Viewport {
       item.root.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.castShadow = !missing;
-          child.layers.set(missing ? HINT_LAYER : 0);
           if (child.name === 'studio-badge') {
             child.visible = !missing && Boolean(child.userData.ready);
             child.castShadow = false;
@@ -817,6 +810,9 @@ export class Viewport {
             const ghosted = this.ghost && inst.id === 'chassis';
             mat.userData.clay ??= mat.color.clone();
             mat.color.copy(mat.userData.clay as THREE.Color);
+            if (missing) mat.color.copy(MISSING_PALE);
+            mat.polygonOffset = missing && view.through;
+            mat.polygonOffsetUnits = -60000;
             mat.transparent = ghosted;
             mat.opacity = ghosted ? 0.55 : 1;
             mat.emissive.set(ghosted ? PALETTE.clayTeal : '#000000');
@@ -1730,20 +1726,21 @@ export class Viewport {
     this.carRoot.scale.set(1 + give * 0.35, 1 - give, 1 + give * 0.35);
   }
 
-  /** The hint for the missing part breathes slowly, and steps aside while a wrong part is being tried. */
-  private drawHint(now: number): void {
+  /** The gray shapes breathe slowly, and step aside while a wrong part is being tried. */
+  private showMissing(now: number): void {
     const view = this.lastApply?.view;
     if (!view || view.mode !== 'build') return;
-    let showing = false;
+    const glow = 0.5 - Math.cos(now / 420) * 0.5;
     for (const id of view.missing) {
       const root = this.instances.get(id)?.root;
       if (!root || view.installed.includes(id)) continue;
       root.visible = !this.tryout.active;
-      showing ||= root.visible;
+      root.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+          child.material.color.lerpColors(MISSING_PALE, MISSING_DARK, glow);
+        }
+      });
     }
-    if (!showing) return;
-    const breath = prefersReducedMotion() ? 0.6 : 0.5 - Math.cos(now / 420) * 0.5;
-    this.hint.render(this.scene, this.camera, HINT_FAINT + (HINT_FULL - HINT_FAINT) * breath);
   }
 
   private syncTrackLine(id: string, points: THREE.Vector3[]): void {
@@ -1789,6 +1786,7 @@ export class Viewport {
       const saved = this.lastApply;
       this.apply(saved.build, saved.params, saved.state, 0, saved.view);
     }
+    this.showMissing(now);
     this.thump(now);
     const lean = this.tryout.step(now);
     if (lean || this.shaking) {
@@ -1825,8 +1823,8 @@ export class Viewport {
     else if (!this.follow && this.handoverEase === 'none') this.controls.update();
     if (this.road.visible) this.road.step(now);
     if (this.yardSale) this.stepYardSale(this.yardSlow ? 0.2 / 60 : 1 / 60);
-    this.renderer.render(this.scene, this.camera);
-    this.drawHint(now);
+    if (!this.heroCapture) this.renderer.render(this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
     if (this.captureFrames) {
       if (this.lastFrameAt) this.frameTimes.push(now - this.lastFrameAt);
       this.lastFrameAt = now;

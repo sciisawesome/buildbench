@@ -816,6 +816,7 @@ function paint(): void {
   viewport.apply(car01, params, motion, state.step, {
     installed: mode === 'build' && !handoverRunning() ? state.a : ALL_INSTANCE_IDS,
     low: Boolean(currentStep(state.a)?.low),
+    through: Boolean(currentStep(state.a)?.through),
     missing: handoverRunning() ? [] : currentStep(state.a)?.parts ?? [],
     justPlaced,
     hovered: handoverRunning() ? null : hovered,

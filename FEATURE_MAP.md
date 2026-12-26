@@ -15,8 +15,8 @@
 ## Build
 - Small motions show a finished subsystem; nothing spins or circles before the last part is on.
 - The build is ten taps, from the ground up (`src/engine/build-steps.ts`): frame, springs, axles, motor, battery, steering rod, steering wheel, brakes, body, wheels. Parts that belong together go on together.
-- The missing part shows in its place on the car as a see-through shape in its own color, with a dark line around it (`src/view/hint-overlay.ts`). It is drawn over the car, so nothing hides it, and the inside breathes slowly. For parts under the frame the view drops down low.
-- The tray offers three large cards that always fit the screen, so nothing scrolls. One matches the hint. Tap it, or drag it up onto the car: the part follows the finger. A touch that slides a little still counts as a tap. A sideways swipe makes the row give and spring back, and the right card hops. The right card never sits in the same place twice in a row.
+- The missing part shows as a gray shape in its place on the car. For parts under the frame the view drops down low.
+- The tray offers three large cards that always fit the screen, so nothing scrolls. One matches the gray shape. Tap it, or drag it up onto the car: the part follows the finger. A touch that slides a little still counts as a tap. A sideways swipe makes the row give and spring back, and the right card hops. The right card never sits in the same place twice in a row.
 - A wrong card is tried on the car (`src/view/tryout.ts`): it lands where the missing part goes, wobbles, and the car shakes it off. After two wrong tries the right card starts to hop. With reduced motion the wrong part only appears for a moment.
 - The line under the tray says "Tap the missing part" at the start, then counts down: "9 parts to go".
 - Click a placed part on the 3D canvas to read its note. Reset starts over.
