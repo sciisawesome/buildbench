@@ -52,7 +52,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     </div>
     <div class="parts-edge" id="parts-edge">
       <div class="parts-row" id="parts-dock">${CARD_SLOT.repeat(3)}</div>
-      <p class="build-line" id="build-line"></p>
+      <p class="build-line" id="build-line">Tap the missing part</p>
       <p class="quiet-label" id="build-says" role="status"></p>
     </div>
     <p class="egg-count" id="egg-count" hidden></p>
@@ -117,11 +117,6 @@ function syncCards(root: HTMLElement, installed: readonly string[], hopping: boo
       }
     });
   }
-  // Counts down in words: dots here look like more pages to swipe to.
-  const line = root.querySelector<HTMLElement>('#build-line');
-  const left = BUILD_STEPS.length - done;
-  const text = done === 0 || hopping ? 'Tap the missing part' : left === 1 ? 'Last part' : `${left} parts to go`;
-  if (line && line.textContent !== text) line.textContent = text;
   for (const slot of dock.querySelectorAll<HTMLElement>('.part-slot')) {
     slot.classList.toggle('is-hopping', hopping && slot.dataset.card === step.card);
   }
