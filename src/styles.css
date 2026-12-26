@@ -432,11 +432,9 @@ body:has(#takeover:not([hidden])) .steer-wheel {
   margin-top: auto;
   min-height: 68px;
   padding: 0 38px;
-  /* A pebble in the studio's yolk, as in Hot Potato and on the homepage. The road has the same warm tone,
-     so here the yolk sits in its egg white. */
+  /* The same pebble as Play in Hot Potato. The road has the same warm tone, so the button stands on white. */
   border-radius: 44% 56% 52% 48% / 62% 56% 44% 38%;
   background: var(--yolk);
-  box-shadow: 0 0 0 9px var(--page), 0 16px 26px 4px rgb(58 47 40 / 0.34);
   color: var(--on-yolk);
   font-size: 20px;
   font-weight: 700;
@@ -448,10 +446,22 @@ body:has(#takeover:not([hidden])) .steer-wheel {
   transition-duration: 70ms;
 }
 
-/* Beside the car instead of over it. */
+/* Upright phones: the road fades into the page before it reaches the button. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .finale::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: auto 0 0;
+    height: calc(max(26px, env(safe-area-inset-bottom)) + 124px);
+    background: linear-gradient(to top, var(--page) 62%, transparent);
+  }
+}
+
+/* Beside the car and off the road. */
 @media (min-width: 761px) and (min-height: 481px) {
   #run-again {
-    margin-left: 420px;
+    margin-left: 620px;
   }
 }
 
