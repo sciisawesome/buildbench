@@ -61,8 +61,8 @@ export const GIANT_RADIUS = 125;
 export const GIANT_HEIGHT = 330;
 const CAR_NOSE = 74;
 const CAR_TAIL = 60;
-/** Half the car and half an egg. */
-const REACH = 45;
+/** Half the car and half an egg, and a little more so a near miss counts. */
+const REACH = 54;
 
 /** Seconds after the car hits the giant egg. */
 export const SHELL_BURSTS_AT = 0.85;
@@ -114,8 +114,11 @@ export function runTopSpeed(eggs: number): number {
   return ROAD_MAX_SPEED * (START_PACE + (RUSH - START_PACE) * clamp(eggs / EGG_GOAL, 0, 1));
 }
 
-/** How far off the road's own direction a full slide points the car, in radians. */
-const LANE_ANGLE = 0.3;
+/** How fast a full slide moves the car across the road, about the same at any speed so the timing can be learned. */
+const SIDEWAYS = 180;
+/** How far off the road's own direction that may point the car, in radians. */
+const LEAST_ANGLE = 0.26;
+const MOST_ANGLE = 0.42;
 /** How fast the car comes round to where it is pointed. */
 const TURN_IN = 8;
 /** The bends alone take most of the normal steering, so a run needs more. */
@@ -124,18 +127,21 @@ export const RUN_GRIP = 2.4;
 const HARDEST_TURN = 3;
 /** A full slide always turns the car at least this much, so the thumb is never ignored. */
 const LEAST_TURN = 0.35;
-/** A thumb that only rests on the screen does not steer. */
-const REST = 0.07;
+/** In line with the road, near enough, in radians. */
+const STRAIGHT = 0.015;
+/** A thumb in the middle does not steer. */
+export const REST = 0.07;
 
 /**
- * Turns a slide of the thumb into steering. The car only ever turns the way the thumb goes, and goes straight on
- * without one. The help is in how much it turns: enough to hold a bend, and not so much that it spins off the road.
+ * Turns a slide of the thumb into steering. How far the thumb goes is how far across the road the car points, so easing
+ * off brings it back in line with the road. Letting go ends the move the driver began, `began` being its side, and from
+ * then on the car goes straight. It never follows a bend by itself.
  */
-export function easySteer(pose: RoadPose, axis: number, tune: TuneGeom): number {
+export function easySteer(pose: RoadPose, axis: number, tune: TuneGeom, began = 0): number {
   const hand = clamp(axis, -1, 1);
   const slide = Math.abs(hand);
-  if (slide < REST) return 0;
-  const side = Math.sign(hand);
+  const side = slide < REST ? Math.sign(began) : Math.sign(hand);
+  if (!side) return 0;
   const speed = Math.max(40, pose.speed);
   const near = projectRoad(pose.x, pose.z);
   const ahead = roadPoint(near.s + speed * 0.12);
@@ -144,11 +150,30 @@ export function easySteer(pose: RoadPose, axis: number, tune: TuneGeom): number 
   const curve = wrap(Math.atan2(bend.tz, bend.tx) - along) / 40;
   // Part of the slide goes into the bend itself. What is left moves the car across the road.
   const across = hand - clamp((curve * speed) / HARDEST_TURN, -0.6, 0.6);
-  const aim = along + across * LANE_ANGLE;
-  const helped = (curve * speed + wrap(aim - pose.yaw) * TURN_IN) * side;
-  const turn = clamp(helped, LEAST_TURN * slide, HARDEST_TURN * slide);
+  const angle = clamp(SIDEWAYS / speed, LEAST_ANGLE, MOST_ANGLE);
+  const over = pointsOver(pose, side);
+  const back = over > 0 ? -Math.min(over * TURN_IN, HARDEST_TURN) : 0;
+  let turn: number;
+  if (slide < REST) {
+    // The bend may already be bringing the car in line. Then there is less left to do.
+    turn = over > STRAIGHT ? clamp(curve * speed * side + back, back, 0) : 0;
+  } else {
+    const helped = (curve * speed + wrap(along + across * angle - pose.yaw) * TURN_IN) * side;
+    turn = clamp(helped, over > 0 ? back : LEAST_TURN * slide, HARDEST_TURN * Math.max(slide, 0.5));
+  }
   const road = Math.atan((turn * effectiveWheelbase(tune.wheelbase)) / (speed * yawScaleAt(speed) * RUN_GRIP));
   return clamp((side * road * 180) / Math.PI / STEER_GAIN, -tune.maxSteer, tune.maxSteer);
+}
+
+/** How far the car points to one side of the road's own direction, in radians. */
+function pointsOver(pose: RoadPose, side: number): number {
+  const here = roadPoint(projectRoad(pose.x, pose.z).s);
+  return wrap(pose.yaw - Math.atan2(here.tz, here.tx)) * side;
+}
+
+/** The side of the move that a driver who let go still has to finish, or 0 once the car is in line with the road. */
+export function unfinished(pose: RoadPose, began: number): number {
+  return began && pointsOver(pose, began) > STRAIGHT ? began : 0;
 }
 
 function wrap(angle: number): number {

@@ -51,11 +51,13 @@ export class EggScene {
   constructor() {
     this.root.name = 'eggs';
     this.root.visible = false;
+    // The giant one stays white, so nobody sees who is inside coming.
     const shell = clay(PALETTE.clayCream);
     shell.side = THREE.DoubleSide;
+    const gold = new THREE.MeshStandardMaterial({ color: PALETTE.clayBody, roughness: 0.26, metalness: 0.4 });
     const small = eggGeometry(EGG_RADIUS, EGG_HEIGHT, 4);
     ROAD_EGGS.forEach((_egg, index) => {
-      const mesh = shadowed(new THREE.Mesh(small, shell));
+      const mesh = shadowed(new THREE.Mesh(small, gold));
       mesh.name = `egg-${index}`;
       this.eggs.push(mesh);
       this.root.add(mesh);

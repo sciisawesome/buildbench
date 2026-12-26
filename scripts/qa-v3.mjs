@@ -259,20 +259,41 @@ async function assertRunEnds(page, label) {
   if (again.run.eggs > 1 || again.run.giantS !== null || !(again.run.best > 0) || Math.hypot(again.pose.x, again.pose.z) > 400 || !again.hidden) fail(`${label} drive again ${JSON.stringify(again)}`);
 }
 
-/** One thumb anywhere on the road turns the car: slide left, go left. */
+/** A finger that is down always steers: pressed and held still, slid, beside a second finger, and through a restart. */
 async function assertThumbSteers(page) {
-  await page.evaluate(() => window.__KIT__.enterDrive());
   const client = await page.context().newCDPSession(page);
-  for (const side of [-1, 1]) {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 420, id: 1 }] });
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 + side * 80, y: 424, id: 1 }] });
+  const touch = (type, ...points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+  const turns = async (side, what) => {
     const turned = await page
-      .waitForFunction((want) => window.__KIT__.getSteerAngle() * want > 5, side, { timeout: 5000 })
+      .waitForFunction((want) => window.__KIT__.getSteerAngle() * want > 1.5, side, { timeout: 5000 })
       .then(() => true, () => false);
-    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    if (!turned) fail(`thumb ${side} did not steer: ${await page.evaluate(() => window.__KIT__.getSteerAngle())}`);
-    await page.evaluate(() => window.__KIT__.enterDrive());
+    if (!turned) fail(`${what} did not steer: ${await page.evaluate(() => window.__KIT__.getSteerAngle())}`);
+  };
+  const restart = () => page.evaluate(() => window.__KIT__.enterDrive());
+  const wheel = await page.evaluate(() => {
+    const box = document.querySelector('#steer-wheel').getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  for (const side of [-1, 1]) {
+    await restart();
+    await touch('touchStart', [1, wheel.x + side * 36, wheel.y]);
+    await turns(side, `holding side ${side} of the wheel`);
+    await restart();
+    await turns(side, `the same finger ${side} after a restart`);
+    await touch('touchEnd');
+    await restart();
+    await touch('touchStart', [1, 195, 420]);
+    await touch('touchMove', [1, 195 + side * 80, 424]);
+    await turns(side, `sliding ${side}`);
+    await restart();
+    await touch('touchStart', [1, 195 + side * 80, 424], [2, 195 - side * 90, 500]);
+    await touch('touchEnd', [2, 195 - side * 90, 500]);
+    await page.waitForTimeout(150);
+    await restart();
+    await turns(side, `the finger left on side ${side}`);
+    await touch('touchEnd');
   }
+  await restart();
 }
 
 async function headerRow(page) {
