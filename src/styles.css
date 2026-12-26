@@ -6,6 +6,8 @@
   --muted: #666d75;
   --line: #d9dde2;
   --focus: #2f6690;
+  --yolk: #eab04a;
+  --on-yolk: #111315;
   --title-font: "Mochiy Pop One", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
   --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", ui-rounded, system-ui, sans-serif;
   --edge: 32px;
@@ -208,9 +210,8 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
 
 .mode-tabs button[aria-pressed="true"] {
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 8px;
+  /* A drop of yolk marks the one you are in. */
+  background: radial-gradient(closest-side, var(--yolk) 92%, transparent) 50% 100% / 10px 11px no-repeat;
 }
 
 .mode-tabs button:disabled {
@@ -429,13 +430,27 @@ body:has(#takeover:not([hidden])) .steer-wheel {
 
 #run-again {
   margin-top: auto;
-  min-height: 52px;
-  padding: 0 26px;
-  border-radius: 12px;
-  background: var(--ink);
-  color: var(--page);
-  font-size: 18px;
+  min-height: 68px;
+  padding: 0 38px;
+  /* A pebble in the logo's yolk, the same shape as in Hot Potato and the idea chat. */
+  border-radius: 44% 56% 52% 48% / 62% 56% 44% 38%;
+  background: var(--yolk);
+  color: var(--on-yolk);
+  font-size: 20px;
   font-weight: 700;
+  transition: scale 280ms cubic-bezier(0.2, 1.9, 0.4, 1);
+}
+
+#run-again:active {
+  scale: 1.07 0.86;
+  transition-duration: 70ms;
+}
+
+/* Beside the car instead of over it. */
+@media (min-width: 761px) and (min-height: 481px) {
+  #run-again {
+    margin-left: 420px;
+  }
 }
 
 /* The drive-off: the bench clears away downward and upward as the car pulls out between them. */
