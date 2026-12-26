@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ROAD_BREAKS, roadEdges } from './breaks';
 import { createKart, stepKart } from './kart';
 import { projectRoad, ROAD_MAX_SPEED, roadLength, roadPoint, roadSpawn, type RoadPose } from './road';
-import { ahead, bumpPose, comesBack, EGG_GOAL, easySteer, eggsHit, giantSpot, hitsGiant, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './run';
+import { ahead, bumpPose, comesBack, EGG_GOAL, easySteer, eggsHit, giantSpot, hitsGiant, REST, ROAD_EGGS, RUN_GRIP, runTopSpeed, unfinished } from './run';
 import type { TuneGeom } from './stunt';
 
 const tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadius: 18 };
@@ -25,9 +25,12 @@ function drive(thumb: (pose: RoadPose, taken: ReadonlySet<number>, seconds: numb
   let eggs = 0;
   let giantS = -1;
   let clock = 0;
+  let began = 0;
   for (let seconds = 0; seconds < 60; seconds += 1 / 60) {
     if (giantS < 0) clock = seconds;
-    const steerDeg = easySteer(pose, thumb(pose, taken, seconds), tune);
+    const hand = thumb(pose, taken, seconds);
+    began = Math.abs(hand) >= REST ? Math.sign(hand) : unfinished(pose, began);
+    const steerDeg = easySteer(pose, hand, tune, began);
     ({ pose, kart } = stepKart(pose, kart, 1 / 60, { throttle: 1, steerDeg, maxSteer: 30, grip: RUN_GRIP, topSpeed: runTopSpeed(eggs) }, tune));
     if (kart.overEdge) return { eggs, end: 'edge', seconds: clock, pose, giantS };
     if (giantS >= 0) {
@@ -54,14 +57,12 @@ function driver(lag: number, sees = 1.3) {
     const speed = Math.max(200, then.speed);
     const gap = ROAD_BREAKS.find((each) => each.to > car.s - 20 && each.from - car.s < speed * sees);
     const egg = ROAD_EGGS.find((each, index) => !taken.has(index) && each.s > car.s + 60 && each.s - car.s < speed * sees);
-    const loose = wrap(then.yaw - Math.atan2(roadPoint(car.s + speed * 0.15).tz, roadPoint(car.s + speed * 0.15).tx));
-    const lane = gap ? (gap.left + gap.right) / 2 : (egg?.lateral ?? 0) * 0.8;
-    const near = roadPoint(car.s + speed * 0.15);
-    const next = roadPoint(car.s + speed * 0.15 + 40);
-    const along = Math.atan2(near.tz, near.tx);
-    const bend = wrap(Math.atan2(next.tz, next.tx) - along) / 40;
-    const goal = Math.max(-0.24, Math.min(0.24, (lane - car.lateral - speed * Math.sin(loose) * (lag * 0.8 + 0.1)) * 0.008));
-    const thumb = (bend * speed) / 3 + (2 * goal - loose) / 0.3;
+    const lane = gap ? (gap.left + gap.right) / 2 : (egg?.lateral ?? 0);
+    const here = roadPoint(car.s);
+    const along = Math.atan2(here.tz, here.tx);
+    // Where the car would be a moment from now if it went straight on, and how much it is still moving over.
+    const soon = projectRoad(then.x + here.tx * speed * 0.3, then.z + here.tz * speed * 0.3).lateral;
+    const thumb = (lane - soon - speed * Math.sin(wrap(then.yaw - along)) * (lag + 0.05)) / 70;
     return Math.abs(thumb) < 0.07 ? 0 : Math.max(-1, Math.min(1, thumb));
   };
 }
@@ -71,17 +72,36 @@ function wrap(angle: number): number {
 }
 
 describe('a run down the road', () => {
-  it('never turns the car without a thumb, or against it', () => {
+  it('turns the car to the side of the thumb, and never without one', () => {
     for (let s = 100; s < 6900; s += 90) {
       const road = roadPoint(s);
       for (const lateral of [-70, 0, 70]) {
-        for (const off of [-0.6, 0, 0.6]) {
+        for (const off of [-0.1, 0]) {
           const pose = { ...roadSpawn(tune), x: road.x + road.nx * lateral, z: road.z + road.nz * lateral, yaw: Math.atan2(road.tz, road.tx) + off, speed: 320 };
           assert.equal(easySteer(pose, 0, tune), 0);
-          assert.ok(easySteer(pose, 0.6, tune) >= 0, `slid right at ${s}`);
-          assert.ok(easySteer(pose, -0.6, tune) <= 0, `slid left at ${s}`);
+          assert.ok(easySteer(pose, 0.6, tune) > 0, `pressed right at ${s}`);
+          assert.ok(easySteer({ ...pose, yaw: pose.yaw - 2 * off }, -0.6, tune) < 0, `pressed left at ${s}`);
         }
       }
+    }
+  });
+
+  it('moves the car over while the thumb is down, and then goes straight on in line with the road', () => {
+    for (const side of [1, -1]) {
+      let pose: RoadPose = { ...roadSpawn(tune), speed: 360 };
+      let kart = createKart(0);
+      let began = 0;
+      const at: number[] = [];
+      for (let frame = 0; frame < 66; frame += 1) {
+        const hand = frame < 24 ? side : 0;
+        began = hand ? side : unfinished(pose, began);
+        ({ pose, kart } = stepKart(pose, kart, 1 / 60, { throttle: 1, steerDeg: easySteer(pose, hand, tune, began), maxSteer: 30, grip: RUN_GRIP, topSpeed: 360 }, tune));
+        at.push(projectRoad(pose.x, pose.z).lateral * side);
+      }
+      assert.ok(at[23]! > 25, `moved ${at[23]} in 0.4 s`);
+      assert.ok(at[45]! - at[23]! < 30, `slid on for ${at[45]! - at[23]!}`);
+      assert.ok(Math.abs(at[65]! - at[45]!) < 4, `still drifting by ${at[65]! - at[45]!}`);
+      assert.equal(began, 0);
     }
   });
 

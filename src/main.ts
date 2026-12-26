@@ -28,7 +28,7 @@ import { mountChrome, setCardPictures, syncChrome } from './ui/controls';
 import { partLabel } from './engine/build-flow';
 import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
-import { bumpPose, comesBack, easySteer, EGG_GOAL, eggsHit, giantSpot, hitsGiant, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './engine/run';
+import { bumpPose, comesBack, easySteer, EGG_GOAL, eggsHit, giantSpot, hitsGiant, PUNCHLINE_AT, REST, ROAD_EGGS, RUN_GRIP, runTopSpeed, unfinished } from './engine/run';
 import { restSound, sound, wakeSound, wakeSoundIfUsed } from './ui/sound';
 import { bindThumbSteer } from './ui/thumb-steer';
 import { BUILD_STEPS } from './engine/build-steps';
@@ -75,9 +75,14 @@ let rebuiltKey = '';
 let pose: RoadPose = spawnPose();
 let kart: KartState = createKart(0);
 let throttle = 0;
+/** How fast the steering follows the hand. */
+const STEER_QUICKNESS = 24;
+/** Steering set by a test script. */
 let steerAxis = 0;
-/** The steering as it is now. It follows `steerAxis` a moment later. */
+/** The steering as it is now. It follows the driver's hand a moment later. */
 let steerNow = 0;
+/** The side the driver last steered to, until the car is in line with the road again. */
+let began = 0;
 /** Test scripts can drive the car themselves, without the help people get. */
 let handDriven = false;
 /** Eggs knocked off the road on this run. */
@@ -291,11 +296,16 @@ mountChrome(chromeHost, {
     if (!handoverRunning()) instantBuild();
   },
 });
-bindThumbSteer(
+const thumb = bindThumbSteer(
   () => mode === 'drive' && !bump,
-  (axis) => {
-    steerAxis = axis;
-    handDriven = false;
+  (x, y) => {
+    // On the drawn wheel its own middle counts, and anywhere else the middle of the screen.
+    const wheel = document.querySelector('#steer-wheel')?.getBoundingClientRect();
+    if (wheel && wheel.width > 0) {
+      const middle = wheel.left + wheel.width / 2;
+      if (Math.hypot(x - middle, y - wheel.top - wheel.height / 2) < wheel.width * 0.75) return middle;
+    }
+    return window.innerWidth / 2;
   },
 );
 viewport.setFreeSpace(() => {
@@ -714,7 +724,8 @@ function driveLoop(now: number): void {
     }
     const keyBrake = keys.has('s') || keys.has('arrowdown');
     const keySteer = (keys.has('d') || keys.has('arrowright') ? 1 : 0) + (keys.has('a') || keys.has('arrowleft') ? -1 : 0);
-    if (keySteer) handDriven = false;
+    if (keySteer || thumb.held()) handDriven = false;
+    const steer = keySteer || (handDriven ? steerAxis : thumb.axis());
     while (remaining > 0) {
       const dt = Math.min(0.05, remaining);
       remaining -= dt;
@@ -725,9 +736,11 @@ function driveLoop(now: number): void {
         stepBump(dt);
         continue;
       }
-      if (keySteer || steerAxis) hasSteered = true;
-      steerNow += ((keySteer || steerAxis) - steerNow) * (1 - Math.exp(-16 * dt));
-      steerAngle = clampSteerAngle(handDriven || fall ? steerNow * state.p.maxSteer : easySteer(pose, steerNow, tuneGeom()), state.p.maxSteer);
+      if (steer) hasSteered = true;
+      steerNow += (steer - steerNow) * (1 - Math.exp(-STEER_QUICKNESS * dt));
+      const hand = Math.abs(steer) < REST ? 0 : steerNow;
+      began = fall ? 0 : Math.abs(hand) >= REST ? Math.sign(hand) : unfinished(pose, began);
+      steerAngle = clampSteerAngle(handDriven || fall ? steerNow * state.p.maxSteer : easySteer(pose, hand, tuneGeom(), began), state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
       if (fall) {
         stepOverEdge(dt);
@@ -1066,6 +1079,8 @@ canvasHost.addEventListener(
   { capture: true },
 );
 canvasHost.addEventListener('pointermove', (event) => {
+  // Looking for the part under a finger is slow, and there is nothing to pick on the road.
+  if (mode !== 'build') return;
   const hit = viewport.pick(event.clientX, event.clientY);
   hovered = hit.instanceId;
   paint();

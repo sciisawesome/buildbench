@@ -1,5 +1,5 @@
-/** How far a thumb slides for full steering, in page pixels. */
-export const FULL_SLIDE = 62;
+/** How far from the middle a thumb steers fully, in page pixels. It is the edge of the drawn wheel. */
+export const FULL_SLIDE = 50;
 /** How far the drawn wheel turns at full steering, in degrees. */
 const WHEEL_TURN = 100;
 
@@ -26,31 +26,58 @@ export function driveConsoleMarkup(): string {
     </svg>`;
 }
 
-/** A thumb anywhere on the page steers while the car drives. Only the buttons and links keep their own taps. */
-export function bindThumbSteer(active: () => boolean, onSteer: (axis: number) => void): void {
-  let held: { pointer: number; slide: Slide } | null = null;
-  const letGo = () => {
-    if (!held) return;
-    held = null;
-    onSteer(0);
+export interface Thumb {
+  /** Whether a finger or the mouse button is down on the road. */
+  held: () => boolean;
+  /** -1 for full left to 1 for full right. The newest finger steers. */
+  axis: () => number;
+}
+
+/**
+ * Pressing to the left or right of the middle steers that way for as long as the finger stays, and sliding changes how much.
+ * It works anywhere on the page; only the buttons and links keep their own taps.
+ * Fingers are followed at all times, so one that went down before the car could be steered counts as soon as it can.
+ */
+export function bindThumbSteer(active: () => boolean, middleFor: (x: number, y: number) => number): Thumb {
+  const slides = new Map<number | string, Slide>();
+  const onButton = (target: EventTarget | null) => target instanceof Element && target.closest('button, a') !== null;
+  const follow = (id: number | string, x: number, y: number) => {
+    slides.set(id, moveSlide(slides.get(id) ?? { middle: middleFor(x, y), axis: 0 }, x));
   };
+
+  // The browser lists every finger that is down with each touch, so none can get lost or stay behind.
+  const touches = 'ontouchstart' in window;
+  const readTouches = (event: TouchEvent) => {
+    const down = [...event.touches].filter((touch) => !onButton(touch.target));
+    for (const id of [...slides.keys()]) {
+      if (typeof id === 'number' && !down.some((touch) => touch.identifier === id)) slides.delete(id);
+    }
+    for (const touch of down) follow(touch.identifier, touch.clientX, touch.clientY);
+    // Keeps the browser from taking the finger over for a menu, a selection or a swipe.
+    if (active() && event.cancelable && !onButton(event.target)) event.preventDefault();
+  };
+  if (touches) {
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
+      window.addEventListener(type, readTouches, { passive: false, capture: true });
+    }
+  }
+
+  const byPointer = (event: PointerEvent) => !touches || event.pointerType !== 'touch';
+  const key = (event: PointerEvent) => `pointer ${event.pointerId}`;
   window.addEventListener('pointerdown', (event) => {
-    if (!active() || event.button !== 0) return;
-    if (event.target instanceof Element && event.target.closest('button, a')) return;
-    held = { pointer: event.pointerId, slide: { middle: event.clientX, axis: 0 } };
-    onSteer(0);
-  });
+    if (byPointer(event) && event.button === 0 && !onButton(event.target)) follow(key(event), event.clientX, event.clientY);
+  }, true);
   window.addEventListener('pointermove', (event) => {
-    if (!held || held.pointer !== event.pointerId) return;
-    held.slide = moveSlide(held.slide, event.clientX);
-    onSteer(held.slide.axis);
-  });
-  const end = (event: PointerEvent) => {
-    if (held?.pointer === event.pointerId) letGo();
-  };
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
-  window.addEventListener('blur', letGo);
+    if (!slides.has(key(event))) return;
+    if (event.buttons === 0) slides.delete(key(event));
+    else follow(key(event), event.clientX, event.clientY);
+  }, true);
+  const lift = (event: PointerEvent) => slides.delete(key(event));
+  window.addEventListener('pointerup', lift, true);
+  window.addEventListener('pointercancel', lift, true);
+  window.addEventListener('blur', () => slides.clear());
+
+  return { held: () => slides.size > 0, axis: () => [...slides.values()].at(-1)?.axis ?? 0 };
 }
 
 export function turnWheel(root: HTMLElement, axis: number): void {
