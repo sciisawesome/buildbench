@@ -446,23 +446,14 @@ body:has(#takeover:not([hidden])) .steer-wheel {
   transition-duration: 70ms;
 }
 
-/* Upright phones: the road fades into the page before it reaches the button. */
-@media (max-width: 760px) and (orientation: portrait) {
-  .finale::before {
-    content: "";
-    position: fixed;
-    z-index: -1;
-    inset: auto 0 0;
-    height: calc(max(26px, env(safe-area-inset-bottom)) + 124px);
-    background: linear-gradient(to top, var(--page) 62%, transparent);
-  }
-}
-
-/* Beside the car and off the road. */
-@media (min-width: 761px) and (min-height: 481px) {
-  #run-again {
-    margin-left: 620px;
-  }
+/* The road fades into the page before it reaches the button. */
+.finale::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: auto 0 0;
+  height: calc(max(26px, env(safe-area-inset-bottom)) + 124px);
+  background: linear-gradient(to top, var(--page) 62%, transparent);
 }
 
 /* The drive-off: the bench clears away downward and upward as the car pulls out between them. */
@@ -625,7 +616,17 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
 
   .finale {
     inset-inline: var(--column);
+    bottom: max(12px, env(safe-area-inset-bottom));
     align-items: flex-start;
+  }
+
+  .finale::before {
+    height: 92px;
+  }
+
+  #run-again {
+    align-self: center;
+    min-height: 52px;
   }
 }
 
