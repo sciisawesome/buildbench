@@ -879,6 +879,12 @@ export class Viewport {
   resetEggs(): void {
     this.bump = null;
     this.eggs.reset();
+    this.road.loose.reset();
+  }
+
+  /** Lets go of the road ahead. Returns true when a new stretch starts to break. */
+  stepLooseRoad(dt: number, carS: number, speed: number): boolean {
+    return this.road.loose.step(dt, carS, speed, prefersReducedMotion());
   }
 
   stepEggs(dt: number): void {

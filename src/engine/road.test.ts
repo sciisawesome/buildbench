@@ -20,7 +20,7 @@ describe('grounded road', () => {
     const shape = roadShapeReport();
     assert.ok(shape.length > 2000, `length ${shape.length}`);
     assert.ok(shape.straight > 500, `straight ${shape.straight}`);
-    assert.ok(shape.minRadius > 320 && shape.minRadius < 520, `radius ${shape.minRadius}`);
+    assert.ok(shape.minRadius > 480 && shape.minRadius < 760, `radius ${shape.minRadius}`);
     assert.ok(shape.signChanges >= 2, `sign changes ${shape.signChanges}`);
   });
 

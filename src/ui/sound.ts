@@ -95,6 +95,12 @@ export const sound = {
     tone(320, 900, 0.09, 0.32);
     tone(step(count - 1, 392), step(count - 1, 392), 0.24, 0.24, 'triangle', 0.03);
   },
+  /** The road ahead breaks away. */
+  crumble(): void {
+    crackle(0.3, 0.4, 900);
+    crackle(0.22, 0.35, 1500, 0.14);
+    tone(90, 48, 0.4, 0.45, 'sine', 0.1);
+  },
   /** A wheel catches the rim of the road. */
   rim(): void {
     tone(120, 80, 0.09, 0.4);
@@ -121,6 +127,6 @@ export const sound = {
   drive(share: number): void {
     if (!context || !motor) return;
     motor.level.gain.setTargetAtTime(share > 0.02 ? 0.02 + share * 0.03 : 0, context.currentTime, 0.08);
-    motor.note.frequency.setTargetAtTime(70 + share * 150, context.currentTime, 0.08);
+    motor.note.frequency.setTargetAtTime(70 + share * 190, context.currentTime, 0.08);
   },
 };

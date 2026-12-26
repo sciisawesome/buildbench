@@ -58,7 +58,7 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
     <p class="egg-count" id="egg-count" hidden></p>
     <div class="drive-hud" id="drive-hud" hidden>${driveConsoleMarkup()}</div>
     <div class="takeover" id="takeover" role="status" hidden>
-      <p>Hit the eggs!</p>
+      <p>Stay on the road!</p>
       <p class="takeover-how">${coarse() ? 'Slide your thumb to steer' : 'Steer with ← →'}</p>
     </div>
     <div class="finale" id="finale" role="status" hidden>
