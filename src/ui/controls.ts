@@ -3,7 +3,7 @@ import type { LabState } from '../state/url';
 import { allInstalled, partLabel } from '../engine/build-flow';
 import { BUILD_STEPS, CARDS, cardsFor, currentStep } from '../engine/build-steps';
 import { MADE_BY, STUDIO_NAME } from '../brand';
-import { ROAD_EGGS } from '../engine/run';
+import { EGG_GOAL } from '../engine/run';
 import { driveConsoleMarkup, turnWheel } from './thumb-steer';
 
 export type ChromeMode = 'build' | 'drive';
@@ -56,9 +56,10 @@ export function mountChrome(root: HTMLElement, handlers: ControlHandlers): void 
       <p class="quiet-label" id="build-says" role="status"></p>
     </div>
     <p class="egg-count" id="egg-count" hidden></p>
+    <p class="race-clock" id="race-clock" hidden></p>
     <div class="drive-hud" id="drive-hud" hidden>${driveConsoleMarkup()}</div>
     <div class="takeover" id="takeover" role="status" hidden>
-      <p>Stay on the road!</p>
+      <p>Hit ${EGG_GOAL} eggs, fast!</p>
       <p class="takeover-how">${coarse() ? 'Slide your thumb to steer' : 'Steer with ← →'}</p>
     </div>
     <div class="finale" id="finale" role="status" hidden>
@@ -212,6 +213,10 @@ export function syncChrome(
     hopping?: boolean;
     /** Eggs knocked off the road on this run. */
     eggs?: number;
+    /** Seconds the race has taken so far. */
+    clock?: number;
+    best?: number | null;
+    newBest?: boolean;
     /** How far the steering is turned, from -1 to 1. */
     steer?: number;
     /** The car has run into the giant egg. */
@@ -252,7 +257,7 @@ export function syncChrome(
     if (caption) caption.textContent = '';
   }
   if (whisper) whisper.hidden = mode !== 'build' || !inspected || handover !== 'idle';
-  const eggs = `${extras.eggs ?? 0} of ${ROAD_EGGS.length} eggs`;
+  const eggs = `${extras.eggs ?? 0} of ${EGG_GOAL} eggs`;
   const count = root.querySelector<HTMLElement>('#egg-count');
   if (count) {
     count.hidden = mode !== 'drive' || Boolean(extras.bumped);
@@ -261,10 +266,18 @@ export function syncChrome(
       if (extras.eggs && !prefersReducedMotion()) count.animate([{ scale: 1.3 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
     }
   }
+  const clock = root.querySelector<HTMLElement>('#race-clock');
+  if (clock) {
+    clock.hidden = mode !== 'drive' || Boolean(extras.bumped);
+    clock.textContent = (extras.clock ?? 0).toFixed(1);
+  }
   const finale = root.querySelector<HTMLElement>('#finale');
   if (finale) finale.hidden = mode !== 'drive' || !extras.finale;
   const score = root.querySelector('#finale-count');
-  if (score && extras.finale) score.textContent = extras.eggs === ROAD_EGGS.length ? `All ${ROAD_EGGS.length} eggs` : eggs;
+  if (score && extras.finale) {
+    const time = `${EGG_GOAL} eggs in ${(extras.clock ?? 0).toFixed(1)}s`;
+    score.textContent = extras.newBest ? `${time}, your best yet!` : `${time}. Best: ${(extras.best ?? 0).toFixed(1)}s`;
+  }
   if (mode === 'drive') turnWheel(root, extras.steer ?? 0);
 
   const reframe = root.querySelector<HTMLElement>('#reframe-cam');

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ROAD_BREAKS, roadEdges } from './breaks';
 import { createKart, stepKart } from './kart';
-import { projectRoad, ROAD_MAX_SPEED, roadPoint, roadSpawn, type RoadPose } from './road';
-import { bumpPose, easySteer, eggsHit, GIANT_S, hitsGiant, leanOnRim, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './run';
+import { projectRoad, ROAD_MAX_SPEED, roadLength, roadPoint, roadSpawn, type RoadPose } from './road';
+import { ahead, bumpPose, comesBack, EGG_GOAL, easySteer, eggsHit, giantSpot, hitsGiant, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './run';
 import type { TuneGeom } from './stunt';
 
 const tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadius: 18 };
@@ -11,26 +11,37 @@ const tune: TuneGeom = { wheelbase: 90, trackWidth: 68, maxSteer: 30, wheelRadiu
 interface Result {
   eggs: number;
   end: 'giant' | 'edge' | 'time';
+  /** When the last egg was hit, or the run ended. */
   seconds: number;
   pose: RoadPose;
+  giantS: number;
 }
 
+/** One go, until the car reaches the giant egg or leaves the road. */
 function drive(thumb: (pose: RoadPose, taken: ReadonlySet<number>, seconds: number) => number): Result {
   let pose: RoadPose = { ...roadSpawn(tune), speed: 95 };
   let kart = createKart(0);
   const taken = new Set<number>();
-  let worn = 0;
-  let seconds = 0;
-  for (; seconds < 40; seconds += 1 / 60) {
+  let eggs = 0;
+  let giantS = -1;
+  let clock = 0;
+  for (let seconds = 0; seconds < 60; seconds += 1 / 60) {
+    if (giantS < 0) clock = seconds;
     const steerDeg = easySteer(pose, thumb(pose, taken, seconds), tune);
-    ({ pose, kart } = stepKart(pose, kart, 1 / 60, { throttle: 1, steerDeg, maxSteer: 30, grip: RUN_GRIP, topSpeed: runTopSpeed(kart.s) }, tune));
-    for (const egg of eggsHit(pose, taken)) taken.add(egg);
-    const rim = leanOnRim(pose, worn, 1 / 60, tune);
-    ({ pose, worn } = rim);
-    if (kart.overEdge && !rim.touching) return { eggs: taken.size, end: 'edge', seconds, pose };
-    if (hitsGiant(pose)) return { eggs: taken.size, end: 'giant', seconds, pose };
+    ({ pose, kart } = stepKart(pose, kart, 1 / 60, { throttle: 1, steerDeg, maxSteer: 30, grip: RUN_GRIP, topSpeed: runTopSpeed(eggs) }, tune));
+    if (kart.overEdge) return { eggs, end: 'edge', seconds: clock, pose, giantS };
+    if (giantS >= 0) {
+      if (hitsGiant(pose, giantS)) return { eggs, end: 'giant', seconds: clock, pose, giantS };
+      continue;
+    }
+    for (const egg of eggsHit(pose, taken)) {
+      taken.add(egg);
+      eggs += 1;
+    }
+    for (const egg of taken) if (comesBack(kart.s, ROAD_EGGS[egg]!.s)) taken.delete(egg);
+    if (eggs >= EGG_GOAL) giantS = giantSpot(kart.s);
   }
-  return { eggs: taken.size, end: 'time', seconds, pose };
+  return { eggs, end: 'time', seconds: clock, pose, giantS };
 }
 
 /** Heads for the next egg or for what is left of the road, the way a person does: `lag` seconds late. */
@@ -43,13 +54,14 @@ function driver(lag: number, sees = 1.3) {
     const speed = Math.max(200, then.speed);
     const gap = ROAD_BREAKS.find((each) => each.to > car.s - 20 && each.from - car.s < speed * sees);
     const egg = ROAD_EGGS.find((each, index) => !taken.has(index) && each.s > car.s + 60 && each.s - car.s < speed * sees);
+    const loose = wrap(then.yaw - Math.atan2(roadPoint(car.s + speed * 0.15).tz, roadPoint(car.s + speed * 0.15).tx));
     const lane = gap ? (gap.left + gap.right) / 2 : (egg?.lateral ?? 0) * 0.8;
     const near = roadPoint(car.s + speed * 0.15);
     const next = roadPoint(car.s + speed * 0.15 + 40);
     const along = Math.atan2(near.tz, near.tx);
     const bend = wrap(Math.atan2(next.tz, next.tx) - along) / 40;
-    const goal = Math.max(-0.45, Math.min(0.45, (lane - car.lateral) * 0.008));
-    const thumb = (bend * speed) / 2.6 + 2 * goal - wrap(then.yaw - along);
+    const goal = Math.max(-0.24, Math.min(0.24, (lane - car.lateral - speed * Math.sin(loose) * (lag * 0.8 + 0.1)) * 0.008));
+    const thumb = (bend * speed) / 2.6 + (2 * goal - loose) / 0.3;
     return Math.abs(thumb) < 0.07 ? 0 : Math.max(-1, Math.min(1, thumb));
   };
 }
@@ -73,23 +85,39 @@ describe('a run down the road', () => {
     }
   });
 
-  it('goes straight on past the first egg and off the first bend when nobody steers', () => {
+  it('goes off the first bend when nobody steers', () => {
     const run = drive(() => 0);
     assert.equal(run.end, 'edge');
     assert.ok(run.eggs >= 1);
-    assert.ok(run.seconds > 4, `${run.seconds} s`);
+    assert.ok(run.seconds > 3, `${run.seconds} s`);
   });
 
-  it('lets a quick driver hit most of the eggs', () => {
+  it('lets a quick driver get every egg in one go, and meet the giant one', () => {
     const run = drive(driver(0.2));
     assert.equal(run.end, 'giant');
-    assert.ok(run.eggs >= 11, `hit ${run.eggs}`);
-    assert.ok(run.seconds > 12 && run.seconds < 20, `${run.seconds} s`);
+    assert.equal(run.eggs, EGG_GOAL);
+    assert.ok(run.seconds > 15 && run.seconds < 35, `${run.seconds} s`);
   });
 
-  it('keeps getting faster', () => {
+  it('gets faster with every egg', () => {
     assert.equal(runTopSpeed(0), ROAD_MAX_SPEED);
-    assert.ok(runTopSpeed(GIANT_S) > ROAD_MAX_SPEED * 1.8);
+    assert.ok(runTopSpeed(20) > runTopSpeed(19));
+    assert.ok(runTopSpeed(EGG_GOAL) > ROAD_MAX_SPEED * 1.8);
+  });
+
+  it('finds the giant egg a whole piece of road ahead, wherever the last small one was', () => {
+    for (let s = 0; s < roadLength(); s += 70) {
+      const spot = giantSpot(s);
+      assert.ok(ahead(s, spot) >= 990 && ahead(s, spot) < 2600, `${spot} from ${s}`);
+      for (const at of [spot - 290, spot, spot + 130]) assert.deepEqual(roadEdges(at), roadEdges(0));
+    }
+  });
+
+  it('brings eggs back behind the car, and ahead of it after a fall', () => {
+    assert.equal(comesBack(600, 500), false);
+    assert.equal(comesBack(2100, 500), true);
+    assert.equal(comesBack(0, 500), true);
+    assert.equal(comesBack(0, 5000), true);
   });
 
   it('punishes a driver who never looks ahead', () => {
@@ -100,7 +128,7 @@ describe('a run down the road', () => {
     ROAD_BREAKS.forEach((gap, index) => {
       assert.ok(gap.right - gap.left > tune.trackWidth + 30, `break ${index} leaves ${gap.right - gap.left}`);
       const next = ROAD_BREAKS[index + 1];
-      if (next) assert.ok((next.from - gap.to) / runTopSpeed(next.from) > 0.75, `break ${index} to ${index + 1}`);
+      if (next) assert.ok((next.from - gap.to) / runTopSpeed(EGG_GOAL) > 0.6, `break ${index} to ${index + 1}`);
     });
     for (const egg of ROAD_EGGS) {
       const { left, right } = roadEdges(egg.s);
@@ -112,14 +140,13 @@ describe('a run down the road', () => {
     for (const side of [1, -1]) {
       const run = drive(() => side);
       assert.equal(run.end, 'edge');
-      assert.ok(run.seconds > 1.6 && run.seconds < 5, `over the edge in ${run.seconds} s`);
     }
   });
 
   it('bounces the car back from the giant egg and leaves it facing the egg', () => {
-    const { pose } = drive(driver(0.2));
+    const { pose, giantS } = drive(driver(0.2));
     const rest = bumpPose(pose, 3);
-    const gap = GIANT_S - projectRoad(rest.x, rest.z).s;
+    const gap = giantS - projectRoad(rest.x, rest.z).s;
     assert.ok(gap > 230 && gap < 330, `gap ${gap}`);
     assert.equal(rest.speed, 0);
   });

@@ -28,10 +28,11 @@ import { mountChrome, setCardPictures, syncChrome } from './ui/controls';
 import { partLabel } from './engine/build-flow';
 import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
-import { bumpPose, easySteer, eggsHit, GIANT_S, hitsGiant, leanOnRim, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './engine/run';
+import { bumpPose, comesBack, easySteer, EGG_GOAL, eggsHit, giantSpot, hitsGiant, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP, runTopSpeed } from './engine/run';
 import { restSound, sound, wakeSound, wakeSoundIfUsed } from './ui/sound';
 import { bindThumbSteer } from './ui/thumb-steer';
 import { BUILD_STEPS } from './engine/build-steps';
+import { loadBest, saveBest } from './state/best';
 import { projectRoad, roadPoint, roadSamples, roadSpawn, TREAD_LIFT, type RoadPose } from './engine/road';
 import {
   driveOffThrottle,
@@ -80,12 +81,19 @@ let steerNow = 0;
 /** Test scripts can drive the car themselves, without the help people get. */
 let handDriven = false;
 /** Eggs knocked off the road on this run. */
+/** Eggs that are not standing right now. They come back on the next lap. */
 let eggs = new Set<number>();
+let collected = 0;
+/** Seconds it has taken so far. Stops at the last egg. */
+let clock = 0;
+let best = loadBest();
+let newBest = false;
+/** Where the giant egg stands, once there are enough small ones. */
+let giantS: number | null = null;
 /** Seconds since the car ran into the giant egg, and where it was. */
 let bump: { from: RoadPose; seconds: number } | null = null;
-/** Seconds of leaning on the rim of the road, which only holds for a moment. */
-let rimWorn = 0;
-let onRim = false;
+/** The car is coming back together for a new race, not after a fall. */
+let raceOver = false;
 /** Someone has steered, so nobody needs telling how. */
 let hasSteered = false;
 let steerAngle = 0;
@@ -141,13 +149,35 @@ function restartRun(): void {
   viewport.setWheelPlants(pose.plants);
 }
 
-/** Every egg is back in its place, and the giant one is whole again. */
+/** A new race: no eggs yet, the clock at zero, and the giant one gone. */
 function resetEggs(): void {
   eggs = new Set();
+  collected = 0;
+  clock = 0;
+  newBest = false;
+  giantS = null;
   bump = null;
-  rimWorn = 0;
-  onRim = false;
   viewport.resetEggs();
+}
+
+/** After a fall the race goes on from the start line. The eggs count, and so does the lost time. */
+function carryOn(): void {
+  if (giantS !== null) dropGiant();
+}
+
+function dropGiant(): void {
+  giantS = giantSpot(kart.s);
+  viewport.bringGiant(giantS);
+  sound.giant();
+}
+
+function finishRace(): void {
+  newBest = best === null || clock < best;
+  if (newBest) {
+    best = clock;
+    saveBest(clock);
+  }
+  dropGiant();
 }
 
 /** The car ran into the giant egg. It bounces back and watches what comes out. */
@@ -174,6 +204,7 @@ function driveAgain(): void {
     return;
   }
   const start = spawnPose();
+  raceOver = true;
   fall = { ...startFall(pose), phase: 'rebuilding', time: 0, x: start.x, y: start.y, z: start.z, yaw: start.yaw, roll: 0 };
   bump = null;
   viewport.endBump();
@@ -184,7 +215,7 @@ function driveAgain(): void {
 function goOverEdge(): void {
   if (calmMotion) {
     restartRun();
-    resetEggs();
+    carryOn();
     endFall();
     viewport.setMode('drive');
     return;
@@ -201,7 +232,9 @@ function stepOverEdge(dt: number): void {
   if (fall.phase === 'rebuilding' && before !== 'rebuilding') restartRun();
   if (fall.phase === 'done') {
     endFall();
-    resetEggs();
+    if (raceOver) resetEggs();
+    else carryOn();
+    raceOver = false;
     return;
   }
   // The wheels keep turning in the air.
@@ -674,6 +707,7 @@ function driveLoop(now: number): void {
       remaining -= dt;
       viewport.stepEggs(dt);
       if (viewport.stepLooseRoad(dt, fall?.phase === 'rebuilding' ? 0 : kart.s, fall ? 0 : pose.speed)) sound.crumble();
+      if (!bump && !raceOver && giantS === null) clock += dt;
       if (bump) {
         stepBump(dt);
         continue;
@@ -688,33 +722,31 @@ function driveLoop(now: number): void {
       }
       // The car drives itself. Steering is all there is to learn, and the brake is there for keyboards.
       const push = keyBrake ? -1 : handDriven ? throttle : 1;
-      const stepped = stepKart(pose, kart, dt, { throttle: push, steerDeg: steerAngle, maxSteer: state.p.maxSteer, grip: handDriven ? 1 : RUN_GRIP, topSpeed: handDriven ? undefined : runTopSpeed(kart.s) }, tuneGeom());
+      const stepped = stepKart(pose, kart, dt, { throttle: push, steerDeg: steerAngle, maxSteer: state.p.maxSteer, grip: handDriven ? 1 : RUN_GRIP, topSpeed: handDriven ? undefined : runTopSpeed(collected) }, tuneGeom());
       pose = keyBrake && stepped.pose.speed < 0 ? { ...stepped.pose, speed: 0 } : stepped.pose;
       kart = stepped.kart;
-      if (!handDriven) {
-        const rim = leanOnRim(pose, rimWorn, dt, tuneGeom());
-        pose = rim.pose;
-        rimWorn = rim.worn;
-        if (rim.touching) {
-          if (!onRim) sound.rim();
-          kart = { ...kart, overEdge: false };
-        }
-        onRim = rim.touching;
-      }
       viewport.setWheelPlants(pose.plants);
       viewport.setBrake(push < 0 ? 1 : 0);
       for (const index of eggsHit(pose, eggs)) {
         eggs.add(index);
-        sound.egg(eggs.size);
         viewport.knockEgg(index, pose);
+        if (giantS !== null) continue;
+        collected += 1;
+        sound.egg(collected);
+        if (collected === EGG_GOAL) finishRace();
       }
-      if (hitsGiant(pose)) {
+      for (const index of eggs) {
+        if (giantS !== null || !comesBack(kart.s, ROAD_EGGS[index]!.s)) continue;
+        eggs.delete(index);
+        viewport.standEgg(index);
+      }
+      if (giantS !== null && hitsGiant(pose, giantS)) {
         bump = { from: pose, seconds: 0 };
         sound.crash();
         viewport.beginBump();
       } else if (kart.overEdge) goOverEdge();
     }
-    sound.drive(fall || bump ? 0 : pose.speed / runTopSpeed(GIANT_S));
+    sound.drive(fall || bump ? 0 : pose.speed / runTopSpeed(EGG_GOAL));
     pushKartFeel();
     viewport.sendTaterOff();
     if (!fall && !bump) leanWithSpeed(Math.min(0.1, Math.max(0.001, rawDt || 0.016)));
@@ -841,7 +873,10 @@ function paint(): void {
     hopping: pointed || misses >= 2 || state.a.length === 0,
     handover: handoverRunning() ? phase : handoverDone && mode === 'build' ? 'ready' : 'idle',
     hideTray: allInstalled(state.a) && !handoverRunning(),
-    eggs: eggs.size,
+    eggs: raceOver ? 0 : collected,
+    clock: raceOver ? 0 : clock,
+    best,
+    newBest,
     steer: steerNow,
     bumped: bump !== null,
     finale: bump !== null && bump.seconds >= PUNCHLINE_AT,
@@ -902,6 +937,10 @@ function paint(): void {
       pushKartFeel();
       paint();
     },
+    /** Hands over eggs, so a script needn't hit them all. */
+    giveEggs: (count: number) => {
+      collected = Math.min(EGG_GOAL - 1, collected + count);
+    },
     /** Puts the rolling car anywhere along the road, so a script needn't drive the whole way. */
     jump: (distance: number) => {
       const road = roadPoint(distance);
@@ -931,7 +970,7 @@ function paint(): void {
     wheelWorldVertices: (id: string) => viewport.wheelWorldVertices(id),
     getPose: () => pose,
     getFall: () => fall,
-    getRun: () => ({ eggs: eggs.size, of: ROAD_EGGS.length, bump: bump?.seconds ?? null }),
+    getRun: () => ({ eggs: collected, of: EGG_GOAL, clock, best, giantS, bump: bump?.seconds ?? null }),
     fitAudit: () => viewport.fitAudit(),
     roadContact: () => viewport.roadContact(),
     roadSummary: () => viewport.roadSummary(),

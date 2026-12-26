@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GIANT_HEIGHT, GIANT_RADIUS, GIANT_S, ROAD_EGGS, SHELL_BURSTS_AT } from '../engine/run';
+import { GIANT_HEIGHT, GIANT_RADIUS, ROAD_EGGS, SHELL_BURSTS_AT } from '../engine/run';
 import { roadPoint } from '../engine/road';
 import { threeRotationYFromYaw } from '../engine/drive-heading';
 import { CLAY_ROUGHNESS } from '../framework/sink-three';
@@ -15,6 +15,8 @@ const CAP_FROM = 0.74;
 /** Seconds after the burst when even the highest pieces start to go. */
 const PIECES_LAST = 0.75;
 const GUY_HEIGHT = 268;
+const DROP_FROM = 1100;
+export const DROP_SECONDS = 0.5;
 
 interface Hit {
   mesh: THREE.Mesh;
@@ -42,6 +44,9 @@ export class EggScene {
   private hits: Hit[] = [];
   private shownFor = -1;
   private smashed = 0;
+  /** Seconds since the giant egg was dropped, or -1 while there is none. */
+  private dropped = -1;
+  private ground = 0;
 
   constructor() {
     this.root.name = 'eggs';
@@ -71,10 +76,6 @@ export class EggScene {
       const out = new THREE.Vector3(middle.x, (middle.y - GIANT_HEIGHT * 0.4) * 0.6, middle.z).normalize();
       this.shards.push({ mesh, out, velocity: new THREE.Vector3(), spin: new THREE.Vector3() });
     }
-    const road = roadPoint(GIANT_S);
-    this.giant.position.set(road.x, road.height, road.z);
-    // Local +x faces the car that is coming.
-    this.giant.rotation.y = threeRotationYFromYaw(Math.atan2(-road.tz, -road.tx));
     this.giant.add(this.shell, this.guy.root);
     this.root.add(this.giant);
     this.reset();
@@ -85,6 +86,9 @@ export class EggScene {
     this.hits = [];
     this.shownFor = -1;
     this.smashed = 0;
+    this.dropped = -1;
+    this.giant.visible = false;
+    this.giant.scale.set(1, 1, 1);
     this.eggs.forEach((_egg, index) => this.stand(index, 0.001));
     this.guy.root.visible = false;
     this.guy.root.rotation.z = 0;
@@ -100,6 +104,24 @@ export class EggScene {
       velocity.set(0, 0, 0);
       spin.set(noise(i, 1) * 7, noise(i, 2) * 5, noise(i, 3) * 7);
     });
+  }
+
+  /** Drops the giant egg onto the road. The small ones have done their job and go. */
+  bringGiant(s: number): void {
+    const road = roadPoint(s);
+    this.ground = road.height;
+    this.giant.position.set(road.x, road.height + DROP_FROM, road.z);
+    // Local +x faces the car that is coming.
+    this.giant.rotation.y = threeRotationYFromYaw(Math.atan2(-road.tz, -road.tx));
+    this.giant.visible = true;
+    this.dropped = 0;
+  }
+
+  /** An egg that was hit stands in its place again. */
+  standAgain(index: number): void {
+    const mesh = this.eggs[index];
+    this.hits = this.hits.filter((hit) => hit.mesh !== mesh);
+    this.stand(index, 1);
   }
 
   place(index: number): { x: number; z: number } {
@@ -125,8 +147,20 @@ export class EggScene {
     this.root.visible = on;
     if (!on) return;
     this.shownFor = this.shownFor < 0 ? 0 : this.shownFor + dt;
+    if (this.dropped >= 0) {
+      this.dropped += dt;
+      const fall = still ? 0 : Math.max(0, DROP_FROM * (1 - (this.dropped / DROP_SECONDS) ** 2));
+      const since = this.dropped - DROP_SECONDS;
+      const squash = still || since < 0 ? 0 : Math.sin(since * 22) * Math.exp(-6 * since) * 0.12;
+      this.giant.position.y = this.ground + fall;
+      this.giant.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
+    }
     this.eggs.forEach((mesh, index) => {
       if (this.hits.some((hit) => hit.mesh === mesh)) return;
+      if (this.dropped >= 0) {
+        this.stand(index, still ? 0.001 : Math.max(0.001, 1 - this.dropped / 0.25));
+        return;
+      }
       const t = still ? 1 : Math.min(1, Math.max(0, (this.shownFor - index * 0.06) / 0.35));
       this.stand(index, Math.max(0.001, t * (1 + 0.5 * Math.sin(t * Math.PI))));
     });

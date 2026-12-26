@@ -110,8 +110,8 @@ const ROAD_SIDE = [
   [6, 16],
 ] as const;
 
-/** A rounded rim along both sides of the road, and the side of the road below it. */
-function roadEdge(samples: readonly RoadSample[], width: number, height: number): THREE.BufferGeometry {
+/** The last of the road on both sides, flat right to the edge, and its side below. */
+function roadEdge(samples: readonly RoadSample[], width: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const roadS: number[] = [];
   const roadLat: number[] = [];
@@ -121,12 +121,12 @@ function roadEdge(samples: readonly RoadSample[], width: number, height: number)
   [-1, 1].forEach((side, strip) => {
     const base = strip * samples.length * row;
     samples.forEach((sample, station) => {
-      const middle = reach(sample.s, side) + width / 2;
+      const inner = reach(sample.s, side);
       for (let k = 0; k <= last; k += 1) {
-        const angle = (Math.min(k, EDGE_STEPS) / EDGE_STEPS) * Math.PI;
+        const across = (Math.min(k, EDGE_STEPS) / EDGE_STEPS) * width;
         const [inward, down] = ROAD_SIDE[k - EDGE_STEPS - 1] ?? [0, 0];
-        const lat = (middle - Math.cos(angle) * (width / 2) - inward) * side;
-        positions.push(sample.x + sample.nx * lat, sample.height - 1 + Math.sin(angle) * (height + 1) - down, sample.z + sample.nz * lat);
+        const lat = (inner + across - inward) * side;
+        positions.push(sample.x + sample.nx * lat, sample.height - down, sample.z + sample.nz * lat);
         roadS.push(sample.s);
         roadLat.push(lat);
         if (station === samples.length - 1 || k === last) continue;
@@ -168,8 +168,8 @@ export class RoadScene {
     asphalt.name = 'asphalt';
 
     const curb = new THREE.Mesh(
-      roadEdge(drawn, ROAD_RIM, 4.5),
-      new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0, side: THREE.DoubleSide }),
+      roadEdge(drawn, ROAD_RIM),
+      new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
     );
     curb.receiveShadow = true;
     curb.name = 'stone-curb';

@@ -93,7 +93,9 @@ export const sound = {
   /** An egg goes flying. Each one is a step higher. */
   egg(count: number): void {
     tone(320, 900, 0.09, 0.32);
-    tone(step(count - 1, 392), step(count - 1, 392), 0.24, 0.24, 'triangle', 0.03);
+    // Climbs through each ten, then starts again.
+    const note = step((count - 1) % 10, 392);
+    tone(note, note, 0.24, 0.24, 'triangle', 0.03);
   },
   /** The road ahead breaks away. */
   crumble(): void {
@@ -101,10 +103,11 @@ export const sound = {
     crackle(0.22, 0.35, 1500, 0.14);
     tone(90, 48, 0.4, 0.45, 'sine', 0.1);
   },
-  /** A wheel catches the rim of the road. */
-  rim(): void {
-    tone(120, 80, 0.09, 0.4);
-    crackle(0.16, 0.22, 1500);
+  /** The giant egg whistles down and lands. */
+  giant(): void {
+    tone(1400, 300, 0.48, 0.18, 'sine');
+    tone(110, 38, 0.45, 0.95, 'sine', 0.5);
+    crackle(0.2, 0.5, 700, 0.5);
   },
   crash(): void {
     tone(150, 45, 0.3, 0.95);

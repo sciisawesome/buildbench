@@ -2,7 +2,7 @@
 
 BuildBench is a workbench for assembling a car and driving it.
 
-The first kit is **No. 1 · How to Build a Car** (`car-01`). Pick the part that fits, ten times, and the finished car drives off onto its own road. The car goes by itself; you steer, with a thumb anywhere on the screen, or `A` `D`, or the arrow keys. It keeps getting faster and the road breaks away ahead, so stay on what's left: past the edge it's a long way down.
+The first kit is **No. 1 · How to Build a Car** (`car-01`). Pick the part that fits, ten times, and the finished car drives off onto its own road. The car goes by itself; you steer, with a thumb anywhere on the screen, or `A` `D`, or the arrow keys. Hit 50 eggs as fast as you can. Each one makes the car faster, and the road breaks away ahead, so stay on what's left: past the edge it's a long way down.
 
 [FEATURE_MAP.md](FEATURE_MAP.md) lists what the site does and where the code for it is.
 

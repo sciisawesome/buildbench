@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { ROAD_BREAKS, roadEdges } from '../engine/breaks';
 import { ROAD_RIM } from '../engine/fall';
+import { ahead, comesBack } from '../engine/run';
 import { roadHalfWidth, roadPoint } from '../engine/road';
-import { CLAY_ROUGHNESS } from '../framework/sink-three';
 import { PALETTE } from './palette';
 import { ensureRoadRevealAttributes, patchRevealTree, type RevealUniforms } from './reveal';
 
@@ -35,7 +35,6 @@ export class LooseRoad {
     this.root.name = 'loose-road';
     const half = roadHalfWidth(68);
     const top = new THREE.MeshStandardMaterial({ color: PALETTE.road, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
-    const rim = new THREE.MeshStandardMaterial({ color: PALETTE.roadEdge, roughness: CLAY_ROUGHNESS, metalness: 0, side: THREE.DoubleSide });
     ROAD_BREAKS.forEach((gap, index) => {
       const rows = Math.round((gap.to - gap.from) / PIECE);
       for (const side of [-1, 1]) {
@@ -51,13 +50,12 @@ export class LooseRoad {
           const inner = Math.min(cut(from), cut(to));
           const split = half - inner > 70 ? inner + (half - inner) * (0.5 + noise(index * 40 + row, side) * 0.1) : null;
           const middle = (from + to) / 2;
-          const add = (lat: (s: number) => number, out: (s: number) => number, withRim: boolean) => {
+          const add = (lat: (s: number) => number, out: (s: number) => number) => {
             const at = roadPoint(middle);
             const across = ((lat(middle) + out(middle)) / 2) * side;
             const home = new THREE.Vector3(at.x + at.nx * across, at.height, at.z + at.nz * across);
             const group = new THREE.Group();
-            group.add(new THREE.Mesh(slab(from, to, lat, out, side, 0, THICK, home), top));
-            if (withRim) group.add(new THREE.Mesh(slab(from, to, () => half, () => half + ROAD_RIM, side, 3.4, THICK + 3.4, home), rim));
+            group.add(new THREE.Mesh(slab(from, to, lat, out, side, home), top));
             for (const child of group.children) {
               const mesh = child as THREE.Mesh;
               mesh.receiveShadow = true;
@@ -76,10 +74,10 @@ export class LooseRoad {
               spin: new THREE.Vector3(noise(seed, 4) * 2.4, noise(seed, 5), noise(seed, 6) * 2.4),
             });
           };
-          if (split === null) add(cut, () => half, true);
+          if (split === null) add(cut, () => half + ROAD_RIM);
           else {
-            add(cut, () => split, false);
-            add((s) => Math.max(split, cut(s)), () => half, true);
+            add(cut, () => split);
+            add((s) => Math.max(split, cut(s)), () => half + ROAD_RIM);
           }
         }
       }
@@ -89,12 +87,7 @@ export class LooseRoad {
 
   reset(): void {
     this.started = new Set();
-    for (const piece of this.pieces) {
-      piece.since = -1;
-      piece.mesh.visible = true;
-      piece.mesh.position.copy(piece.home);
-      piece.mesh.rotation.set(0, 0, 0);
-    }
+    this.pieces.forEach(mend);
   }
 
   /** Returns true when the next stretch of road starts to go. */
@@ -102,13 +95,17 @@ export class LooseRoad {
     let broke = false;
     for (const piece of this.pieces) {
       if (piece.since < 0) {
-        const ahead = piece.s - carS;
-        if (ahead < -400 || ahead > Math.max(200, speed) * WARNING) continue;
+        if (ahead(carS, piece.s) > Math.max(200, speed) * WARNING) continue;
         piece.since = 0;
         if (!this.started.has(piece.gap)) {
           this.started.add(piece.gap);
           broke = true;
         }
+      }
+      if (comesBack(carS, piece.s) && ahead(carS, piece.s) > 2600) {
+        mend(piece);
+        this.started.delete(piece.gap);
+        continue;
       }
       if (!piece.mesh.visible) continue;
       piece.since += dt;
@@ -127,6 +124,14 @@ export class LooseRoad {
   }
 }
 
+/** Back in its place in the road, holding again. */
+function mend(piece: Piece): void {
+  piece.since = -1;
+  piece.mesh.visible = true;
+  piece.mesh.position.copy(piece.home);
+  piece.mesh.rotation.set(0, 0, 0);
+}
+
 /** A flat piece that follows the road, around its own middle. */
 function slab(
   from: number,
@@ -134,8 +139,6 @@ function slab(
   inner: (s: number) => number,
   outer: (s: number) => number,
   side: number,
-  lift: number,
-  thick: number,
   home: THREE.Vector3,
 ): THREE.BufferGeometry {
   const steps = 4;
@@ -144,10 +147,10 @@ function slab(
     const s = from + 0.6 + ((to - from - 1.2) * i) / steps;
     const at = roadPoint(s);
     const spot = (lat: number, down: number) =>
-      new THREE.Vector3(at.x + at.nx * lat * side, at.height + lift - down, at.z + at.nz * lat * side).sub(home);
+      new THREE.Vector3(at.x + at.nx * lat * side, at.height - down, at.z + at.nz * lat * side).sub(home);
     const a = inner(s) + 0.6;
     const b = Math.max(a, outer(s));
-    return [spot(a, 0), spot(b, 0), spot(b, thick), spot(a, thick)] as const;
+    return [spot(a, 0), spot(b, 0), spot(b, THICK), spot(a, THICK)] as const;
   });
   const at: number[] = [];
   const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {

@@ -1,10 +1,10 @@
 import { roadEdges } from './breaks';
 import { projectRoad, type RoadPose } from './road';
 
-/** Width of the rounded rim outside the driving surface. */
+/** The road is this much wider than the part meant for driving. It is flat right to the edge. */
 export const ROAD_RIM = 11;
-/** The car goes over once the outer tires are this far past the rim. */
-const OVERHANG = 14;
+/** The car goes over once the outer tires are this far past the edge. */
+const OVERHANG = 10;
 const GRAVITY = 1500;
 /** Height of the car's middle above its tires. */
 export const CAR_MIDDLE = 26;

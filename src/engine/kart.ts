@@ -1,4 +1,4 @@
-import { isOverEdge, pastEdge } from './fall';
+import { isOverEdge } from './fall';
 import { clamp } from './math';
 import {
   projectRoad,
@@ -142,8 +142,6 @@ export function stepKart(
     open: true,
   });
   const planted = projectRoad(moved.x, moved.z);
-  const over = pastEdge(planted.s, planted.lateral).past + tune.trackWidth / 2;
-  if (over > -4) next.curbPulse = 1;
   next.overEdge = isOverEdge(planted.lateral, tune.trackWidth, planted.s);
 
   const atLine = kart.s < START_LINE_S && planted.s >= START_LINE_S && planted.s - kart.s < 140;

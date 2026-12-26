@@ -23,7 +23,7 @@ import { makeBadge } from './badge';
 import { Tater } from './tater';
 import { makeOddThing, Tryout } from './tryout';
 import { EggScene } from './egg-scene';
-import { GIANT_S, SHELL_BURSTS_AT } from '../engine/run';
+import { SHELL_BURSTS_AT } from '../engine/run';
 import { prefersReducedMotion } from '../engine/handover';
 import type { OddThing } from '../engine/build-steps';
 import { STUDIO, StudioLight, contactShadow, shadowFloor } from './studio';
@@ -113,6 +113,7 @@ export class Viewport {
   private readonly tryout = new Tryout();
   private shaking = false;
   private readonly eggs = new EggScene();
+  private giantS = 0;
   /** Seconds since the car ran into the giant egg, and where the view was. */
   private bump: { seconds: number; from: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
   /** When the last part comes down on the car. */
@@ -887,6 +888,15 @@ export class Viewport {
     return this.road.loose.step(dt, carS, speed, prefersReducedMotion());
   }
 
+  bringGiant(s: number): void {
+    this.giantS = s;
+    this.eggs.bringGiant(s);
+  }
+
+  standEgg(index: number): void {
+    this.eggs.standAgain(index);
+  }
+
   stepEggs(dt: number): void {
     this.eggs.step(dt, this.mode === 'drive', prefersReducedMotion());
   }
@@ -912,7 +922,7 @@ export class Viewport {
 
   /** Swings up and round to one side, so the car and what is in the egg both fit. */
   private alignBumpCamera(bump: { seconds: number; from: THREE.Vector3; look: THREE.Vector3; fov: number }): void {
-    const road = roadPoint(GIANT_S);
+    const road = roadPoint(this.giantS);
     const portrait = this.camera.aspect < 1;
     const [back, side, up, aim] = portrait ? [730, 170, 250, 152] : [1060, 320, 262, 124];
     const t = easeInOut(Math.min(1, bump.seconds / 1.3));

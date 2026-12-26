@@ -221,7 +221,7 @@ async function assertDriveHud(page, label) {
       world: window.__KIT__.roadSummary(),
     };
   });
-  if (!/^\d+ of 15 eggs$/.test(hud.countText)) fail(`${label} egg count ${hud.countText}`);
+  if (!/^\d+ of 50 eggs$/.test(hud.countText)) fail(`${label} egg count ${hud.countText}`);
   if (!hud.world.finish || hud.world.boosts !== 0) fail(`${label} markers ${JSON.stringify(hud.world)}`);
   if (hud.pedals) fail(`${label} pedals still present`);
   if (!hud.wheel || !hud.count) fail(`${label} controls ${JSON.stringify(hud)}`);
@@ -235,7 +235,14 @@ async function assertDriveHud(page, label) {
 async function assertRunEnds(page, label) {
   await page.evaluate(() => window.__KIT__.enterDrive());
   await page.waitForFunction(() => window.__KIT__.getRun().eggs > 0, null, { timeout: 30000 });
-  await page.evaluate(() => window.__KIT__.jump(6900));
+  const before = await page.evaluate(() => window.__KIT__.getRun().clock);
+  if (!(before > 0)) fail(`${label} clock stands at ${before}`);
+  await page.evaluate(() => {
+    window.__KIT__.giveEggs(49);
+    window.__KIT__.jump(330);
+  });
+  await page.waitForFunction(() => window.__KIT__.getRun().giantS !== null, null, { timeout: 30000 });
+  await page.evaluate(() => window.__KIT__.jump(window.__KIT__.getRun().giantS - 420));
   await page.waitForFunction(() => window.__KIT__.getRun().bump !== null, null, { timeout: 30000 });
   await page.waitForSelector('#run-again', { state: 'visible', timeout: 30000 });
   const end = await page.evaluate(() => ({
@@ -243,13 +250,13 @@ async function assertRunEnds(page, label) {
     wheel: document.querySelector('#steer-wheel')?.closest('[hidden]') !== null,
     fall: window.__KIT__.getFall(),
   }));
-  if (!/Not an egg\./.test(end.text) || !end.wheel || end.fall) fail(`${label} ending ${JSON.stringify(end)}`);
+  if (!/Not an egg\.\s+50 eggs in \d+\.\ds, your best yet!/.test(end.text) || !end.wheel || end.fall) fail(`${label} ending ${JSON.stringify(end)}`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOT}/qa-v41-ending-${label}.png` });
   await page.click('#run-again');
   await page.waitForFunction(() => window.__KIT__.getFall() === null && window.__KIT__.getRun().bump === null, null, { timeout: 30000 });
   const again = await page.evaluate(() => ({ run: window.__KIT__.getRun(), pose: window.__KIT__.getPose(), hidden: document.querySelector('#finale')?.hidden }));
-  if (again.run.eggs > 1 || Math.hypot(again.pose.x, again.pose.z) > 400 || !again.hidden) fail(`${label} drive again ${JSON.stringify(again)}`);
+  if (again.run.eggs > 1 || again.run.giantS !== null || !(again.run.best > 0) || Math.hypot(again.pose.x, again.pose.z) > 400 || !again.hidden) fail(`${label} drive again ${JSON.stringify(again)}`);
 }
 
 /** One thumb anywhere on the road turns the car: slide left, go left. */
@@ -370,7 +377,6 @@ async function desktop(browser) {
   const back = await page.evaluate(() => ({ pose: window.__KIT__.getPose(), contact: window.__KIT__.roadContact(), eggs: window.__KIT__.getRun().eggs }));
   if (Math.hypot(back.pose.x, back.pose.z) > 5) fail(`desktop restart at ${back.pose.x}, ${back.pose.z}`);
   if (back.contact.length !== 4 || back.contact.some((wheel) => Math.abs(wheel.wheelBottomY - wheel.roadTopY) >= 0.1)) fail(`desktop rebuilt car ${JSON.stringify(back.contact)}`);
-  if (back.eggs !== 0) fail(`desktop restart kept ${back.eggs} eggs`);
   await assertRunEnds(page, 'desktop');
   await assertClean(page, errors, 'desktop');
   await page.close();

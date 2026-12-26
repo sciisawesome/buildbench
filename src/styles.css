@@ -354,6 +354,14 @@ body:is([data-handover="settle"], [data-handover="squat"], [data-handover="go"],
   transform-origin: 0 50%;
 }
 
+.race-clock {
+  position: fixed;
+  top: calc(96px + var(--safe-top));
+  right: var(--column);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Shows how far you steer. The thumb can be anywhere on the page. */
 .drive-hud {
   position: fixed;
@@ -548,6 +556,7 @@ body[data-handover="reduced"] :is(.parts-edge, .build-whisper) {
   }
 
   .banner,
+  .race-clock,
   .egg-count {
     top: calc(70px + var(--safe-top));
   }
