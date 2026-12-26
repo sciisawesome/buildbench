@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GIANT_HEIGHT, GIANT_RADIUS, GIANT_S, ROAD_EGGS, SHELL_BURSTS_AT } from '../engine/run';
-import { roadHalfWidth, roadPoint } from '../engine/road';
+import { roadPoint } from '../engine/road';
 import { threeRotationYFromYaw } from '../engine/drive-heading';
 import { CLAY_ROUGHNESS } from '../framework/sink-three';
 import { PALETTE } from './palette';
@@ -12,6 +12,8 @@ const EGG_RADIUS = 17;
 const PIECES = 22;
 /** Everything above this share of the height is the cap. */
 const CAP_FROM = 0.74;
+/** Seconds after the burst when even the highest pieces start to go. */
+const PIECES_LAST = 0.75;
 const GUY_HEIGHT = 268;
 
 interface Hit {
@@ -93,6 +95,7 @@ export class EggScene {
     this.shards.forEach(({ mesh, velocity, spin }, i) => {
       mesh.position.copy(mesh.userData.home as THREE.Vector3);
       mesh.rotation.set(0, 0, 0);
+      mesh.scale.setScalar(1);
       mesh.visible = true;
       velocity.set(0, 0, 0);
       spin.set(noise(i, 1) * 7, noise(i, 2) * 5, noise(i, 3) * 7);
@@ -157,7 +160,6 @@ export class EggScene {
     this.shell.rotation.z = 0;
     const loose = t - SHELL_BURSTS_AT;
     this.guy.root.visible = true;
-    const half = roadHalfWidth(68);
     this.shards.forEach(({ mesh, out, velocity, spin }, i) => {
       if (still) {
         mesh.visible = false;
@@ -169,13 +171,9 @@ export class EggScene {
       mesh.rotation.x += spin.x * dt;
       mesh.rotation.y += spin.y * dt;
       mesh.rotation.z += spin.z * dt;
-      // Pieces that land on the road stay there. The others fall past it into the white.
-      if (mesh.position.y < 10 && Math.abs(mesh.position.z) < half && velocity.y < 0) {
-        mesh.position.y = 10;
-        velocity.set(velocity.x * 0.45, velocity.y < -160 ? -velocity.y * 0.3 : 0, velocity.z * 0.45);
-        spin.multiplyScalar(0.35);
-      }
-      mesh.visible = mesh.position.y > -900;
+      // A piece shrinks away as it comes down, so nothing is left lying around.
+      if (velocity.y < 0 && (mesh.position.y < 45 || loose > PIECES_LAST)) mesh.scale.multiplyScalar(Math.exp(-14 * dt));
+      mesh.visible = mesh.scale.x > 0.04;
     });
     // The cap drops onto his head and stays there like a hat.
     const top = GUY_HEIGHT - GIANT_HEIGHT * CAP_FROM - 30;
@@ -291,6 +289,9 @@ function shatter(whole: THREE.BufferGeometry): { cap: THREE.BufferGeometry; shar
   return { cap, shards: parts.filter((part) => part.at.length > 0).map(build) };
 }
 
+/** How far the lid line sits above the middle of the eye. */
+const LID = 1.5;
+
 /** The one from the logo: egg-shaped, hands on hips, not impressed. Faces +x. */
 function makeGuy(): { root: THREE.Group; shut: (amount: number) => void } {
   const root = new THREE.Group();
@@ -314,7 +315,7 @@ function makeGuy(): { root: THREE.Group; shut: (amount: number) => void } {
     return radius * (1 - 0.17 * up) * Math.sqrt(1 - up * up);
   };
   const eyeY = legs + height * 0.6;
-  const lids: THREE.Object3D[] = [];
+  const balls: THREE.Object3D[] = [];
   for (const side of [-1, 1]) {
     const angle = side * 0.3;
     const reach = skinAt(eyeY) - 3;
@@ -324,6 +325,7 @@ function makeGuy(): { root: THREE.Group; shut: (amount: number) => void } {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(12, 28, 20), ink);
     ball.scale.set(0.5, 0.8, 1.15);
     const lid = new THREE.Group();
+    lid.position.y = LID;
     const half = new THREE.Mesh(new THREE.SphereGeometry(13.4, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), skin);
     half.scale.set(0.62, 0.95, 1.16);
     const line = new THREE.Mesh(new THREE.CapsuleGeometry(1.7, 27, 6, 12), ink);
@@ -331,7 +333,7 @@ function makeGuy(): { root: THREE.Group; shut: (amount: number) => void } {
     line.position.x = 7;
     lid.add(half, line);
     eye.add(ball, lid);
-    lids.push(lid);
+    balls.push(ball);
     root.add(eye);
 
     const arm = add(new THREE.TorusGeometry(31, 8.5, 16, 32, Math.PI), skin);
@@ -352,7 +354,11 @@ function makeGuy(): { root: THREE.Group; shut: (amount: number) => void } {
   return {
     root,
     shut: (amount) => {
-      for (const lid of lids) lid.position.y = 1.5 - amount * 9;
+      // The eye closes up to the line of the lid. The lid stays put, or the top of the eye would show over it.
+      for (const ball of balls) {
+        ball.scale.y = Math.max(0.02, 0.8 * (1 - amount));
+        ball.position.y = LID * amount;
+      }
     },
   };
 }
