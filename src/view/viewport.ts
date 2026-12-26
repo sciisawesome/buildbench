@@ -914,7 +914,7 @@ export class Viewport {
   private alignBumpCamera(bump: { seconds: number; from: THREE.Vector3; look: THREE.Vector3; fov: number }): void {
     const road = roadPoint(GIANT_S);
     const portrait = this.camera.aspect < 1;
-    const [back, side, up, aim] = portrait ? [730, 170, 250, 152] : [960, 290, 250, 118];
+    const [back, side, up, aim] = portrait ? [730, 170, 250, 152] : [1060, 320, 262, 124];
     const t = easeInOut(Math.min(1, bump.seconds / 1.3));
     const place = new THREE.Vector3(road.x - road.tx * back + road.nx * side, up, road.z - road.tz * back + road.nz * side);
     const look = new THREE.Vector3(road.x - road.tx * 70, aim, road.z - road.tz * 70);
