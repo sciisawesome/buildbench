@@ -95,6 +95,11 @@ export const sound = {
     tone(320, 900, 0.09, 0.32);
     tone(step(count - 1, 392), step(count - 1, 392), 0.24, 0.24, 'triangle', 0.03);
   },
+  /** A wheel catches the rim of the road. */
+  rim(): void {
+    tone(120, 80, 0.09, 0.4);
+    crackle(0.16, 0.22, 1500);
+  },
   crash(): void {
     tone(150, 45, 0.3, 0.95);
     crackle(0.18, 0.7, 3200);

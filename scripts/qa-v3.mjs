@@ -231,11 +231,11 @@ async function assertDriveHud(page, label) {
   if (boxesOverlap(hud.count, hud.header)) fail(`${label} egg count overlaps header`);
 }
 
-/** With nobody steering, the car drives itself, meets eggs, cracks the giant one and offers another go. */
+/** The car goes by itself, meets eggs, cracks the giant one and offers another go. */
 async function assertRunEnds(page, label) {
   await page.evaluate(() => window.__KIT__.enterDrive());
   await page.waitForFunction(() => window.__KIT__.getRun().eggs > 0, null, { timeout: 30000 });
-  await page.evaluate(() => window.__KIT__.jump(4100));
+  await page.evaluate(() => window.__KIT__.jump(4340));
   await page.waitForFunction(() => window.__KIT__.getRun().bump !== null, null, { timeout: 30000 });
   await page.waitForSelector('#run-again', { state: 'visible', timeout: 30000 });
   const end = await page.evaluate(() => ({

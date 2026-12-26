@@ -82,21 +82,29 @@ export function bumpPose(from: RoadPose, seconds: number): RoadPose {
 }
 
 /** How far off the road's own direction a full slide points the car, in radians. */
-const LANE_ANGLE = 0.62;
+const LANE_ANGLE = 0.5;
 /** How fast the car comes round to where it is pointed. */
 const TURN_IN = 8;
 /** The bends alone take most of the normal steering, so a run needs more. */
 export const RUN_GRIP = 1.9;
-/** Hands off, the car drifts back toward the middle, in radians for each millimetre. */
-const HOMING = 0.0035;
+/** The most a full slide turns the car, in radians a second. A bend takes about a quarter of it. */
+const HARDEST_TURN = 2.6;
+/** A full slide always turns the car at least this much, so the thumb is never ignored. */
+const LEAST_TURN = 0.35;
+/** A thumb that only rests on the screen does not steer. */
+const REST = 0.07;
 /** Near the edge the car leans in, so it takes a moment of holding on to go over. */
 const LAST_CHANCE = 0.12;
 
 /**
- * Turns a slide of the thumb into steering. The car follows the bends by itself, and `axis` from -1 to 1 points it
- * left or right of the road, so letting go always straightens it out. Holding on still drives it off the edge.
+ * Turns a slide of the thumb into steering. The car only ever turns the way the thumb goes, and goes straight on
+ * without one. The help is in how much it turns: enough to hold a bend, and not so much that it spins off the road.
  */
 export function easySteer(pose: RoadPose, axis: number, tune: TuneGeom): number {
+  const hand = clamp(axis, -1, 1);
+  const slide = Math.abs(hand);
+  if (slide < REST) return 0;
+  const side = Math.sign(hand);
   const speed = Math.max(40, pose.speed);
   const near = projectRoad(pose.x, pose.z);
   const ahead = roadPoint(near.s + speed * 0.12);
@@ -104,13 +112,37 @@ export function easySteer(pose: RoadPose, axis: number, tune: TuneGeom): number 
   const along = Math.atan2(ahead.tz, ahead.tx);
   const curve = wrap(Math.atan2(bend.tz, bend.tx) - along) / 40;
   const edge = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2 - 12;
-  const hand = clamp(axis, -1, 1);
-  const rim = near.lateral * hand > 0 ? clamp((Math.abs(near.lateral) / edge - 0.5) / 0.5, 0, 1) : 0;
-  const home = (1 - Math.abs(hand)) * clamp(near.lateral * HOMING, -0.2, 0.2);
-  const aim = along + hand * LANE_ANGLE * (1 - rim * (1 - LAST_CHANCE)) - home;
-  const turn = curve * speed + wrap(aim - pose.yaw) * TURN_IN;
+  const rim = near.lateral * side > 0 ? clamp((Math.abs(near.lateral) / edge - 0.5) / 0.5, 0, 1) : 0;
+  const aim = along + hand * LANE_ANGLE * (1 - rim * (1 - LAST_CHANCE));
+  const helped = (curve * speed + wrap(aim - pose.yaw) * TURN_IN) * side;
+  const turn = clamp(helped, LEAST_TURN * slide * (1 - rim), HARDEST_TURN * slide);
   const road = Math.atan((turn * effectiveWheelbase(tune.wheelbase)) / (speed * yawScaleAt(speed) * RUN_GRIP));
-  return clamp(((road * 180) / Math.PI) / STEER_GAIN, -tune.maxSteer, tune.maxSteer);
+  return clamp((side * road * 180) / Math.PI / STEER_GAIN, -tune.maxSteer, tune.maxSteer);
+}
+
+/** Seconds the raised rim keeps a wheel on the road before the car goes over. */
+const RIM_HOLDS = 0.9;
+
+/**
+ * The raised rim catches a wheel that runs against it, so the car scrapes along and there is time to steer back.
+ * `worn` is how long it has been leaning on the rim. Past `RIM_HOLDS` the rim gives up.
+ */
+export function leanOnRim(pose: RoadPose, worn: number, dt: number, tune: TuneGeom): { pose: RoadPose; worn: number; touching: boolean } {
+  const near = projectRoad(pose.x, pose.z);
+  const line = roadHalfWidth(tune.trackWidth) - tune.trackWidth / 2;
+  const over = Math.abs(near.lateral) - line;
+  if (over < 0) return { pose, worn: over < -6 ? Math.max(0, worn - dt) : worn, touching: false };
+  if (worn >= RIM_HOLDS) return { pose, worn, touching: false };
+  const side = Math.sign(near.lateral);
+  const road = roadPoint(near.s);
+  const along = Math.atan2(road.tz, road.tx);
+  const outward = wrap(pose.yaw - along) * side;
+  const yaw = outward > 0 ? along + side * outward * Math.exp(-14 * dt) : pose.yaw;
+  return {
+    pose: { ...pose, x: road.x + road.nx * side * line, z: road.z + road.nz * side * line, yaw },
+    worn: worn + dt,
+    touching: true,
+  };
 }
 
 function wrap(angle: number): number {

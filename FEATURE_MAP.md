@@ -24,10 +24,10 @@
 - After the last part seats, the car drives off in one unbroken shot of about three seconds (`src/engine/handover.ts`). The springs bounce, the tray drops away, the car squats and pulls out with the normal driving physics, and Tater's paint broom draws a line that opens out into the road. The driver takes over at the start line with the car already rolling. Any tap or key takes over early. With reduced motion it is a quick change of view.
 
 ## Drive
-- The car drives itself. The driver steers: a thumb slid left or right from wherever it lands, or A D or ← →. S or ↓ brakes.
-- Steering helps (`easySteer` in `src/engine/run.ts`): the car follows the bends, the thumb leans it to one side of the road, and letting go brings it straight. Held hard over, it still goes off the edge.
-- Fifteen eggs stand along the road. The corner counts them as they are hit. At the end stands a giant one; the car always meets it, about 14 seconds in. It cracks, bursts, and somebody who is "Not an egg." is standing there with the count and a Drive again button. The eggs are in `src/view/egg-scene.ts`.
-- "Hit the eggs!" and one line on how to steer show for the first moments. The wheel at the bottom turns with the thumb.
+- The car goes by itself. The driver steers: a thumb slid left or right from wherever it lands, or A D or ← →. S or ↓ brakes.
+- The car only turns the way the thumb goes, and goes straight on without one (`easySteer` in `src/engine/run.ts`). The help is in how much it turns: enough to hold a bend, not so much that it spins off. The road's rim catches a wheel for up to 0.9 seconds (`leanOnRim`), so there is time to steer back before the car goes over.
+- Fifteen eggs stand along the road. The corner counts them as they are hit. At the end stands a giant one, about 14 seconds in. It cracks, bursts, and somebody who is "Not an egg." is standing there with the count and a Drive again button. The eggs are in `src/view/egg-scene.ts`.
+- "Hit the eggs!" and one line on how to steer show until someone steers. The wheel at the bottom turns with the thumb.
 - Sounds are made in code (`src/ui/sound.ts`): parts landing, the wrong part, driving off, the motor, eggs, the crash, the fall. They start with the first tap, stop when the tab is hidden, and an iPhone's silent switch mutes them.
 - Steer and brake take effect on the next Drive frame.
 - The body tilts with hills, lifts its nose under gas, and dips under braking. The road is level around the start, so the bench floor runs straight into it.

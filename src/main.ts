@@ -28,7 +28,7 @@ import { mountChrome, setCardPictures, syncChrome } from './ui/controls';
 import { partLabel } from './engine/build-flow';
 import { startFall, stepFall, type Fall } from './engine/fall';
 import { createKart, stepKart, type KartState } from './engine/kart';
-import { bumpPose, easySteer, eggsHit, hitsGiant, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP } from './engine/run';
+import { bumpPose, easySteer, eggsHit, hitsGiant, leanOnRim, PUNCHLINE_AT, ROAD_EGGS, RUN_GRIP } from './engine/run';
 import { restSound, sound, wakeSound, wakeSoundIfUsed } from './ui/sound';
 import { bindThumbSteer } from './ui/thumb-steer';
 import { BUILD_STEPS } from './engine/build-steps';
@@ -83,6 +83,11 @@ let handDriven = false;
 let eggs = new Set<number>();
 /** Seconds since the car ran into the giant egg, and where it was. */
 let bump: { from: RoadPose; seconds: number } | null = null;
+/** Seconds of leaning on the rim of the road, which only holds for a moment. */
+let rimWorn = 0;
+let onRim = false;
+/** Someone has steered, so nobody needs telling how. */
+let hasSteered = false;
 let steerAngle = 0;
 let pointerDown: { x: number; y: number; id: string | null; at: number } | null = null;
 let lastEmptyTap = 0;
@@ -140,6 +145,8 @@ function restartRun(): void {
 function resetEggs(): void {
   eggs = new Set();
   bump = null;
+  rimWorn = 0;
+  onRim = false;
   viewport.resetEggs();
 }
 
@@ -497,15 +504,17 @@ function rollDriveOff(): void {
   }
 }
 
-/** Says what to do, once the car is theirs. */
+/** Says what to do, once the car is theirs, and until they have done it. */
 function showTakeover(): void {
   const el = document.querySelector<HTMLElement>('#takeover');
   if (!el) return;
   el.hidden = false;
   window.clearTimeout(takeoverTimer);
-  takeoverTimer = window.setTimeout(() => {
-    el.hidden = true;
-  }, 4200);
+  const hideOnceSteered = () => {
+    if (hasSteered || mode !== 'drive' || bump) el.hidden = true;
+    else takeoverTimer = window.setTimeout(hideOnceSteered, 300);
+  };
+  takeoverTimer = window.setTimeout(hideOnceSteered, 3400);
 }
 
 function handoverLoop(): void {
@@ -668,6 +677,7 @@ function driveLoop(now: number): void {
         stepBump(dt);
         continue;
       }
+      if (keySteer || steerAxis) hasSteered = true;
       steerNow += ((keySteer || steerAxis) - steerNow) * (1 - Math.exp(-16 * dt));
       steerAngle = clampSteerAngle(handDriven || fall ? steerNow * state.p.maxSteer : easySteer(pose, steerNow, tuneGeom()), state.p.maxSteer);
       state = clampState({ ...state, s: { ...state.s, steerInput: steerAngle } });
@@ -680,6 +690,16 @@ function driveLoop(now: number): void {
       const stepped = stepKart(pose, kart, dt, { throttle: push, steerDeg: steerAngle, maxSteer: state.p.maxSteer, grip: handDriven ? 1 : RUN_GRIP }, tuneGeom());
       pose = keyBrake && stepped.pose.speed < 0 ? { ...stepped.pose, speed: 0 } : stepped.pose;
       kart = stepped.kart;
+      if (!handDriven) {
+        const rim = leanOnRim(pose, rimWorn, dt, tuneGeom());
+        pose = rim.pose;
+        rimWorn = rim.worn;
+        if (rim.touching) {
+          if (!onRim) sound.rim();
+          kart = { ...kart, overEdge: false };
+        }
+        onRim = rim.touching;
+      }
       viewport.setWheelPlants(pose.plants);
       viewport.setBrake(push < 0 ? 1 : 0);
       for (const index of eggsHit(pose, eggs)) {
